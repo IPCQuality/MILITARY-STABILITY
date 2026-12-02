@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, LogIn, Moon, Sun, UserPlus } from 'lucide-react';
 import type { UserProfile } from '../../shared/types/handover';
 import {
@@ -8,6 +8,7 @@ import {
   signUpFirebase,
 } from '../../backend/services';
 import { BrandLogo } from '../ui/BrandLogo';
+import { resetDocumentScrollPosition } from '../hooks/useBodyScrollLock';
 import { useTheme } from '../hooks/useTheme';
 
 interface AuthViewProps {
@@ -50,6 +51,10 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
   const [resettingPassword, setResettingPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    resetDocumentScrollPosition();
+  }, [tab]);
 
   async function handleForgotPassword() {
     setErrorMsg(null);

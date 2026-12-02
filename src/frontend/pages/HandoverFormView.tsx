@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
+  ClipboardPaste,
   Clock,
   Copy,
   Hourglass,
@@ -27,10 +28,12 @@ import {
   type UserProfile,
 } from '../../shared/types/handover';
 import {
+  areInfoAndFollowUpEquivalent,
   buildMilitaryAutoInfo,
   buildStabilityAutoInfo,
   canSubmitReport,
   categoryRequiresMachine,
+  dedupeInfoAndFollowUp,
   formatDisplayDate,
   formatReportInformationDisplay,
   formatStabilityPhaseLabel,
@@ -50,6 +53,8 @@ import {
   validateHandoverInput,
 } from '../../domain/handover/handoverLogic';
 import { MachinePicker } from '../ui/MachinePicker';
+import { AdminBulkImportPanel } from '../ui/AdminBulkImportPanel';
+import type { BulkConflictMode } from '../../domain/handover/dailyBulkParser';
 
 interface HandoverFormViewProps {
   currentUser: UserProfile;
@@ -59,6 +64,10 @@ interface HandoverFormViewProps {
   onSubmitReport: (
     input: HandoverFormInput,
     editingId: string | null
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onSubmitBulkReports?: (
+    inputs: HandoverFormInput[],
+    options?: { conflictMode?: BulkConflictMode; targetDate?: string }
   ) => Promise<{ ok: boolean; error?: string }>;
   onCancel: () => void;
 }
@@ -75,8 +84,12 @@ export function HandoverFormView({
   editingReport,
   presetValues,
   onSubmitReport,
+  onSubmitBulkReports,
   onCancel,
 }: HandoverFormViewProps) {
+  const isAdminBulkEligible =
+    currentUser.role === 'admin' && !editingReport && Boolean(onSubmitBulkReports);
+  const [inputMode, setInputMode] = useState<'single' | 'bulk'>('single');
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -379,6 +392,9 @@ export function HandoverFormView({
       setFieldErrors({});
       setSubmitError(null);
     }
+    if (editingReport || presetValues) {
+      setInputMode('single');
+    }
   }, [editingReport, presetValues, fullAccess]);
 
   const showPalletLocationField =
@@ -456,13 +472,15 @@ export function HandoverFormView({
       (activityStage === 'MILITARY' && militaryStatus === 'LEAK') ||
       (activityStage === 'STABILITY' && stabilityStatus === 'LEAK');
 
+    const cleanTexts = dedupeInfoAndFollowUp(information, followUp);
+
     const payload: HandoverFormInput = {
       reportDate,
       shift,
       category,
       machine: machine.trim() || null,
-      information: information.trim(),
-      followUp: followUp.trim(),
+      information: cleanTexts.information,
+      followUp: cleanTexts.followUp,
       palletLocation: effectivePalletLocation,
       isCompleted: canMarkCompleted ? isCompleted : false,
       isRepairStart: effectiveRepairStart,
@@ -543,7 +561,51 @@ export function HandoverFormView({
           : 'Tulis kondisi / hasil perbaikan mesin...';
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
+    <div className={`${inputMode === 'bulk' && isAdminBulkEligible ? 'max-w-7xl' : 'max-w-2xl'} mx-auto space-y-4`}>
+      {isAdminBulkEligible && (
+        <div
+          role="group"
+          aria-label="Mode Input Admin"
+          className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 p-2 grid grid-cols-2 gap-1.5 shadow-xs"
+        >
+          <button
+            type="button"
+            onClick={() => setInputMode('single')}
+            aria-pressed={inputMode === 'single'}
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap ${
+              inputMode === 'single'
+                ? 'bg-teal-700 dark:bg-teal-700 text-white shadow-xs'
+                : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-[#1D212A] hover:text-slate-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            <Pencil className="w-4 h-4 shrink-0" />
+            <span>Input Per Shift</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setInputMode('bulk')}
+            aria-pressed={inputMode === 'bulk'}
+            data-testid="admin-bulk-mode-btn"
+            className={`min-h-[42px] px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap ${
+              inputMode === 'bulk'
+                ? 'bg-teal-700 dark:bg-teal-700 text-white shadow-xs'
+                : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-[#1D212A] hover:text-slate-900 dark:hover:text-zinc-100'
+            }`}
+          >
+            <ClipboardPaste className="w-4 h-4 shrink-0" />
+            <span>Input 1 Hari Full</span>
+          </button>
+        </div>
+      )}
+
+      {isAdminBulkEligible && inputMode === 'bulk' && onSubmitBulkReports ? (
+        <AdminBulkImportPanel
+          reports={reports}
+          onSubmitBulkReports={onSubmitBulkReports}
+          onCancel={onCancel}
+        />
+      ) : (
+        <>
       {operatorClosedNow && (
         <div
           role="alert"
@@ -1460,6 +1522,11 @@ export function HandoverFormView({
               placeholder="Rencana untuk shift berikutnya..."
               className="w-full px-3.5 py-2.5 text-sm border border-slate-300 dark:border-zinc-700/80 bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
             />
+            {areInfoAndFollowUpEquivalent(information, followUp) && (
+              <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-300">
+                Isi tindak lanjut sama dengan keterangan — akan dikosongkan otomatis saat disimpan.
+              </p>
+            )}
             {fieldErrors.followUp && (
               <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
                 {fieldErrors.followUp}
@@ -1558,6 +1625,8 @@ export function HandoverFormView({
           </button>
         </div>
       </form>
+        </>
+      )}
     </div>
   );
 }

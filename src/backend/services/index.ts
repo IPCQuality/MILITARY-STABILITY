@@ -29,6 +29,7 @@ export {
 } from './adminService';
 
 export {
+  createBatchReportsFirebase,
   createReportFirebase,
   loadReportsFirebase,
   subscribeReportsFirebase,

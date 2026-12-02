@@ -243,7 +243,10 @@ service cloud.firestore {
           'updatedAt'
         ]);
 
-      allow delete: if false;
+      allow delete: if isValidId(reportId)
+        && isVerifiedUser()
+        && existing().workspaceId == 'military-stability'
+        && isAdmin();
     }
   }
 }

@@ -1,4 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+
+export interface UseBodyScrollLockOptions {
+  restoreScroll?: boolean;
+}
 
 let activeLockCount = 0;
 let savedScrollY = 0;
@@ -14,6 +18,16 @@ let previousStyles: {
   bodyPaddingRight: string;
   bodyOverscrollBehavior: string;
 } | null = null;
+
+export function resetDocumentScrollPosition() {
+  if (typeof window !== 'undefined') {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }
+}
 
 function applyBodyScrollLock() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -54,7 +68,7 @@ function applyBodyScrollLock() {
   activeLockCount += 1;
 }
 
-function releaseBodyScrollLock() {
+function releaseBodyScrollLock(restoreScroll: boolean) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
   if (activeLockCount <= 0) return;
 
@@ -77,16 +91,26 @@ function releaseBodyScrollLock() {
 
     const restoreY = savedScrollY;
     previousStyles = null;
-    window.scrollTo(0, restoreY);
+    if (restoreScroll) {
+      window.scrollTo({ top: restoreY, left: 0, behavior: 'auto' });
+    } else {
+      resetDocumentScrollPosition();
+    }
   }
 }
 
-export function useBodyScrollLock(locked: boolean) {
+export function useBodyScrollLock(
+  locked: boolean,
+  options: UseBodyScrollLockOptions = {}
+) {
+  const restoreScrollRef = useRef(options.restoreScroll ?? true);
+  restoreScrollRef.current = options.restoreScroll ?? true;
+
   useEffect(() => {
     if (!locked) return;
     applyBodyScrollLock();
     return () => {
-      releaseBodyScrollLock();
+      releaseBodyScrollLock(restoreScrollRef.current);
     };
   }, [locked]);
 }

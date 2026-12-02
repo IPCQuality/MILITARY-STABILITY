@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
@@ -25,6 +25,7 @@ import type {
 import { auth, db } from '../backend/config/firebase';
 import {
   clearLegacyDemoStorage,
+  createBatchReportsFirebase,
   createReportFirebase,
   ensureFirebaseUserProfile,
   normalizeApprovalStatus,
@@ -44,9 +45,13 @@ import { AdminView } from './pages/AdminView';
 import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { ReportDetailModal } from './ui/ReportDetailModal';
-import { useBodyScrollLock } from './hooks/useBodyScrollLock';
+import {
+  resetDocumentScrollPosition,
+  useBodyScrollLock,
+} from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
 import { getCurrentShiftStatus, mapAuthErrorMessage } from '../domain/handover/handoverLogic';
+import type { BulkConflictMode } from '../domain/handover/dailyBulkParser';
 
 const PRIMARY_TABS: {
   id: Exclude<NavSection, 'input' | 'admin'>;
@@ -86,8 +91,35 @@ export default function App() {
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
   const [checkingApproval, setCheckingApproval] = useState(false);
+  const inputScrollRef = useRef<HTMLDivElement | null>(null);
 
-  useBodyScrollLock(Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input');
+  useBodyScrollLock(
+    Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input',
+    { restoreScroll: false }
+  );
+
+  const scrollToPageTop = useCallback(() => {
+    if (inputScrollRef.current) {
+      inputScrollRef.current.scrollTop = 0;
+      inputScrollRef.current.scrollLeft = 0;
+    }
+    resetDocumentScrollPosition();
+  }, []);
+
+  useEffect(() => {
+    scrollToPageTop();
+    const rafId = window.requestAnimationFrame(() => {
+      scrollToPageTop();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [
+    activeNav,
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    editingReport?.id,
+    formPreset,
+    scrollToPageTop,
+  ]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setHeaderNow(new Date()), 30000);
@@ -325,6 +357,50 @@ export default function App() {
     return { ok: true };
   }
 
+  async function handleSubmitBulkReports(
+    inputs: HandoverFormInput[],
+    options?: { conflictMode?: BulkConflictMode; targetDate?: string }
+  ): Promise<{ ok: boolean; error?: string }> {
+    if (!currentUser || currentUser.role !== 'admin') {
+      return { ok: false, error: 'Hanya Admin yang dapat merilis input 1 hari full.' };
+    }
+
+    const res = await createBatchReportsFirebase(inputs, currentUser, {
+      conflictMode: options?.conflictMode ?? 'replace_slots',
+      existingReports: reports,
+      targetDate: options?.targetDate,
+    });
+    if (res.error || !res.reports) {
+      showToast(false, res.error || 'Gagal merilis laporan harian.');
+      return { ok: false, error: res.error };
+    }
+
+    const summary = res.summary;
+    const summaryParts: string[] = [];
+    if (summary) {
+      if (summary.createdCount > 0) {
+        summaryParts.push(`${summary.createdCount} dibuat baru`);
+      }
+      if (summary.updatedCount > 0) {
+        summaryParts.push(`${summary.updatedCount} diperbarui`);
+      }
+      if (summary.deletedCount > 0) {
+        summaryParts.push(`${summary.deletedCount} laporan lama diganti`);
+      }
+    }
+
+    setEditingReport(null);
+    setFormPreset(null);
+    setActiveNav('dashboard');
+    showToast(
+      true,
+      summaryParts.length > 0
+        ? `Rilis harian selesai: ${summaryParts.join(', ')}.`
+        : `${res.reports.length} laporan harian berhasil dirilis dan disinkronkan.`
+    );
+    return { ok: true };
+  }
+
   function handleStartEdit(report: HandoverReport) {
     setSelectedReport(null);
     setFormPreset(null);
@@ -554,6 +630,7 @@ export default function App() {
                   setEditingReport(null);
                   setFormPreset(null);
                   setActiveNav(item.id);
+                  scrollToPageTop();
                 }}
                 aria-current={active ? 'page' : undefined}
                 className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-left text-sm font-medium flex items-center gap-3 transition-all active:scale-[0.98] whitespace-nowrap ${
@@ -681,7 +758,10 @@ export default function App() {
           )}
 
           {activeNav === 'input' && (
-            <div className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-slate-50 dark:bg-[#0F1115] overflow-y-auto overscroll-contain px-4 sm:px-6 pt-4 sm:pt-5 pb-28 md:pb-12">
+            <div
+              ref={inputScrollRef}
+              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-slate-50 dark:bg-[#0F1115] overflow-y-auto overscroll-contain px-4 sm:px-6 pt-4 sm:pt-5 pb-28 md:pb-12"
+            >
               <div className="max-w-6xl w-full mx-auto">
                 {toast && (
                   <div
@@ -708,6 +788,9 @@ export default function App() {
                   editingReport={editingReport}
                   presetValues={formPreset}
                   onSubmitReport={handleSubmitReport}
+                  onSubmitBulkReports={
+                    currentUser.role === 'admin' ? handleSubmitBulkReports : undefined
+                  }
                   onCancel={() => {
                     setEditingReport(null);
                     setFormPreset(null);
@@ -785,6 +868,7 @@ export default function App() {
                 setEditingReport(null);
                 setFormPreset(null);
                 setActiveNav(item.id);
+                scrollToPageTop();
               }}
               aria-current={active ? 'page' : undefined}
               className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 text-[11px] transition-all active:scale-[0.96] ${

@@ -7,6 +7,7 @@ import {
   updateUserApprovalByAdmin,
   type AdminManagedUser,
 } from '../../backend/services';
+import { resetDocumentScrollPosition } from '../hooks/useBodyScrollLock';
 import { formatDateTimeId } from '../../domain/handover/handoverLogic';
 
 interface AdminViewProps {
@@ -47,6 +48,10 @@ export function AdminView({ currentUser }: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<'pending' | 'all'>('pending');
   const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    resetDocumentScrollPosition();
+  }, [activeTab]);
 
   useEffect(() => {
     if (!isAdmin) return;

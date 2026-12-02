@@ -6,7 +6,7 @@
 3. Hanya akun yang telah disetujui (`approvalStatus == 'approved'` atau tidak diset `'pending'`/`'rejected'` untuk akun lama, serta Admin bootstrap) yang boleh mengakses `/handover_reports`.
 4. Setiap dokumen `/handover_reports/{reportId}` harus memiliki `workspaceId == 'military-stability'`, `createdBy == request.auth.uid`, `updatedBy == request.auth.uid`, serta `createdAt == request.time` & `updatedAt == request.time` saat `create`. Kolom `issue` sudah dihapus dari skema.
 5. Pada `update` laporan `/handover_reports/{reportId}`, kolom `id`, `workspaceId`, `createdBy`, `createdByName`, dan `createdAt` bersifat immutable (`incoming == existing`). Hanya pembuat asli (`existing.createdBy == request.auth.uid`) atau `supervisor`/`admin` yang diizinkan memperbarui.
-6. `delete` pada `/users/{userId}` dan `/handover_reports/{reportId}` ditolak demi integritas jejak audit handover.
+6. `delete` pada `/users/{userId}` tetap ditolak demi integritas akun, sedangkan `delete` pada `/handover_reports/{reportId}` dibatasi ketat hanya untuk Admin terverifikasi (`isAdmin()`) di workspace `'military-stability'` saat mengganti/menimpa laporan harian.
 
 ## 2. Dirty Dozen Payloads (Must Return PERMISSION_DENIED)
 1. **Privilege Escalation Create (`/users/u1`)**: `{ "role": "admin", "canEditAll": true }` oleh user biasa -> DITOLAK.
@@ -17,7 +17,7 @@
 6. **Identity Spoofing (`/handover_reports/r1`)**: `createdBy` diisi UID user lain -> DITOLAK.
 7. **Immutable Creator Tampering**: Update `handover_reports/r1` mengubah `createdBy` atau `createdAt` -> DITOLAK.
 8. **Unauthorized Update**: Pengawas B mengubah laporan milik Pengawas A -> DITOLAK.
-9. **Client Timestamp Forgery**: `createdAt` atau `updatedAt` bukan `request.time` -> DITOLAK.
-10. **ID Poisoning**: Dokumen ID panjang >128 atau mengandung karakter tidak valid (`../hack`) -> DITOLAK (`isValidId`).
-11. **Value Poisoning**: `information` > 2000 karakter atau `machine` kosong `""` -> DITOLAK.
+9. **Unauthorized Delete**: Pengawas atau Supervisor mencoba menghapus `/handover_reports/r1` -> DITOLAK (`isAdmin()` wajib).
+10. **Client Timestamp Forgery**: `createdAt` atau `updatedAt` bukan `request.time` -> DITOLAK.
+11. **ID Poisoning**: Dokumen ID panjang >128 atau mengandung karakter tidak valid (`../hack`) -> DITOLAK (`isValidId`).
 12. **Blanket List Query**: Query ke `/handover_reports` tanpa `where('workspaceId', '==', 'military-stability')` -> DITOLAK.
