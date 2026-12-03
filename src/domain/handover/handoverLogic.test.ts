@@ -10,6 +10,8 @@ import {
   categoryRequiresMachine,
   computeCaseDurations,
   computeDashboardSummary,
+  computeEpisodeMilitaryCount,
+  computeEpisodeStabilityCount,
   computeOverhaulMatrix,
   countMilitaryInReport,
   countStabilityInReport,
@@ -35,6 +37,7 @@ import {
   mapAuthErrorMessage,
   formatDisplayDate,
   requiresPalletLocation,
+  resolveIsRepairStartForSubmit,
   shouldShowRepairStartField,
   toggleOverhaulStabilityPhase,
   validateHandoverInput,
@@ -983,13 +986,13 @@ test('countMilitaryInReport, countStabilityInReport, dan ekspor kolom Total Mili
   const wb = buildHandoverWorkbook([repMultiMilitary, repStabilityText, repStabilityCat]);
   const ws = wb.Sheets['DETAIL DATA'];
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
-  // Baris 3 (idx 2) -> repMultiMilitary: Military = 2, Stability = 0 (kolom 12 & 13)
+  // Baris 3 & 4 (idx 2 & 3) berada pada episode OVERHAUL AST 9-16L yang sama:
+  // total episode = 3x Military (2 + 1) dan 1x Stability
   assert.equal(rows[2][0], 1);
-  assert.equal(rows[2][12], 2);
-  assert.equal(rows[2][13], 0);
-  // Baris 4 (idx 3) -> repStabilityText: Military = 1, Stability = 1
+  assert.equal(rows[2][12], 3);
+  assert.equal(rows[2][13], 1);
   assert.equal(rows[3][0], 2);
-  assert.equal(rows[3][12], 1);
+  assert.equal(rows[3][12], 3);
   assert.equal(rows[3][13], 1);
   // Baris 5 (idx 4) -> repStabilityCat: Military = 0, Stability = 1
   assert.equal(rows[4][0], 3);
@@ -1133,7 +1136,7 @@ test('SOP 4 Tahap Pabrik: Perbaikan -> Military (ulang jika bocor) -> Stability 
   const durations = computeCaseDurations(fullCaseReports, new Date(2026, 10, 19, 8, 0));
   assert.equal(durations[0].isCompleted, true);
   assert.equal(durations[0].totalMilitary, 2); // 2 kali ambil military
-  assert.equal(durations[0].totalStability, 2); // 2 kali uji stability (4 jam & 8 jam)
+  assert.equal(durations[0].totalStability, 1); // 4 jam + 8 jam dalam 1 siklus Overhaul = 1 total stability
   assert.equal(durations[0].durationShifts, 6); // 17 Nov S1 s/d 18 Nov S3 = 6 Shift
 
   // Skenario 2: Kasus NON-OVERHAUL (CASE PERBAIKAN PART)
@@ -1319,11 +1322,17 @@ test('status PENDING (Belum Diuji) pada Military dan Stability tidak dihitung ga
   const wb = buildHandoverWorkbook([prepMilShift1, testMilShift2, prepStabShift2, testStabShiftNext]);
   const ws = wb.Sheets['DETAIL DATA'];
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
+  // Label per baris tetap mempertahankan status tahap masing-masing baris
   assert.equal(rows[2][5], 'Military #1 [Belum Diuji]');
-  assert.equal(rows[2][12], 0);
-  assert.equal(rows[3][12], 1);
   assert.equal(rows[4][5], 'Stability 4 Jam [Belum Diuji]');
-  assert.equal(rows[4][13], 0);
+  // Kolom Total Military (12) & Total Stability (13) menampilkan total case penuh
+  assert.equal(rows[2][12], 1);
+  assert.equal(rows[2][13], 1);
+  assert.equal(rows[3][12], 1);
+  assert.equal(rows[3][13], 1);
+  assert.equal(rows[4][12], 1);
+  assert.equal(rows[4][13], 1);
+  assert.equal(rows[5][12], 1);
   assert.equal(rows[5][13], 1);
   assert.equal(rows.length, 6);
 });
@@ -2160,6 +2169,219 @@ test('getCaseWorkflowContext mengambil lastFollowUp terbaru dari episode aktif u
   );
   assert.equal(ctxCompleted.lastFollowUp, '');
 });
+
+test('Aturan Total Stability: Overhaul 4 Jam + 8 Jam dalam 1 siklus = 1, mengulang setelah bocor/perbaikan = 2', () => {
+  const baseOh: HandoverReport = {
+    ...sampleReports[0],
+    category: 'OVERHAUL',
+    machine: 'AST 31-12L',
+    isCompleted: false,
+  };
+
+  // 1) Overhaul: Repair -> Mil #1 OK -> Stab 4 Jam PENDING -> Stab 4 Jam OK -> Stab 8 Jam OK
+  const epSingleCycle: HandoverReport[] = [
+    { ...baseOh, id: 's-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'REPAIR', isRepairStart: true },
+    { ...baseOh, id: 's-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'A1' },
+    { ...baseOh, id: 's-3', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'PENDING', palletLocation: 'A1' },
+    { ...baseOh, id: 's-4', reportDate: '2026-11-24', shift: 'Shift 3', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'OK', palletLocation: 'A1' },
+    { ...baseOh, id: 's-5', reportDate: '2026-11-25', shift: 'Shift 1', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'OK', palletLocation: 'A1', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeMilitaryCount(epSingleCycle), 1);
+  assert.equal(computeEpisodeStabilityCount(epSingleCycle), 1);
+
+  // 2) Overhaul: 4_AND_8_HOURS OK = 1
+  const epCombined: HandoverReport[] = [
+    { ...baseOh, id: 'c-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'A1', isRepairStart: true },
+    { ...baseOh, id: 'c-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '4_AND_8_HOURS', stabilityStatus: 'OK', palletLocation: 'A1', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeStabilityCount(epCombined), 1);
+
+  // 3) Overhaul: Stab 4 Jam OK -> 8 Jam LEAK (siklus 1) -> Repair -> Mil #2 OK -> Stab 4 Jam OK -> 8 Jam OK (siklus 2) => 2
+  const epTwoCyclesFrom8hLeak: HandoverReport[] = [
+    ...epSingleCycle.slice(0, 4).map((r) => ({ ...r, isCompleted: false })),
+    { ...baseOh, id: 's-5b', reportDate: '2026-11-25', shift: 'Shift 1', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'LEAK', palletLocation: 'A1', leakLine: 'PH L3' },
+    { ...baseOh, id: 's-6', reportDate: '2026-11-25', shift: 'Shift 2', activityStage: 'REPAIR', palletLocation: '' },
+    { ...baseOh, id: 's-7', reportDate: '2026-11-25', shift: 'Shift 3', activityStage: 'MILITARY', militaryRound: 2, militaryStatus: 'OK', palletLocation: 'A2' },
+    { ...baseOh, id: 's-8', reportDate: '2026-11-26', shift: 'Shift 1', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'OK', palletLocation: 'A2' },
+    { ...baseOh, id: 's-9', reportDate: '2026-11-26', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'OK', palletLocation: 'A2', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeMilitaryCount(epTwoCyclesFrom8hLeak), 2);
+  assert.equal(computeEpisodeStabilityCount(epTwoCyclesFrom8hLeak), 2);
+
+  // 4) Overhaul: Stab 4 Jam LEAK -> Repair -> Mil #2 OK -> Stab 4 Jam OK + 8 Jam OK => 2
+  const epTwoCyclesFrom4hLeak: HandoverReport[] = [
+    { ...baseOh, id: 'l4-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'B1', isRepairStart: true },
+    { ...baseOh, id: 'l4-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'LEAK', palletLocation: 'B1' },
+    { ...baseOh, id: 'l4-3', reportDate: '2026-11-24', shift: 'Shift 3', activityStage: 'REPAIR', palletLocation: '' },
+    { ...baseOh, id: 'l4-4', reportDate: '2026-11-25', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 2, militaryStatus: 'OK', palletLocation: 'B2' },
+    { ...baseOh, id: 'l4-5', reportDate: '2026-11-25', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'OK', palletLocation: 'B2' },
+    { ...baseOh, id: 'l4-6', reportDate: '2026-11-25', shift: 'Shift 3', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'OK', palletLocation: 'B2', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeMilitaryCount(epTwoCyclesFrom4hLeak), 2);
+  assert.equal(computeEpisodeStabilityCount(epTwoCyclesFrom4hLeak), 2);
+
+  // 5) Stability PENDING saja = 0
+  const epPendingOnly: HandoverReport[] = [
+    { ...baseOh, id: 'p-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'C1', isRepairStart: true },
+    { ...baseOh, id: 'p-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '4_HOURS', stabilityStatus: 'PENDING', palletLocation: 'C1' },
+  ];
+  assert.equal(computeEpisodeStabilityCount(epPendingOnly), 0);
+
+  // 6) Non-Overhaul langsung 8 Jam = 1; jika bocor -> Repair -> Military #2 -> 8 Jam OK = 2
+  const baseNonOh: HandoverReport = {
+    ...sampleReports[0],
+    category: 'COMMISSIONING / TRIAL / CHANGE OVER',
+    machine: 'AST4S 52-16L',
+    isCompleted: false,
+  };
+  const nonOhOne: HandoverReport[] = [
+    { ...baseNonOh, id: 'n-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'D1', isRepairStart: true },
+    { ...baseNonOh, id: 'n-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'OK', palletLocation: 'D1', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeStabilityCount(nonOhOne), 1);
+
+  const nonOhTwo: HandoverReport[] = [
+    { ...baseNonOh, id: 'n2-1', reportDate: '2026-11-24', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 1, militaryStatus: 'OK', palletLocation: 'D1', isRepairStart: true },
+    { ...baseNonOh, id: 'n2-2', reportDate: '2026-11-24', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'LEAK', palletLocation: 'D1', leakLine: 'PH 3N6' },
+    { ...baseNonOh, id: 'n2-3', reportDate: '2026-11-24', shift: 'Shift 3', activityStage: 'REPAIR', palletLocation: '' },
+    { ...baseNonOh, id: 'n2-4', reportDate: '2026-11-25', shift: 'Shift 1', activityStage: 'MILITARY', militaryRound: 2, militaryStatus: 'OK', palletLocation: 'D2' },
+    { ...baseNonOh, id: 'n2-5', reportDate: '2026-11-25', shift: 'Shift 2', activityStage: 'STABILITY', stabilityPhase: '8_HOURS', stabilityStatus: 'OK', palletLocation: 'D2', isCompleted: true },
+  ];
+  assert.equal(computeEpisodeMilitaryCount(nonOhTwo), 2);
+  assert.equal(computeEpisodeStabilityCount(nonOhTwo), 2);
+});
+
+test('Audit Sinkronisasi & Pembacaan: resolveIsRepairStartForSubmit, tie-breaker shift, dan dedupe Excel', () => {
+  const s1Oh: HandoverReport = {
+    ...sampleReports[0],
+    id: 'ed-1',
+    reportDate: '2026-11-24',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 37-12L',
+    activityStage: 'OH',
+    information: 'OH',
+    isRepairStart: false,
+    isCompleted: false,
+    updatedAt: '2026-11-24T12:00:00.000Z',
+  };
+  const s2RepairStart: HandoverReport = {
+    ...s1Oh,
+    id: 'ed-2',
+    shift: 'Shift 2',
+    activityStage: 'REPAIR',
+    information: 'Setting press 10T',
+    isRepairStart: true,
+    updatedAt: '2026-11-24T12:00:00.000Z',
+  };
+  const s3Stab: HandoverReport = {
+    ...s1Oh,
+    id: 'ed-3',
+    shift: 'Shift 3',
+    activityStage: 'STABILITY',
+    stabilityPhase: '4_HOURS',
+    stabilityStatus: 'PENDING',
+    information: 'Uji Stability 4 Jam: Palet siap, belum diuji.',
+    followUp: 'Uji Stability 4 Jam: Palet siap, belum diuji.',
+    palletLocation: 'Line 1',
+    isRepairStart: false,
+    updatedAt: '2026-11-24T12:00:00.000Z',
+  };
+  const list = [s1Oh, s2RepairStart, s3Stab];
+
+  // Mengedit Shift 2 (awal perbaikan aktif) tidak boleh mengubah isRepairStart menjadi false
+  assert.equal(
+    resolveIsRepairStartForSubmit({
+      reports: list,
+      editingReport: s2RepairStart,
+      reportDate: '2026-11-24',
+      shift: 'Shift 2',
+      category: 'OVERHAUL',
+      machine: 'AST 37-12L',
+      activityStage: 'REPAIR',
+    }),
+    true
+  );
+
+  // Mengubah tahap menjadi OH selalu menghasilkan isRepairStart = false
+  assert.equal(
+    resolveIsRepairStartForSubmit({
+      reports: list,
+      editingReport: s2RepairStart,
+      reportDate: '2026-11-24',
+      shift: 'Shift 2',
+      category: 'OVERHAUL',
+      machine: 'AST 37-12L',
+      activityStage: 'OH',
+    }),
+    false
+  );
+
+  // Urutan sort dengan updatedAt identik mendahulukan Shift 3 -> Shift 2 -> Shift 1
+  const sorted = filterAndSortReports(list, {
+    date: '',
+    shift: 'ALL',
+    category: 'ALL',
+    keyword: '',
+  });
+  assert.deepEqual(
+    sorted.map((r) => r.shift),
+    ['Shift 3', 'Shift 2', 'Shift 1']
+  );
+
+  // Excel: OH pra-perbaikan tetap 0 Shift / 0 / 0, sedangkan baris dihitung menampilkan total case, & duplikat Tindak Lanjut dibersihkan
+  const fullCaseForExcel: HandoverReport[] = [
+    s1Oh,
+    s2RepairStart,
+    {
+      ...s2RepairStart,
+      id: 'ed-2b',
+      activityStage: 'MILITARY',
+      militaryRound: 1,
+      militaryStatus: 'OK',
+      palletLocation: 'Line 1',
+      information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+      followUp: '-',
+      isRepairStart: false,
+    },
+    {
+      ...s3Stab,
+      stabilityStatus: 'OK',
+      information: 'Uji Stability 4 Jam: Nihil 0% (OK).',
+      followUp: 'Uji Stability 4 Jam: Nihil 0% (OK).',
+    },
+    {
+      ...s1Oh,
+      id: 'ed-4',
+      reportDate: '2026-11-25',
+      shift: 'Shift 1',
+      activityStage: 'STABILITY',
+      stabilityPhase: '8_HOURS',
+      stabilityStatus: 'OK',
+      palletLocation: 'Line 1',
+      information: 'Uji Stability 8 Jam: Nihil 0% (OK).',
+      followUp: '-',
+      isRepairStart: false,
+      isCompleted: true,
+    },
+  ];
+  const wb = buildHandoverWorkbook(fullCaseForExcel);
+  const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
+    header: 1,
+  });
+  // Baris idx 2 = s1Oh (pra-perbaikan) -> 0 Shift, Total Military 0, Total Stability 0
+  assert.equal(rows[2][11], '0 Shift');
+  assert.equal(rows[2][12], 0);
+  assert.equal(rows[2][13], 0);
+  // Baris idx 3..6 = seluruh shift dihitung dalam episode -> Total Military = 1, Total Stability = 1 (4 Jam + 8 Jam)
+  assert.equal(rows[5][12], 1);
+  assert.equal(rows[5][13], 1);
+  // Baris idx 5 followUp sama persis dgn information -> dibersihkan menjadi '-'
+  assert.equal(rows[5][8], '-');
+  assert.equal(rows[6][12], 1);
+  assert.equal(rows[6][13], 1);
+});
+
 
 
 

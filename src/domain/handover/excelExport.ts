@@ -4,6 +4,7 @@ import {
   computeCaseDurations,
   countMilitaryInReport,
   countStabilityInReport,
+  dedupeInfoAndFollowUp,
   formatDateTimeId,
   formatReportInformationDisplay,
   formatStabilityPhaseLabel,
@@ -72,7 +73,7 @@ function estimateRowHeight(row: (string | number)[], colWidths: { wch: number }[
       maxVisualLines = totalLines;
     }
   }
-  return Math.max(22, Math.min(180, maxVisualLines * 15 + 8));
+  return Math.max(22, Math.min(260, maxVisualLines * 15 + 8));
 }
 
 function ensureStyledCell(ws: WorkSheet, r: number, c: number, style: CellStyle) {
@@ -125,8 +126,14 @@ export function buildHandoverWorkbook(
     const dur = durationByCountedReportId.get(r.id);
     const durLabel =
       dur && dur.durationShifts > 0 ? `${dur.durationShifts} Shift` : '0 Shift';
-    const militaryCount = countMilitaryInReport(r);
-    const stabilityCount = countStabilityInReport(r);
+    const rowMilitaryCount = countMilitaryInReport(r);
+    const rowStabilityCount = countStabilityInReport(r);
+    const totalMilitary = dur ? dur.totalMilitary : 0;
+    const totalStability = dur ? dur.totalStability : 0;
+    const displayPair = dedupeInfoAndFollowUp(
+      formatReportInformationDisplay(r.information),
+      r.followUp
+    );
 
     let stageDetail = 'Perbaikan / Setting';
     if (r.activityStage === 'OH') {
@@ -149,9 +156,9 @@ export function buildHandoverWorkbook(
             ? 'Nihil 0% (OK)'
             : 'Bocor / Deviasi';
       stageDetail = `Stability ${phaseStr} [${statusStr}]`;
-    } else if (militaryCount > 0) {
+    } else if (rowMilitaryCount > 0) {
       stageDetail = 'Ambil Military';
-    } else if (stabilityCount > 0) {
+    } else if (rowStabilityCount > 0) {
       stageDetail = 'Ambil Stability';
     }
 
@@ -163,13 +170,13 @@ export function buildHandoverWorkbook(
       r.category,
       stageDetail,
       r.leakLine?.trim() || '-',
-      formatReportInformationDisplay(r.information),
-      r.followUp || '-',
+      displayPair.information,
+      displayPair.followUp || '-',
       r.palletLocation || '-',
       r.isCompleted ? 'OK (Selesai)' : 'Berlanjut',
       durLabel,
-      militaryCount,
-      stabilityCount,
+      totalMilitary,
+      totalStability,
       r.createdByName,
       formatDateTimeId(r.createdAt),
     ];
@@ -188,11 +195,11 @@ export function buildHandoverWorkbook(
     { min: 13, max: 15 }, // 1: Tanggal
     { min: 10, max: 12 }, // 2: Shift
     { min: 14, max: 20 }, // 3: Mesin
-    { min: 24, max: 34 }, // 4: Kategori
-    { min: 20, max: 32 }, // 5: Tahap & Hasil Uji
+    { min: 24, max: 36 }, // 4: Kategori
+    { min: 20, max: 38 }, // 5: Tahap & Hasil Uji
     { min: 16, max: 28 }, // 6: LINE BOCOR
-    { min: 32, max: 48 }, // 7: Update Shift / Keterangan
-    { min: 22, max: 38 }, // 8: Tindak Lanjut
+    { min: 32, max: 54 }, // 7: Update Shift / Keterangan
+    { min: 22, max: 40 }, // 8: Tindak Lanjut
     { min: 18, max: 28 }, // 9: Lokasi Palet
     { min: 14, max: 16 }, // 10: Status
     { min: 14, max: 16 }, // 11: Total Durasi
@@ -357,6 +364,7 @@ export function buildHandoverWorkbook(
           horizontal,
           wrapText: true,
         },
+        ...(c === 12 || c === 13 ? { numFmt: '0' } : {}),
         border: THIN_BORDER,
       });
     }

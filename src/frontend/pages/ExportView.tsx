@@ -14,12 +14,12 @@ import {
 } from '../../domain/handover/excelExport';
 import {
   computeCaseDurations,
-  countMilitaryInReport,
-  countStabilityInReport,
   filterAndSortReports,
   formatDisplayDate,
+  formatReportInformationDisplay,
   formatWorkflowBadge,
   getOperationalDateString,
+  type CaseDurationItem,
 } from '../../domain/handover/handoverLogic';
 
 interface ExportViewProps {
@@ -37,14 +37,20 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
 
   const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
 
-  const durationByReportId = useMemo(() => {
-    const map = new Map<string, number>();
+  const caseByReportId = useMemo(() => {
+    const map = new Map<
+      string,
+      { durationShifts: number; totalMilitary: number; totalStability: number; item: CaseDurationItem }
+    >();
     for (const item of allDurations) {
       for (const reportId of item.reportIds) {
-        map.set(
-          reportId,
-          item.countedReportIds.includes(reportId) ? item.durationShifts : 0
-        );
+        const isCounted = item.countedReportIds.includes(reportId);
+        map.set(reportId, {
+          durationShifts: isCounted ? item.durationShifts : 0,
+          totalMilitary: isCounted ? item.totalMilitary : 0,
+          totalStability: isCounted ? item.totalStability : 0,
+          item,
+        });
       }
     }
     return map;
@@ -65,20 +71,20 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
 
   const exportMetrics = useMemo(() => {
     const previewIdSet = new Set(previewRows.map((r) => r.id));
-    const totalCases = allDurations.filter((item) =>
+    const matchingCases = allDurations.filter((item) =>
       item.reportIds.some((id) => previewIdSet.has(id))
-    ).length;
-    const totalMilitary = previewRows.reduce(
-      (sum, rep) => sum + countMilitaryInReport(rep),
+    );
+    const totalMilitary = matchingCases.reduce(
+      (sum, item) => sum + item.totalMilitary,
       0
     );
-    const totalStability = previewRows.reduce(
-      (sum, rep) => sum + countStabilityInReport(rep),
+    const totalStability = matchingCases.reduce(
+      (sum, item) => sum + item.totalStability,
       0
     );
     return {
       totalReports: previewRows.length,
-      totalCases,
+      totalCases: matchingCases.length,
       totalMilitary,
       totalStability,
     };
@@ -377,14 +383,14 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left border-collapse text-xs sm:text-sm">
+            <table className="w-full min-w-[880px] text-left border-collapse text-xs sm:text-sm">
               <thead>
                 <tr className="bg-slate-50 dark:bg-[#1D212A] border-b border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-400">
                   <th className="py-2.5 px-4">Tanggal &amp; Shift</th>
-                  <th className="py-2.5 px-4">Mesin</th>
+                  <th className="py-2.5 px-4">Mesin &amp; Kategori</th>
                   <th className="py-2.5 px-4">Tahap &amp; Hasil</th>
                   <th className="py-2.5 px-4">Lokasi Palet</th>
-                  <th className="py-2.5 px-4">Total Durasi</th>
+                  <th className="py-2.5 px-4">Durasi &amp; Uji</th>
                   <th className="py-2.5 px-4">PIC</th>
                   <th className="py-2.5 px-4">Status</th>
                 </tr>
@@ -392,7 +398,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/70">
                 {previewRows.slice(0, 5).map((rep) => {
                   const badge = formatWorkflowBadge(rep);
-                  const durShifts = durationByReportId.get(rep.id);
+                  const caseInfo = caseByReportId.get(rep.id);
                   return (
                     <tr
                       key={rep.id}
@@ -407,8 +413,13 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                           {rep.shift}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs font-semibold text-teal-700 dark:text-dark-accent whitespace-nowrap">
-                        {rep.machine || '—'}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <p className="font-mono text-xs font-semibold text-teal-700 dark:text-dark-accent">
+                          {rep.machine || '—'}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                          {rep.category}
+                        </p>
                       </td>
                       <td className="py-3 px-4 max-w-xs space-y-1">
                         {badge && (
@@ -419,14 +430,24 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                           </span>
                         )}
                         <p className="text-xs text-slate-700 dark:text-zinc-300 line-clamp-1">
-                          {rep.information}
+                          {formatReportInformationDisplay(rep.information)}
                         </p>
+                        {rep.leakLine && (
+                          <p className="font-mono text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                            Line: {rep.leakLine}
+                          </p>
+                        )}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-zinc-400 whitespace-nowrap">
                         {rep.palletLocation || '—'}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-slate-800 dark:text-zinc-200 whitespace-nowrap">
-                        {durShifts !== undefined ? `${durShifts} Shift` : '—'}
+                        <div>{caseInfo !== undefined ? `${caseInfo.durationShifts} Shift` : '—'}</div>
+                        {caseInfo && (
+                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                            Mil {caseInfo.totalMilitary}x · Stab {caseInfo.totalStability}x
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-800 dark:text-zinc-200 whitespace-nowrap">
                         {rep.createdByName}

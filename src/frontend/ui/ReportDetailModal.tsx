@@ -4,8 +4,6 @@ import type { HandoverReport, UserProfile } from '../../shared/types/handover';
 import {
   canEditReport,
   computeCaseDurations,
-  countMilitaryInReport,
-  countStabilityInReport,
   formatDateTimeId,
   formatDisplayDate,
   formatReportInformationDisplay,
@@ -47,14 +45,11 @@ export function ReportDetailModal({
       (d) => d.reportIds.includes(report.id)
     );
     if (!matched) return null;
-    const epReports = reports.filter((r) => matched.reportIds.includes(r.id));
-    const totalMil = epReports.reduce((sum, r) => sum + countMilitaryInReport(r), 0);
-    const totalStab = epReports.reduce((sum, r) => sum + countStabilityInReport(r), 0);
     return {
       durationShifts: matched.durationShifts,
       isCompleted: matched.isCompleted,
-      totalMilitary: totalMil,
-      totalStability: totalStab,
+      totalMilitary: matched.totalMilitary,
+      totalStability: matched.totalStability,
       reportCount: matched.reportCount,
     };
   }, [report, reports]);

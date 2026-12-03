@@ -66,6 +66,7 @@ export const AST_MACHINES = [
   'AST 55-16L',
   'AST 61-16L',
   'AST 62-12L',
+  'AST 62-16L',
   'AST 63-16L',
   'AST 65-16L',
   'AST 66-16L',

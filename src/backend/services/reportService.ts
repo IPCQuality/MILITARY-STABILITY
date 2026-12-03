@@ -14,16 +14,17 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
-import type {
-  ActivityStage,
-  CategoryType,
-  HandoverFormInput,
-  HandoverReport,
-  MilitaryStatus,
-  ShiftType,
-  StabilityPhase,
-  StabilityStatus,
-  UserProfile,
+import {
+  SHIFTS,
+  type ActivityStage,
+  type CategoryType,
+  type HandoverFormInput,
+  type HandoverReport,
+  type MilitaryStatus,
+  type ShiftType,
+  type StabilityPhase,
+  type StabilityStatus,
+  type UserProfile,
 } from '../../shared/types/handover';
 import {
   canSubmitReport,
@@ -98,6 +99,10 @@ function sortReportsNewestFirst(list: HandoverReport[]): HandoverReport[] {
       new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     if (updatedDiff !== 0) {
       return updatedDiff;
+    }
+    const shiftDiff = SHIFTS.indexOf(b.shift) - SHIFTS.indexOf(a.shift);
+    if (shiftDiff !== 0) {
+      return shiftDiff;
     }
     return a.id.localeCompare(b.id);
   });

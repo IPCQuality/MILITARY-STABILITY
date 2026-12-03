@@ -104,6 +104,13 @@ export function validateHandoverInput(input: HandoverFormInput): ValidationResul
     errors.leakLine = 'Line / Nozzle yang bocor maksimal 200 karakter.';
   }
 
+  if (
+    input.activityStage !== undefined &&
+    !(['OH', 'REPAIR', 'MILITARY', 'STABILITY'] as const).includes(input.activityStage)
+  ) {
+    errors.activityStage = 'Tahap pekerjaan tidak valid.';
+  }
+
   if (input.isCompleted) {
     if (input.activityStage === 'OH') {
       errors.isCompleted =
@@ -131,6 +138,12 @@ export function validateHandoverInput(input: HandoverFormInput): ValidationResul
         'Lokasi palet wajib diisi saat mengambil military atau stability.';
     }
     if (
+      input.militaryStatus !== undefined &&
+      !(['PENDING', 'OK', 'LEAK'] as const).includes(input.militaryStatus)
+    ) {
+      errors.militaryStatus = 'Status Military tidak valid.';
+    }
+    if (
       typeof input.militaryRound === 'number' &&
       (!Number.isInteger(input.militaryRound) ||
         input.militaryRound < 1 ||
@@ -153,6 +166,18 @@ export function validateHandoverInput(input: HandoverFormInput): ValidationResul
     if (!trimmedPallet) {
       errors.palletLocation =
         'Lokasi palet wajib diisi saat mengambil military atau stability.';
+    }
+    if (
+      input.stabilityPhase !== undefined &&
+      !(['4_HOURS', '8_HOURS', '4_AND_8_HOURS'] as const).includes(input.stabilityPhase)
+    ) {
+      errors.stabilityPhase = 'Fase durasi Stability tidak valid.';
+    }
+    if (
+      input.stabilityStatus !== undefined &&
+      !(['PENDING', 'OK', 'LEAK'] as const).includes(input.stabilityStatus)
+    ) {
+      errors.stabilityStatus = 'Status Stability tidak valid.';
     }
     if (
       input.category !== 'OVERHAUL' &&
@@ -549,7 +574,11 @@ export function filterAndSortReports(
       if (updatedDiff !== 0) {
         return updatedDiff;
       }
-      return a.shift.localeCompare(b.shift);
+      const shiftDiff = SHIFTS.indexOf(b.shift) - SHIFTS.indexOf(a.shift);
+      if (shiftDiff !== 0) {
+        return shiftDiff;
+      }
+      return a.id.localeCompare(b.id);
     });
 }
 
@@ -1178,6 +1207,124 @@ export function countStabilityInReport(
   return 0;
 }
 
+export function computeEpisodeMilitaryCount(ep: HandoverReport[]): number {
+  return ep.reduce((sum, rep) => sum + countMilitaryInReport(rep), 0);
+}
+
+// Stability 4 Jam yang dilanjutkan ke Stability 8 Jam dalam 1 siklus Overhaul tetap dihitung 1 kali.
+// Siklus baru hanya bertambah lagi bila Stability gagal (LEAK) atau kembali ke tahap Perbaikan / Military.
+export function computeEpisodeStabilityCount(ep: HandoverReport[]): number {
+  let total = 0;
+  let activeCycleCounted = false;
+
+  for (const rep of ep) {
+    if (rep.activityStage === 'OH') {
+      continue;
+    }
+
+    if (rep.activityStage === 'REPAIR') {
+      activeCycleCounted = false;
+      continue;
+    }
+
+    if (rep.activityStage === 'MILITARY') {
+      if (rep.militaryStatus !== 'PENDING') {
+        activeCycleCounted = false;
+      }
+      continue;
+    }
+
+    if (rep.activityStage === 'STABILITY') {
+      if (rep.stabilityStatus === 'PENDING') {
+        continue;
+      }
+      if (!activeCycleCounted) {
+        total += 1;
+        activeCycleCounted = true;
+      }
+      if (rep.stabilityStatus === 'LEAK') {
+        activeCycleCounted = false;
+      }
+      continue;
+    }
+
+    const rawCount = countStabilityInReport(rep);
+    if (rawCount > 0) {
+      const infoLower = (rep.information ?? '').toLowerCase();
+      const hasMilLine = /\bmilitary\b/i.test(infoLower);
+      const hasExplicitLeak = /(bocor|gagal|rembes|leak)/i.test(infoLower);
+
+      if (hasMilLine && activeCycleCounted) {
+        activeCycleCounted = false;
+      }
+
+      if (!activeCycleCounted) {
+        total += 1;
+        activeCycleCounted = true;
+      }
+
+      if (hasExplicitLeak) {
+        activeCycleCounted = false;
+      }
+    }
+  }
+
+  return total;
+}
+
+export function resolveIsRepairStartForSubmit(params: {
+  reports: HandoverReport[];
+  editingReport?: HandoverReport | null;
+  reportDate: string;
+  shift: ShiftType;
+  category: CategoryType;
+  machine: string | null;
+  activityStage: ActivityStage;
+}): boolean {
+  const {
+    reports,
+    editingReport = null,
+    reportDate,
+    shift,
+    category,
+    machine,
+    activityStage,
+  } = params;
+
+  if (activityStage === 'OH') {
+    return false;
+  }
+
+  if (!editingReport) {
+    return !hasOpenEpisodeStartedRepair(reports, category, machine);
+  }
+
+  const sameCaseTarget =
+    editingReport.category === category &&
+    (editingReport.machine ?? '').trim().toUpperCase() ===
+      (machine ?? '').trim().toUpperCase();
+
+  if (!sameCaseTarget) {
+    const otherReports = reports.filter((r) => r.id !== editingReport.id);
+    return !hasOpenEpisodeStartedRepair(otherReports, category, machine);
+  }
+
+  const targetRank = getShiftSlotRank(reportDate, shift);
+  const editedCreatedMs = new Date(editingReport.createdAt).getTime();
+  const episodeOthers = getEpisodeReportsForReport(reports, editingReport).filter(
+    (r) => {
+      if (r.id === editingReport.id) return false;
+      const rank = getShiftSlotRank(r.reportDate, r.shift);
+      if (rank !== targetRank) {
+        return rank < targetRank;
+      }
+      return new Date(r.createdAt).getTime() < editedCreatedMs;
+    }
+  );
+
+  return findEpisodeRepairStartIndex(episodeOthers) < 0;
+}
+
 function findEpisodeRepairStartIndex(ep: HandoverReport[]): number {
   // 1. Jika ada penanda eksplisit awal perbaikan (dan bukan tahap OH)
   const explicitStartIdx = ep.findIndex(
@@ -1265,6 +1412,7 @@ export interface CaseWorkflowContext {
   episodeReports: HandoverReport[];
   hasStartedRepair: boolean;
   militaryCount: number;
+  stabilityCount: number;
   suggestedMilitaryRound: number;
   lastMilitaryReport: HandoverReport | null;
   lastMilitaryStatus: MilitaryStatus | null;
@@ -1297,6 +1445,7 @@ export function getCaseWorkflowContext(
       episodeReports: [],
       hasStartedRepair: false,
       militaryCount: 0,
+      stabilityCount: 0,
       suggestedMilitaryRound: 1,
       lastMilitaryReport: null,
       lastMilitaryStatus: null,
@@ -1541,10 +1690,13 @@ export function getCaseWorkflowContext(
     suggestedStabilityPhase = '8_HOURS';
   }
 
+  const stabilityCount = computeEpisodeStabilityCount(currentEp);
+
   return {
     episodeReports: currentEp,
     hasStartedRepair,
     militaryCount,
+    stabilityCount,
     suggestedMilitaryRound,
     lastMilitaryReport,
     lastMilitaryStatus,
@@ -1893,14 +2045,8 @@ export function computeCaseDurations(
       const countedReportIds = hasStartedRepair
         ? ep.slice(repairStartIdx).map((r) => r.id)
         : [];
-      const totalMilitary = ep.reduce(
-        (sum, rep) => sum + countMilitaryInReport(rep),
-        0
-      );
-      const totalStability = ep.reduce(
-        (sum, rep) => sum + countStabilityInReport(rep),
-        0
-      );
+      const totalMilitary = computeEpisodeMilitaryCount(ep);
+      const totalStability = computeEpisodeStabilityCount(ep);
 
       durations.push({
         id: `${bucket.category}::${bucket.machineName}::${firstRep.id}::${epIdx}`,

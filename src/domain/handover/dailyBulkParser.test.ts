@@ -95,6 +95,10 @@ test('normalizeMachineName menormalkan variasi AST4S, AST, dan nomor urut berant
   assert.equal(ast52?.contextNote, 'Reduce Pitch dan formula TCK tinggi');
 
   assert.equal(normalizeMachineName('- ast 45 16L bocor l4n7 pH')?.machine, 'AST 45-16L');
+  assert.equal(normalizeMachineName('Ast 62-16L')?.machine, 'AST 62-16L');
+  assert.equal(normalizeMachineName('Ast 62-16L')?.matchedStandard, true);
+  assert.equal(normalizeMachineName('1. AST4S 62 16L')?.machine, 'AST 62-16L');
+  assert.equal(normalizeMachineName('1. AST4S 62 16L')?.matchedStandard, true);
 });
 
 test('extractLeakLines mengekstrak berbagai format line dan nozzle bocor', () => {
