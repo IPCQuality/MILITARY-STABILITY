@@ -536,4 +536,105 @@ OVERHAUL
   assert.equal(readiness.unresolvedItemCount, 3);
 });
 
+test('Audit input 03-04 Des 2026 (54-16l, millitary, press + millitary, stability 4&8 jam) terparsir dan terhitung akurat 4 Shift / Mil 2 / Stab 2', async () => {
+  const { computeCaseDurations } = await import('./handoverLogic');
+
+  assert.equal(parseIndonesianDateFromText('tanggal 03122026'), '2026-12-03');
+  assert.equal(parseIndonesianDateFromText('tanggal 04122026'), '2026-12-04');
+  assert.equal(normalizeMachineName('54-16l')?.machine, 'AST 54-16L');
+  assert.equal(normalizeMachineName('54-16l')?.matchedStandard, true);
+
+  const day1Text = `tanggal 03122026
+
+Shift 1 : 54-16l
+press 10T OK, ambil millitary 
+Shift 2 : 54-16l
+millitary OK, Stability 4 jam Gagal.
+Shift 3 : 54-16l
+press 10T ok, millitary OK.`;
+
+  const day1Parsed = parseDailyBulkReport(day1Text, [], '2026-12-03');
+  assert.equal(day1Parsed.detectedDate, '2026-12-03');
+  assert.equal(day1Parsed.unrecognizedLines.length, 0);
+  assert.equal(day1Parsed.items.length, 6);
+
+  assert.equal(day1Parsed.items[0].input.shift, 'Shift 1');
+  assert.equal(day1Parsed.items[0].input.machine, 'AST 54-16L');
+  assert.equal(day1Parsed.items[0].input.activityStage, 'REPAIR');
+  assert.equal(day1Parsed.items[0].input.isRepairStart, true);
+
+  assert.equal(day1Parsed.items[1].input.shift, 'Shift 1');
+  assert.equal(day1Parsed.items[1].input.activityStage, 'MILITARY');
+  assert.equal(day1Parsed.items[1].input.militaryRound, 1);
+  assert.equal(day1Parsed.items[1].input.militaryStatus, 'PENDING');
+
+  assert.equal(day1Parsed.items[2].input.shift, 'Shift 2');
+  assert.equal(day1Parsed.items[2].input.activityStage, 'MILITARY');
+  assert.equal(day1Parsed.items[2].input.militaryRound, 1);
+  assert.equal(day1Parsed.items[2].input.militaryStatus, 'OK');
+
+  assert.equal(day1Parsed.items[3].input.shift, 'Shift 2');
+  assert.equal(day1Parsed.items[3].input.activityStage, 'STABILITY');
+  assert.equal(day1Parsed.items[3].input.stabilityPhase, '4_HOURS');
+  assert.equal(day1Parsed.items[3].input.stabilityStatus, 'LEAK');
+
+  assert.equal(day1Parsed.items[4].input.shift, 'Shift 3');
+  assert.equal(day1Parsed.items[4].input.activityStage, 'REPAIR');
+
+  assert.equal(day1Parsed.items[5].input.shift, 'Shift 3');
+  assert.equal(day1Parsed.items[5].input.activityStage, 'MILITARY');
+  assert.equal(day1Parsed.items[5].input.militaryRound, 2);
+  assert.equal(day1Parsed.items[5].input.militaryStatus, 'OK');
+
+  const day1Reports: HandoverReport[] = day1Parsed.items.map((item, idx) => ({
+    ...item.input,
+    isCompleted: Boolean(item.input.isCompleted),
+    id: `bulk-d1-${idx}`,
+    createdBy: 'u1',
+    createdByName: 'Admin',
+    updatedBy: 'u1',
+    updatedByName: 'Admin',
+    createdAt: '2026-12-03T12:00:00.000Z',
+    updatedAt: '2026-12-03T12:00:00.000Z',
+  }));
+
+  const day2Text = `tanggal 04122026
+Shift 1 : 54-16l
+stability 4&8 jam OK.`;
+
+  const day2Parsed = parseDailyBulkReport(day2Text, day1Reports, '2026-12-04');
+  assert.equal(day2Parsed.detectedDate, '2026-12-04');
+  assert.equal(day2Parsed.unrecognizedLines.length, 0);
+  assert.equal(day2Parsed.items.length, 1);
+  assert.equal(day2Parsed.items[0].input.activityStage, 'STABILITY');
+  assert.equal(day2Parsed.items[0].input.stabilityPhase, '4_AND_8_HOURS');
+  assert.equal(day2Parsed.items[0].input.stabilityStatus, 'OK');
+  assert.equal(day2Parsed.items[0].input.isCompleted, true);
+  assert.equal(day2Parsed.items[0].input.isRepairStart, false);
+
+  const day2Reports: HandoverReport[] = day2Parsed.items.map((item, idx) => ({
+    ...item.input,
+    isCompleted: Boolean(item.input.isCompleted),
+    id: `bulk-d2-${idx}`,
+    createdBy: 'u1',
+    createdByName: 'Admin',
+    updatedBy: 'u1',
+    updatedByName: 'Admin',
+    createdAt: '2026-12-04T08:00:00.000Z',
+    updatedAt: '2026-12-04T08:00:00.000Z',
+  }));
+
+  const durations = computeCaseDurations(
+    [...day1Reports, ...day2Reports],
+    new Date(2026, 11, 4, 10, 0)
+  );
+  assert.equal(durations.length, 1);
+  assert.equal(durations[0].machineName, 'AST 54-16L');
+  assert.equal(durations[0].isCompleted, true);
+  assert.equal(durations[0].durationShifts, 4);
+  assert.equal(durations[0].totalMilitary, 2);
+  assert.equal(durations[0].totalStability, 2);
+});
+
+
 

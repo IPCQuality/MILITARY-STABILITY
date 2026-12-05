@@ -59,9 +59,9 @@ export function SettingsView({
   const initials = getInitials(currentUser.fullName, currentUser.email);
 
   return (
-    <div className="max-w-xl mx-auto space-y-4">
+    <div className="w-full bg-white dark:bg-[#161920] divide-y divide-slate-200 dark:divide-zinc-800/90">
       {/* Menu Profil Sederhana (Foto Google, Nama, Email) */}
-      <section className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 p-5 flex items-center gap-4 shadow-xs">
+      <section className="px-4 sm:px-5 py-5 flex items-center gap-4">
         {showGooglePhoto ? (
           <img
             src={currentUser.photoURL as string}
@@ -90,8 +90,8 @@ export function SettingsView({
       </section>
 
       {/* Detail Profil */}
-      <section className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 overflow-hidden shadow-xs">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex items-center justify-between gap-4">
+      <section>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex items-center justify-between gap-4 bg-slate-50/60 dark:bg-[#1D212A]">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
             Detail Profil
           </h3>
@@ -135,7 +135,7 @@ export function SettingsView({
         <button
           type="button"
           onClick={onOpenAdmin}
-          className="w-full rounded-xl border border-slate-200 dark:border-zinc-800/90 bg-white dark:bg-[#161920] hover:bg-slate-50 dark:hover:bg-[#1D212A] shadow-xs hover:shadow-sm px-5 py-4 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
+          className="w-full bg-white dark:bg-[#161920] hover:bg-slate-50 dark:hover:bg-[#1D212A] px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-lg bg-teal-50 dark:bg-teal-900/25 text-teal-700 dark:text-dark-accent flex items-center justify-center shrink-0">
@@ -161,18 +161,18 @@ export function SettingsView({
       )}
 
       {/* Tombol Keluar dengan Konfirmasi Inline */}
-      <div className="pt-2">
+      <div className="px-4 sm:px-5 py-4">
         {!confirmingLogout ? (
           <button
             type="button"
             onClick={() => setConfirmingLogout(true)}
-            className="w-full min-h-[46px] px-5 py-2.5 rounded-full border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-sm font-semibold shadow-xs hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            className="w-full min-h-[46px] px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-sm font-semibold active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Keluar dari Akun</span>
           </button>
         ) : (
-          <div className="rounded-2xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 p-4 space-y-3">
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 p-4 space-y-3">
             <p className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">
               Yakin ingin keluar dari akun {currentUser.fullName}?
             </p>

@@ -130,9 +130,9 @@ export function HistoryView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
       {/* Filter Bar */}
-      <div className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 p-4 space-y-3">
+      <div className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -362,7 +362,7 @@ export function HistoryView({
       </div>
 
       {/* Results */}
-      <div className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 overflow-hidden">
+      <div className="bg-white dark:bg-[#161920]">
         {loading ? (
           <div className="py-12 text-center text-sm text-slate-500 dark:text-zinc-400">
             Memuat data laporan...

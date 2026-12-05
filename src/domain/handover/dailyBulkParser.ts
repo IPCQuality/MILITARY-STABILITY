@@ -178,6 +178,16 @@ export function parseIndonesianDateFromText(text: string): string | null {
     }
   }
 
+  const compactDdmmyyyy = sample.match(/\b(\d{2})(\d{2})(20\d{2})\b/);
+  if (compactDdmmyyyy) {
+    const d = parseInt(compactDdmmyyyy[1], 10);
+    const m = parseInt(compactDdmmyyyy[2], 10);
+    const y = parseInt(compactDdmmyyyy[3], 10);
+    if (isValidYmd(y, m, d)) {
+      return `${y}-${pad2(m)}-${pad2(d)}`;
+    }
+  }
+
   return null;
 }
 
@@ -267,6 +277,32 @@ export function normalizeMachineName(rawText: string): NormalizedMachineResult |
       contextNote,
       trailingText: rest,
     };
+  }
+
+  // AST tanpa awalan: contoh "54-16l" / "54 16l" jika cocok dengan daftar standar AST_MACHINES
+  const bareAstMatch = stripped.match(/^(\d{1,3})\s*[-,\s]\s*(12|16)\s*L\b(.*)$/i);
+  if (bareAstMatch) {
+    const num = bareAstMatch[1];
+    const lane = `${bareAstMatch[2]}L`;
+    const candidateStandard = `AST ${num}-${lane}`;
+    const foundStandard = AST_MACHINES.find(
+      (m) => m.toUpperCase() === candidateStandard.toUpperCase()
+    );
+    if (foundStandard) {
+      let rest = bareAstMatch[3].trim();
+      let contextNote = '';
+      const parenMatch = rest.match(/^\(([^)]+)\)\s*(.*)$/);
+      if (parenMatch) {
+        contextNote = parenMatch[1].trim();
+        rest = parenMatch[2].trim();
+      }
+      return {
+        machine: foundStandard,
+        matchedStandard: true,
+        contextNote,
+        trailingText: rest,
+      };
+    }
   }
 
   // APK: contoh "APK 19", "APK-19", "APK19"
@@ -518,7 +554,7 @@ function extractPalletLocationFromText(text: string): string {
     const candidate = match[1].trim();
     if (
       candidate &&
-      !/^(?:military|mil|militari|stabill?ity|ok|oke|nihil|aman|bocor|lanjut|std|siap|ready|di|mesin)$/i.test(
+      !/^(?:mill?itary|mil|militari|stabill?ity|ok|oke|nihil|aman|bocor|lanjut|std|siap|ready|di|mesin)$/i.test(
         candidate
       )
     ) {
@@ -538,12 +574,20 @@ function splitCombinedShiftClauses(line: string): string[] {
   const cleaned = cleanBulletPrefix(line);
   if (!cleaned) return [];
 
-  // Contoh: "Hasil military oke, lanjut stability jam 00:30" / "hasil mil aman, next uji stab 8 jam"
+  // Contoh: "Hasil military oke, lanjut stability jam 00:30" / "millitary OK, Stability 4 jam Gagal."
   const milAndStabMatch = cleaned.match(
-    /^(.+?\b(?:military|militari|mil)\b[^,.\n]*?)[,;]\s*((?:(?:lanjut|next|dilanjut)\s+)?(?:(?:uji|tes|test)\s+)?(?:stabill?ity|stabilitas|stabilty|stab|stb)\b.+)$/i
+    /^(.*?\b(?:mill?itar(?:y|i)?|mil)\b[^,.\n]*?)[,;]\s*((?:(?:lanjut|next|dilanjut)\s+)?(?:(?:uji|tes|test)\s+)?(?:stabill?ity|stabilitas|stabilty|stab|stb)\b.+)$/i
   );
   if (milAndStabMatch) {
     return [milAndStabMatch[1].trim(), milAndStabMatch[2].trim()];
+  }
+
+  // Contoh: "press 10T OK, ambil millitary" / "press 10T ok, millitary OK."
+  const repairAndMilMatch = cleaned.match(
+    /^(.+?)[,;]\s*((?:(?:sudah|sdh|lanjut|next)\s+)?(?:(?:ambil|siap|bongkar|tampung|sampling)\s+(?:pal+et\s+)?|(?:hasil|uji|tes|test|cek)\s+)?\b(?:mill?itar(?:y|i)?|mil)\b.*)$/i
+  );
+  if (repairAndMilMatch && REPAIR_ACTION_OR_PART_REGEX.test(repairAndMilMatch[1])) {
+    return [repairAndMilMatch[1].trim(), repairAndMilMatch[2].trim()];
   }
 
   return [cleaned];
@@ -652,19 +696,19 @@ function classifySingleLineToDraft(params: {
 
   // 2. Deteksi "ambil pallet military" / "sampling military" / "tunggu hasil military" (PENDING)
   const isTakePalletMilitary =
-    /\b(?:ambil|siap|bongkar|tampung|sampling)\s+(?:pal+et|sample|sampel)?\s*(?:mil(?:itary|itari)?)\b/i.test(
+    /\b(?:ambil|siap|bongkar|tampung|sampling)\s+(?:pal+et|sample|sampel)?\s*(?:mill?(?:itary|itari)?)\b/i.test(
       lower
     ) ||
     /\b(?:sudah|sdh)\s+ambil\s+pal+et\b/i.test(lower) ||
-    /\b(?:pal+et|sample|sampel)\s+mil(?:itary|itari)?\s+(?:siap|ready)\b/i.test(lower) ||
-    /\b(?:tunggu|menunggu|antri)\s+(?:hasil\s+|uji\s+)?mil(?:itary|itari)?\b/i.test(
+    /\b(?:pal+et|sample|sampel)\s+mill?(?:itary|itari)?\s+(?:siap|ready)\b/i.test(lower) ||
+    /\b(?:tunggu|menunggu|antri)\s+(?:hasil\s+|uji\s+)?mill?(?:itary|itari)?\b/i.test(
       lower
     );
 
   if (
     isTakePalletMilitary &&
-    !/hasil\s+mil(?:itary|itari)?/i.test(lower) &&
-    !(/\bmil(?:itary|itari)?\b/i.test(lower) &&
+    !/hasil\s+mill?(?:itary|itari)?/i.test(lower) &&
+    !(/\bmill?(?:itary|itari)?\b/i.test(lower) &&
       (LEAK_SYNONYM_REGEX.test(trimmed) || OK_SYNONYM_REGEX.test(trimmed)))
   ) {
     const round = runningMilitaryRound;
@@ -699,15 +743,15 @@ function classifySingleLineToDraft(params: {
   const mainActionLower = (followUpParts.mainText || trimmed).toLowerCase();
   const isPrimaryRepairAction =
     REPAIR_ACTION_OR_PART_REGEX.test(mainActionLower) &&
-    !/\b(hasil\s+mil(?:itary|itari)?|mil\s+std|uji\s+mil(?:itary|itari)?|tes\s+mil(?:itary|itari)?|test\s+mil(?:itary|itari)?|cek\s+mil(?:itary|itari)?|uji\s+stabill?ity|uji\s+stabilitas)\b/i.test(
+    !/\b(hasil\s+mill?(?:itary|itari)?|mil\s+std|uji\s+mill?(?:itary|itari)?|tes\s+mill?(?:itary|itari)?|test\s+mill?(?:itary|itari)?|cek\s+mill?(?:itary|itari)?|uji\s+stabill?ity|uji\s+stabilitas)\b/i.test(
       mainActionLower
     );
 
   // 3. Deteksi Uji Military (OK atau Bocor)
-  const mentionsMilitaryInMain = /\b(military|militari|mil)\b/i.test(mainActionLower);
+  const mentionsMilitaryInMain = /\b(mill?itar(?:y|i)|mil)\b/i.test(mainActionLower);
   const mentionsMilitary =
     !isPrimaryRepairAction &&
-    (mentionsMilitaryInMain || /\b(military|militari|mil)\b/i.test(lower));
+    (mentionsMilitaryInMain || /\b(mill?itar(?:y|i)|mil)\b/i.test(lower));
   const mentionsStability =
     !isPrimaryRepairAction &&
     /\b(stabill?ity|stabilitas|stabilty|stab|stb|inkubasi)\b/i.test(lower);
@@ -787,8 +831,12 @@ function classifySingleLineToDraft(params: {
 
   // 4. Deteksi Uji Stability
   if (mentionsStability) {
-    const has4h = /\b4\s*(?:jam|j|h|hr)\b|\b4(?:jam|j|h)\b/i.test(lower);
-    const has8h = /\b8\s*(?:jam|j|h|hr)\b|\b8(?:jam|j|h)\b/i.test(lower);
+    const hasCombined4And8 =
+      /\b4\s*(?:&|dan|,|\+|\/)\s*8\s*(?:jam|j|h|hr)\b/i.test(lower);
+    const has4h =
+      hasCombined4And8 || /\b4\s*(?:jam|j|h|hr)\b|\b4(?:jam|j|h)\b/i.test(lower);
+    const has8h =
+      hasCombined4And8 || /\b8\s*(?:jam|j|h|hr)\b|\b8(?:jam|j|h)\b/i.test(lower);
     const phase: StabilityPhase = !isOverhaul
       ? '8_HOURS'
       : has4h && has8h
@@ -917,7 +965,7 @@ function classifySingleLineToDraft(params: {
         'Keterangan perbaikan masih singkat atau umum — konfirmasi detail perbaikan dan tahap pekerjaannya.',
     });
   } else if (
-    /\b(military|militari|mil|stabill?ity|stabilitas|stab|stb)\b/i.test(mainActionLower)
+    /\b(mill?itar(?:y|i)|mil|stabill?ity|stabilitas|stab|stb)\b/i.test(mainActionLower)
   ) {
     ambiguities.push({
       code: 'STAGE_UNCERTAIN',
@@ -1275,14 +1323,16 @@ export function parseDailyBulkReport(
   const items: ParsedBulkItem[] = [];
   const unrecognizedLines: string[] = [];
 
-  let currentSection: DetectedSection = null;
-  let currentMachine: {
+  interface MachineParserState {
     machine: string;
     matchedStandard: boolean;
     contextNote: string;
     runningMilitaryRound: number;
     hasRepairStarted: boolean;
-  } | null = null;
+  }
+
+  let currentSection: DetectedSection = null;
+  let currentMachine: MachineParserState | null = null;
   let currentShift: ShiftType | null = null;
   let pendingShiftLines: string[] = [];
   let itemSeq = 0;
@@ -1322,7 +1372,7 @@ export function parseDailyBulkReport(
       expandedLines.length > 1 &&
       expandedLines.every(
         (l) =>
-          !/\b(military|militari|mil|stabill?ity|stabilitas|stabilty|stab|stb|inkubasi|ambil\s+pal+et)\b/i.test(
+          !/\b(mill?itar(?:y|i)|mil|stabill?ity|stabilitas|stabilty|stab|stb|inkubasi|ambil\s+pal+et)\b/i.test(
             l
           ) &&
           !/^(?:mesin\s+)?(?:off|mati|stop|idle|stand\s*by)\b|^oh\b|(?:belum|blm)\s+(?:ada\s+)?(?:perbaikan|diperbaiki)/i.test(
@@ -1369,21 +1419,23 @@ export function parseDailyBulkReport(
   function startNewMachine(
     category: CategoryType,
     parsed: NormalizedMachineResult
-  ) {
+  ): MachineParserState {
     const existingCtx = getCaseWorkflowContext(
       existingReports,
       category,
       parsed.machine
     );
-    currentMachine = {
+    const nextMachine: MachineParserState = {
       machine: parsed.machine,
       matchedStandard: parsed.matchedStandard,
       contextNote: parsed.contextNote,
       runningMilitaryRound: existingCtx.suggestedMilitaryRound || 1,
       hasRepairStarted: existingCtx.hasStartedRepair,
     };
+    currentMachine = nextMachine;
     currentShift = null;
     pendingShiftLines = [];
+    return nextMachine;
   }
 
   let dateSkipped = false;
@@ -1430,15 +1482,42 @@ export function parseDailyBulkReport(
       continue;
     }
 
+    // Cek format "Shift 1 : 54-16l" (Shift terlebih dahulu lalu nama mesin di baris yang sama)
+    const shiftHeaderMatch = parseShiftLine(trimmed);
+    const shiftInlineMachine = shiftHeaderMatch?.inlineContent
+      ? normalizeMachineName(shiftHeaderMatch.inlineContent)
+      : null;
+
+    if (
+      shiftHeaderMatch &&
+      shiftInlineMachine &&
+      shiftInlineMachine.matchedStandard
+    ) {
+      flushShiftBuffer();
+      if (currentSection === null) {
+        currentSection = 'OVERHAUL';
+      }
+      if (
+        currentMachine === null ||
+        currentMachine.machine.toUpperCase() !== shiftInlineMachine.machine.toUpperCase()
+      ) {
+        currentMachine = startNewMachine(currentSection, shiftInlineMachine);
+      }
+      currentShift = shiftHeaderMatch.shift;
+      if (shiftInlineMachine.trailingText && !/^\(/.test(shiftInlineMachine.trailingText)) {
+        pendingShiftLines.push(shiftInlineMachine.trailingText);
+      }
+      continue;
+    }
+
     // 3. Jika berada di salah satu 4 kategori utama
     if (currentSection !== null) {
       // Cek baris Shift
-      const shiftMatch = parseShiftLine(trimmed);
-      if (shiftMatch && currentMachine) {
+      if (shiftHeaderMatch && currentMachine) {
         flushShiftBuffer();
-        currentShift = shiftMatch.shift;
-        if (shiftMatch.inlineContent) {
-          pendingShiftLines.push(shiftMatch.inlineContent);
+        currentShift = shiftHeaderMatch.shift;
+        if (shiftHeaderMatch.inlineContent) {
+          pendingShiftLines.push(shiftHeaderMatch.inlineContent);
         }
         continue;
       }

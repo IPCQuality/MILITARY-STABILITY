@@ -50,6 +50,7 @@ export function ReportDetailModal({
       isCompleted: matched.isCompleted,
       totalMilitary: matched.totalMilitary,
       totalStability: matched.totalStability,
+      totalStabilityTests: matched.totalStabilityTests,
       reportCount: matched.reportCount,
     };
   }, [report, reports]);
@@ -144,9 +145,16 @@ export function ReportDetailModal({
                 <span className="text-[10px] sm:text-xs text-slate-500 dark:text-zinc-400 block">
                   Total Stability
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-bold text-teal-700 dark:text-dark-accent">
-                  {caseMetrics.totalStability}x
+                <span className="font-mono text-xs sm:text-sm font-bold text-teal-700 dark:text-dark-accent block">
+                  {caseMetrics.totalStabilityTests > caseMetrics.totalStability
+                    ? `${caseMetrics.totalStability} Siklus`
+                    : `${caseMetrics.totalStability}x`}
                 </span>
+                {caseMetrics.totalStabilityTests > caseMetrics.totalStability && (
+                  <span className="font-mono text-[10px] sm:text-[11px] font-medium text-slate-500 dark:text-zinc-400 block">
+                    ({caseMetrics.totalStabilityTests}x Uji)
+                  </span>
+                )}
               </div>
             </div>
           )}

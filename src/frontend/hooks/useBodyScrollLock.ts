@@ -19,14 +19,36 @@ let previousStyles: {
   bodyOverscrollBehavior: string;
 } | null = null;
 
-export function resetDocumentScrollPosition() {
+export function setDocumentScrollPosition(top: number) {
+  const safeTop = Math.max(0, Math.round(top));
   if (typeof window !== 'undefined') {
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    window.scrollTo({ top: safeTop, left: 0, behavior: 'auto' });
   }
   if (typeof document !== 'undefined') {
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
+    document.documentElement.scrollTop = safeTop;
+    document.body.scrollTop = safeTop;
   }
+}
+
+export function resetDocumentScrollPosition() {
+  setDocumentScrollPosition(0);
+}
+
+export function getCurrentDocumentScrollY(): number {
+  if (activeLockCount > 0) {
+    return savedScrollY;
+  }
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return 0;
+  }
+  return Math.max(
+    0,
+    window.scrollY ||
+      window.pageYOffset ||
+      document.documentElement.scrollTop ||
+      document.body.scrollTop ||
+      0
+  );
 }
 
 function applyBodyScrollLock() {

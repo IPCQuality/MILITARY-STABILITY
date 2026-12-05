@@ -15,11 +15,7 @@ import {
 import {
   computeCaseDurations,
   filterAndSortReports,
-  formatDisplayDate,
-  formatReportInformationDisplay,
-  formatWorkflowBadge,
   getOperationalDateString,
-  type CaseDurationItem,
 } from '../../domain/handover/handoverLogic';
 
 interface ExportViewProps {
@@ -36,25 +32,6 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
-
-  const caseByReportId = useMemo(() => {
-    const map = new Map<
-      string,
-      { durationShifts: number; totalMilitary: number; totalStability: number; item: CaseDurationItem }
-    >();
-    for (const item of allDurations) {
-      for (const reportId of item.reportIds) {
-        const isCounted = item.countedReportIds.includes(reportId);
-        map.set(reportId, {
-          durationShifts: isCounted ? item.durationShifts : 0,
-          totalMilitary: isCounted ? item.totalMilitary : 0,
-          totalStability: isCounted ? item.totalStability : 0,
-          item,
-        });
-      }
-    }
-    return map;
-  }, [allDurations]);
 
   const previewRows = useMemo(
     () =>
@@ -82,11 +59,16 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
       (sum, item) => sum + item.totalStability,
       0
     );
+    const totalStabilityTests = matchingCases.reduce(
+      (sum, item) => sum + item.totalStabilityTests,
+      0
+    );
     return {
       totalReports: previewRows.length,
       totalCases: matchingCases.length,
       totalMilitary,
       totalStability,
+      totalStabilityTests,
     };
   }, [previewRows, allDurations]);
 
@@ -166,10 +148,10 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4">
-      {/* Filter & Download Card */}
-      <div className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 divide-y divide-slate-200 dark:divide-zinc-800/90 overflow-hidden">
-        <div className="p-5 space-y-4">
+    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
+      {/* Filter & Download Section */}
+      <div className="bg-white dark:bg-[#161920] divide-y divide-slate-200 dark:divide-zinc-800/90">
+        <div className="px-4 sm:px-5 py-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
               Filter Data Ekspor
@@ -316,34 +298,44 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
 
         {/* Summary Metrics Strip */}
         <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800/90 bg-slate-50/60 dark:bg-[#1D212A]">
-          <div className="px-5 py-3.5">
+          <div className="px-4 sm:px-5 py-3.5">
             <p className="text-xs text-slate-500 dark:text-zinc-400">Baris Laporan</p>
             <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-zinc-100 tabular-nums">
               {exportMetrics.totalReports}
             </p>
           </div>
-          <div className="px-5 py-3.5">
+          <div className="px-4 sm:px-5 py-3.5">
             <p className="text-xs text-slate-500 dark:text-zinc-400">Total Case</p>
             <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-zinc-100 tabular-nums">
               {exportMetrics.totalCases}
             </p>
           </div>
-          <div className="px-5 py-3.5">
+          <div className="px-4 sm:px-5 py-3.5">
             <p className="text-xs text-slate-500 dark:text-zinc-400">Total Military</p>
             <p className="mt-0.5 text-lg font-bold text-teal-700 dark:text-dark-accent tabular-nums">
               {exportMetrics.totalMilitary}
             </p>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
+              Akumulasi {exportMetrics.totalCases} case
+            </p>
           </div>
-          <div className="px-5 py-3.5">
+          <div className="px-4 sm:px-5 py-3.5">
             <p className="text-xs text-slate-500 dark:text-zinc-400">Total Stability</p>
             <p className="mt-0.5 text-lg font-bold text-cyan-700 dark:text-dark-accent tabular-nums">
-              {exportMetrics.totalStability}
+              {exportMetrics.totalStabilityTests > exportMetrics.totalStability
+                ? `${exportMetrics.totalStability} Siklus`
+                : exportMetrics.totalStability}
             </p>
+            {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
+                ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} case)
+              </p>
+            )}
           </div>
         </div>
 
         {/* Download Footer */}
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-0.5">
             <p className="text-xs font-medium text-slate-700 dark:text-zinc-300">
               Siap unduh {previewRows.length} baris laporan
@@ -367,109 +359,6 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             <span>{exporting ? 'Menyiapkan Excel...' : 'Unduh Excel (.xlsx)'}</span>
           </button>
         </div>
-      </div>
-
-      {/* Preview Table */}
-      <div className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
-            Pratinjau Data ({Math.min(5, previewRows.length)} terbaru dari {previewRows.length})
-          </h3>
-        </div>
-
-        {previewRows.length === 0 ? (
-          <div className="py-10 px-4 text-center text-sm text-slate-500 dark:text-zinc-400">
-            Tidak ada data yang sesuai filter saat ini.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-left border-collapse text-xs sm:text-sm">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-[#1D212A] border-b border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-400">
-                  <th className="py-2.5 px-4">Tanggal &amp; Shift</th>
-                  <th className="py-2.5 px-4">Mesin &amp; Kategori</th>
-                  <th className="py-2.5 px-4">Tahap &amp; Hasil</th>
-                  <th className="py-2.5 px-4">Lokasi Palet</th>
-                  <th className="py-2.5 px-4">Durasi &amp; Uji</th>
-                  <th className="py-2.5 px-4">PIC</th>
-                  <th className="py-2.5 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/70">
-                {previewRows.slice(0, 5).map((rep) => {
-                  const badge = formatWorkflowBadge(rep);
-                  const caseInfo = caseByReportId.get(rep.id);
-                  return (
-                    <tr
-                      key={rep.id}
-                      className="align-top hover:bg-slate-50/70 dark:hover:bg-[#1D212A] transition-colors"
-                    >
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-mono text-xs tabular-nums text-slate-900 dark:text-zinc-100">
-                          {formatDisplayDate(rep.reportDate)}
-                        </span>
-                        <span className="text-slate-400 dark:text-zinc-600"> · </span>
-                        <span className="text-xs text-slate-600 dark:text-zinc-400">
-                          {rep.shift}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <p className="font-mono text-xs font-semibold text-teal-700 dark:text-dark-accent">
-                          {rep.machine || '—'}
-                        </p>
-                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                          {rep.category}
-                        </p>
-                      </td>
-                      <td className="py-3 px-4 max-w-xs space-y-1">
-                        {badge && (
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.badgeClass}`}
-                          >
-                            {badge.badgeLabel}
-                          </span>
-                        )}
-                        <p className="text-xs text-slate-700 dark:text-zinc-300 line-clamp-1">
-                          {formatReportInformationDisplay(rep.information)}
-                        </p>
-                        {rep.leakLine && (
-                          <p className="font-mono text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                            Line: {rep.leakLine}
-                          </p>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 dark:text-zinc-400 whitespace-nowrap">
-                        {rep.palletLocation || '—'}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-800 dark:text-zinc-200 whitespace-nowrap">
-                        <div>{caseInfo !== undefined ? `${caseInfo.durationShifts} Shift` : '—'}</div>
-                        {caseInfo && (
-                          <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                            Mil {caseInfo.totalMilitary}x · Stab {caseInfo.totalStability}x
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-3 px-4 text-xs text-slate-800 dark:text-zinc-200 whitespace-nowrap">
-                        {rep.createdByName}
-                      </td>
-                      <td className="py-3 px-4 text-xs whitespace-nowrap">
-                        <span
-                          className={
-                            rep.isCompleted
-                              ? 'font-semibold text-emerald-700 dark:text-emerald-300/90'
-                              : 'text-slate-600 dark:text-zinc-400'
-                          }
-                        >
-                          {rep.isCompleted ? 'Selesai (OK)' : 'Berlanjut'}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
       </div>
     </div>
   );

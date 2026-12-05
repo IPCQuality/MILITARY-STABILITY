@@ -540,7 +540,7 @@ export function AdminBulkImportPanel({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/80">
       <datalist id="bulk-machine-datalist">
         {MACHINE_OPTIONS.map((m) => (
           <option key={m} value={m} />
@@ -548,7 +548,7 @@ export function AdminBulkImportPanel({
       </datalist>
 
       {/* Tahap 1: Tempel Laporan Harian */}
-      <section className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 p-5 sm:p-6 space-y-4 shadow-xs">
+      <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100">
@@ -623,7 +623,7 @@ export function AdminBulkImportPanel({
       {releaseError && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 text-xs sm:text-sm"
+          className="px-4 sm:px-5 py-3 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-xs sm:text-sm"
         >
           {releaseError}
         </div>
@@ -631,9 +631,9 @@ export function AdminBulkImportPanel({
 
       {/* Tahap 2: Review, Pengaturan Timpa & Gate Sebelum Rilis */}
       {hasProcessed && (
-        <div className="space-y-4">
+        <div className="divide-y divide-slate-200 dark:divide-zinc-800/80">
           {/* Tanggal Batch & Aturan Timpa Laporan Lama (Opsi 3) */}
-          <section className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 p-5 space-y-4">
+          <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div>
                 <label
@@ -764,10 +764,10 @@ export function AdminBulkImportPanel({
           </section>
 
           {/* 2-Kolom Review: Daftar Terjemahan (Kiri) + Kolom Perlu Konfirmasi (Kanan) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-y lg:divide-y-0 divide-slate-200 dark:divide-zinc-800/80 items-start bg-white dark:bg-[#161920]">
             {/* Kolom Utama: Daftar Item Terstruktur */}
-            <div className="lg:col-span-8 space-y-3 order-2 lg:order-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div className="lg:col-span-8 divide-y divide-slate-200 dark:divide-zinc-800/80 order-2 lg:order-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-slate-50/70 dark:bg-[#191D25]">
                 <div className="space-y-1">
                   <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-200">
                     Hasil Terjemahan Laporan ({readiness.includedCount} dari {items.length} baris dipilih)
@@ -830,7 +830,7 @@ export function AdminBulkImportPanel({
               </div>
 
               {visibleInspectedItems.length === 0 && (
-                <div className="p-6 rounded-xl bg-white dark:bg-[#161920] border border-slate-200 dark:border-zinc-800 text-center text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+                <div className="px-4 sm:px-5 py-8 bg-white dark:bg-[#161920] text-center text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
                   {listFilter === 'confirm'
                     ? 'Tidak ada baris pada filter Perlu Konfirmasi.'
                     : 'Tidak ada baris pada filter ini.'}
@@ -866,18 +866,18 @@ export function AdminBulkImportPanel({
                     key={item.localId}
                     id={`bulk-card-${item.localId}`}
                     data-testid={`bulk-item-${idx}`}
-                    className={`bg-white dark:bg-[#161920] rounded-xl border transition-all ${
+                    className={`bg-white dark:bg-[#161920] transition-colors ${
                       !item.included
-                        ? 'border-slate-200/70 dark:border-zinc-800/60 opacity-60'
+                        ? 'opacity-60'
                         : isHighlighted
-                          ? 'border-teal-600 ring-2 ring-teal-600/20 dark:border-teal-500'
+                          ? 'bg-teal-50/40 dark:bg-teal-950/20'
                           : unresolved.length > 0
-                            ? 'border-amber-300 dark:border-amber-700/70'
-                            : 'border-slate-200 dark:border-zinc-800/90'
+                            ? 'bg-amber-50/25 dark:bg-amber-950/10'
+                            : ''
                     }`}
                   >
                     {/* Card Header */}
-                    <div className="px-4 py-3 border-b border-slate-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="checkbox"
@@ -941,7 +941,7 @@ export function AdminBulkImportPanel({
                     </div>
 
                     {/* Card Body */}
-                    <div className="p-4 space-y-3">
+                    <div className="px-4 sm:px-5 py-3.5 space-y-3">
                       <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-[#11141A] px-2.5 py-1.5 rounded-lg border border-slate-200/70 dark:border-zinc-800/80 break-words">
                         Sumber teks: {item.sourceSnippet}
                       </p>
@@ -1450,15 +1450,15 @@ export function AdminBulkImportPanel({
             <aside
               data-testid="bulk-needs-confirmation-column"
               aria-label="Kolom Perlu Konfirmasi"
-              className={`lg:col-span-4 lg:sticky lg:top-20 space-y-3 ${
+              className={`lg:col-span-4 lg:sticky lg:top-[60px] ${
                 totalNeedsConfirmationCount > 0 ? 'order-1 lg:order-2' : 'order-2'
               }`}
             >
               <div
-                className={`rounded-2xl border p-4 space-y-3 shadow-xs ${
+                className={`px-4 sm:px-5 py-4 space-y-3 ${
                   totalNeedsConfirmationCount > 0
-                    ? 'bg-amber-50/75 dark:bg-[#191612] border-amber-300 dark:border-amber-800/70'
-                    : 'bg-white dark:bg-[#161920] border-slate-200/90 dark:border-zinc-800/80'
+                    ? 'bg-amber-50/75 dark:bg-[#191612]'
+                    : 'bg-white dark:bg-[#161920]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1652,7 +1652,7 @@ export function AdminBulkImportPanel({
           </div>
 
           {/* Gate Rilis di Bawah */}
-          <section className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 p-5 space-y-3 shadow-xs">
+          <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-3">
             {!readiness.ready && readiness.reasons.length > 0 && (
               <div
                 role="status"

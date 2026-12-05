@@ -126,16 +126,16 @@ export function AdminView({ currentUser }: AdminViewProps) {
 
   if (!isAdmin) {
     return (
-      <div className="max-w-3xl mx-auto bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 p-6 text-center text-sm text-slate-600 dark:text-zinc-400">
+      <div className="w-full bg-white dark:bg-[#161920] p-6 text-center text-sm text-slate-600 dark:text-zinc-400">
         Halaman ini hanya dapat diakses oleh Admin.
       </div>
     );
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4">
-      <section className="bg-white dark:bg-[#161920] rounded-xl border border-slate-200 dark:border-zinc-800/90 overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full bg-white dark:bg-[#161920]">
+      <section>
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
             Persetujuan Pengguna
           </span>
@@ -166,11 +166,11 @@ export function AdminView({ currentUser }: AdminViewProps) {
           </div>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="space-y-4">
           {actionMsg && (
             <div
               role="status"
-              className={`p-3 rounded-lg border text-xs sm:text-sm ${
+              className={`px-4 sm:px-5 py-3 border-b text-xs sm:text-sm ${
                 actionMsg.ok
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/60 dark:text-emerald-200'
                   : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/60 dark:border-rose-800/60 dark:text-rose-200'
@@ -183,7 +183,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
           {usersError && (
             <div
               role="alert"
-              className="p-3 rounded-lg border bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 text-xs sm:text-sm"
+              className="px-4 sm:px-5 py-3 border-b bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 text-xs sm:text-sm"
             >
               {usersError}
             </div>
@@ -203,7 +203,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800/90 -mx-5 -mb-5 border-t border-slate-200 dark:border-zinc-800/90">
+            <div className="divide-y divide-slate-200 dark:divide-zinc-800/90">
               {visibleUsers.map((user) => {
                 const isPrimaryAdmin =
                   user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||

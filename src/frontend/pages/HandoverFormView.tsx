@@ -415,26 +415,6 @@ export function HandoverFormView({
       (stabilityStatus !== 'OK' || (isOverhaul && !stabilityIncludes8h))
     );
 
-  const completedLockReason = useMemo(() => {
-    if (canMarkCompleted) return null;
-    if (activityStage === 'OH') {
-      return 'Tahap OH (menunggu perbaikan) belum dapat ditandai selesai.';
-    }
-    if (activityStage === 'MILITARY') {
-      return 'Tahap Military wajib dilanjutkan ke Stability sebelum mesin selesai.';
-    }
-    if (isOverhaul && activityStage === 'REPAIR') {
-      return 'Kasus Overhaul wajib melalui Military & Stability 8 Jam sebelum selesai.';
-    }
-    if (isOverhaul && activityStage === 'STABILITY' && stabilityPhase === '4_HOURS') {
-      return 'Pada Overhaul, Stability 4 Jam harus lanjut ke 8 Jam sebelum selesai.';
-    }
-    if (activityStage === 'STABILITY' && stabilityStatus !== 'OK') {
-      return 'Hanya bisa ditandai selesai jika hasil Stability sudah OK.';
-    }
-    return 'Tahap saat ini belum memenuhi syarat untuk ditandai selesai.';
-  }, [canMarkCompleted, activityStage, isOverhaul, stabilityPhase, stabilityStatus]);
-
   useEffect(() => {
     if (!canMarkCompleted && isCompleted) {
       setIsCompleted(false);
@@ -567,12 +547,12 @@ export function HandoverFormView({
           : 'Tulis kondisi / hasil perbaikan mesin...';
 
   return (
-    <div className={`${inputMode === 'bulk' && isAdminBulkEligible ? 'max-w-7xl' : 'max-w-2xl'} mx-auto space-y-4`}>
+    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/80 bg-white dark:bg-[#161920]">
       {isAdminBulkEligible && (
         <div
           role="group"
           aria-label="Mode Input Admin"
-          className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 p-2 grid grid-cols-2 gap-1.5 shadow-xs"
+          className="px-4 sm:px-5 py-2.5 grid grid-cols-2 gap-2"
         >
           <button
             type="button"
@@ -615,7 +595,7 @@ export function HandoverFormView({
       {operatorClosedNow && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs sm:text-sm"
+          className="px-4 sm:px-5 py-3 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs sm:text-sm"
         >
           {now.getDay() === 0
             ? 'Hari Minggu libur operasional. Pengawas dibatasi; hubungi Admin atau Supervisor jika terdapat shift lembur.'
@@ -626,7 +606,7 @@ export function HandoverFormView({
       {submitError && (
         <div
           role="alert"
-          className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 text-sm"
+          className="px-4 sm:px-5 py-3 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-sm"
         >
           {submitError}
         </div>
@@ -635,7 +615,7 @@ export function HandoverFormView({
       {sameSlotReports.length > 0 && (
         <div
           role="status"
-          className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 text-amber-900 dark:text-amber-200 text-xs sm:text-sm"
+          className="px-4 sm:px-5 py-3 bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 text-xs sm:text-sm"
         >
           Sudah ada <span className="font-semibold">{sameSlotReports.length} laporan</span> untuk{' '}
           <span className="font-mono font-semibold">{machine}</span> pada {shift} ({reportDate}).
@@ -645,10 +625,10 @@ export function HandoverFormView({
 
       <form
         onSubmit={handleSubmit}
-        className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800/80 shadow-xs divide-y divide-slate-200 dark:divide-zinc-800/80 overflow-hidden"
+        className="bg-white dark:bg-[#161920] divide-y divide-slate-200 dark:divide-zinc-800/80"
       >
         {/* 1. JADWAL, KATEGORI & MESIN */}
-        <section className="p-5 sm:p-6 space-y-4">
+        <section className="px-4 sm:px-5 py-4 space-y-4">
           {/* Ringkasan Jadwal (Tanggal & Shift) - Bisa Dibuka Bila Perlu Ubah */}
           <div className="space-y-3">
             <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#1D212A] border border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3">
@@ -871,7 +851,7 @@ export function HandoverFormView({
         </section>
 
         {/* 2. TAHAP & HASIL */}
-        <section className="p-5 sm:p-6 space-y-4">
+        <section className="px-4 sm:px-5 py-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700 dark:text-zinc-300">
               Tahap Kerja
@@ -880,7 +860,11 @@ export function HandoverFormView({
               <span className="text-xs font-mono text-slate-500 dark:text-zinc-400 tabular-nums">
                 {[
                   wfContext.militaryCount > 0 ? `${wfContext.militaryCount}x Military` : null,
-                  wfContext.stabilityCount > 0 ? `${wfContext.stabilityCount}x Stability` : null,
+                  wfContext.stabilityCount > 0
+                    ? wfContext.stabilityTestCount > wfContext.stabilityCount
+                      ? `${wfContext.stabilityCount} Siklus (${wfContext.stabilityTestCount}x Uji) Stability`
+                      : `${wfContext.stabilityCount}x Stability`
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -1423,7 +1407,7 @@ export function HandoverFormView({
         </section>
 
         {/* 3. CATATAN & STATUS */}
-        <section className="p-5 sm:p-6 space-y-4">
+        <section className="px-4 sm:px-5 py-4 space-y-4">
           {activityStage !== 'REPAIR' &&
           !manualInfoEdit &&
           isAutoGeneratedStageInfo(information) ? (
@@ -1573,7 +1557,7 @@ export function HandoverFormView({
             </div>
           )}
 
-          {canMarkCompleted ? (
+          {canMarkCompleted && (
             <div>
               <label
                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
@@ -1598,17 +1582,11 @@ export function HandoverFormView({
                 </p>
               )}
             </div>
-          ) : (
-            completedLockReason && (
-              <p className="text-xs text-slate-500 dark:text-zinc-400 px-1">
-                Catatan alur: {completedLockReason}
-              </p>
-            )
           )}
         </section>
 
         {/* Footer Actions */}
-        <div className="px-5 py-4 sm:px-6 bg-slate-50/80 dark:bg-[#1D212A] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
+        <div className="px-4 sm:px-5 py-4 bg-slate-50/80 dark:bg-[#1D212A] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}

@@ -118,6 +118,7 @@ export function buildHandoverWorkbook(
     'Total Durasi',
     'Total Military',
     'Total Stability',
+    'Total Uji Stability',
     'PIC',
     'Waktu Dibuat',
   ];
@@ -130,6 +131,7 @@ export function buildHandoverWorkbook(
     const rowStabilityCount = countStabilityInReport(r);
     const totalMilitary = dur ? dur.totalMilitary : 0;
     const totalStability = dur ? dur.totalStability : 0;
+    const totalStabilityTests = dur ? dur.totalStabilityTests : 0;
     const displayPair = dedupeInfoAndFollowUp(
       formatReportInformationDisplay(r.information),
       r.followUp
@@ -177,6 +179,7 @@ export function buildHandoverWorkbook(
       durLabel,
       totalMilitary,
       totalStability,
+      totalStabilityTests,
       r.createdByName,
       formatDateTimeId(r.createdAt),
     ];
@@ -205,8 +208,9 @@ export function buildHandoverWorkbook(
     { min: 14, max: 16 }, // 11: Total Durasi
     { min: 14, max: 16 }, // 12: Total Military
     { min: 14, max: 16 }, // 13: Total Stability
-    { min: 16, max: 24 }, // 14: PIC
-    { min: 18, max: 22 }, // 15: Waktu Dibuat
+    { min: 16, max: 18 }, // 14: Total Uji Stability
+    { min: 16, max: 24 }, // 15: PIC
+    { min: 18, max: 22 }, // 16: Waktu Dibuat
   ]);
   ws['!cols'] = colWidths;
 
@@ -225,7 +229,7 @@ export function buildHandoverWorkbook(
     ensureStyledCell(ws, 0, c, titleStyle);
   }
 
-  const centeredCols = new Set([0, 1, 2, 5, 6, 10, 11, 12, 13]);
+  const centeredCols = new Set([0, 1, 2, 5, 6, 10, 11, 12, 13, 14]);
   for (let c = 0; c < colCount; c += 1) {
     ensureStyledCell(ws, 1, c, {
       font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
@@ -344,7 +348,12 @@ export function buildHandoverWorkbook(
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'CCFBF1' : baseBg;
         fontColor = numVal > 0 ? '115E59' : '94A3B8';
-      } else if (c === 15) {
+      } else if (c === 14) {
+        horizontal = 'center';
+        bold = numVal > 0;
+        fillRgb = numVal > 0 ? 'E0F2FE' : baseBg;
+        fontColor = numVal > 0 ? '075985' : '94A3B8';
+      } else if (c === 16) {
         fontColor = '475569';
       }
 
@@ -364,7 +373,7 @@ export function buildHandoverWorkbook(
           horizontal,
           wrapText: true,
         },
-        ...(c === 12 || c === 13 ? { numFmt: '0' } : {}),
+        ...(c === 12 || c === 13 || c === 14 ? { numFmt: '0' } : {}),
         border: THIN_BORDER,
       });
     }

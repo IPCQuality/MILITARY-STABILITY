@@ -308,6 +308,52 @@ export interface MachineShiftGroup {
   rows: DashboardShiftRow[];
 }
 
+const STAGE_SORT_ORDER: Record<ActivityStage, number> = {
+  OH: 0,
+  REPAIR: 1,
+  MILITARY: 2,
+  STABILITY: 3,
+};
+
+const STABILITY_PHASE_SORT_ORDER: Record<StabilityPhase, number> = {
+  '4_HOURS': 0,
+  '8_HOURS': 1,
+  '4_AND_8_HOURS': 2,
+};
+
+export function compareReportsChronologically(
+  a: HandoverReport,
+  b: HandoverReport
+): number {
+  if (a.reportDate !== b.reportDate) {
+    return a.reportDate.localeCompare(b.reportDate);
+  }
+  const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
+  if (shiftDiff !== 0) {
+    return shiftDiff;
+  }
+  const aTime = new Date(a.createdAt).getTime();
+  const bTime = new Date(b.createdAt).getTime();
+  if (Number.isFinite(aTime) && Number.isFinite(bTime) && aTime !== bTime) {
+    return aTime - bTime;
+  }
+  const aStage = STAGE_SORT_ORDER[a.activityStage ?? 'REPAIR'] ?? 1;
+  const bStage = STAGE_SORT_ORDER[b.activityStage ?? 'REPAIR'] ?? 1;
+  if (aStage !== bStage) {
+    return aStage - bStage;
+  }
+  if (a.activityStage === 'MILITARY' && b.activityStage === 'MILITARY') {
+    const roundDiff = (a.militaryRound ?? 0) - (b.militaryRound ?? 0);
+    if (roundDiff !== 0) return roundDiff;
+  }
+  if (a.activityStage === 'STABILITY' && b.activityStage === 'STABILITY') {
+    const aPhase = STABILITY_PHASE_SORT_ORDER[a.stabilityPhase ?? '8_HOURS'] ?? 1;
+    const bPhase = STABILITY_PHASE_SORT_ORDER[b.stabilityPhase ?? '8_HOURS'] ?? 1;
+    if (aPhase !== bPhase) return aPhase - bPhase;
+  }
+  return a.id.localeCompare(b.id);
+}
+
 export function groupActiveDashboardCases(
   reports: HandoverReport[],
   now: Date = new Date(),
@@ -325,6 +371,11 @@ export function groupActiveDashboardCases(
   const hasActiveWindow = liveStatus.activeShifts.length > 0;
   const isPreDawnShift3 = now.getHours() < 6 && today !== calendarToday;
   const fullAccess = hasFullShiftAccess(user);
+
+  const reportById = new Map<string, HandoverReport>();
+  for (const rep of reports) {
+    reportById.set(rep.id, rep);
+  }
 
   const durationByReportId = new Map<string, CaseDurationItem>();
   for (const dur of computeCaseDurations(reports, now)) {
@@ -361,6 +412,14 @@ export function groupActiveDashboardCases(
       bucket.items.push(rep);
     }
 
+    const categoryEntries: {
+      group: MachineShiftGroup;
+      anchorDate: string;
+      anchorShift: ShiftType;
+      anchorCreatedMs: number;
+      anchorId: string;
+    }[] = [];
+
     for (const bucket of byMachine.values()) {
       const todayItems = bucket.items
         .filter(
@@ -368,14 +427,7 @@ export function groupActiveDashboardCases(
             r.reportDate === today ||
             (isPreDawnShift3 && r.reportDate === calendarToday)
         )
-        .sort((a, b) => {
-          if (a.reportDate !== b.reportDate) {
-            return a.reportDate.localeCompare(b.reportDate);
-          }
-          const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-          if (shiftDiff !== 0) return shiftDiff;
-          return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-        });
+        .sort(compareReportsChronologically);
 
       const prevItems = bucket.items
         .filter(
@@ -389,7 +441,10 @@ export function groupActiveDashboardCases(
           }
           const shiftDiff = SHIFTS.indexOf(b.shift) - SHIFTS.indexOf(a.shift);
           if (shiftDiff !== 0) return shiftDiff;
-          return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+          return (
+            (new Date(b.updatedAt).getTime() || 0) -
+            (new Date(a.updatedAt).getTime() || 0)
+          );
         });
 
       const latestPrev = prevItems[0] ?? null;
@@ -400,10 +455,7 @@ export function groupActiveDashboardCases(
                 r.reportDate === latestPrev.reportDate &&
                 r.shift === latestPrev.shift
             )
-            .sort(
-              (a, b) =>
-                new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
-            )
+            .sort(compareReportsChronologically)
         : [];
 
       // Case dianggap tuntas hanya jika laporan pada shift terakhir sebelumnya sudah dicentang selesai (isCompleted)
@@ -502,16 +554,46 @@ export function groupActiveDashboardCases(
       const matchedDuration = latestRelevantReport
         ? durationByReportId.get(latestRelevantReport.id)
         : undefined;
+      const firstEpisodeReportId =
+        matchedDuration?.reportIds[0] ?? latestRelevantReport?.id;
+      const anchorReport =
+        (firstEpisodeReportId ? reportById.get(firstEpisodeReportId) : undefined) ??
+        latestRelevantReport;
 
-      result[category].push({
-        machineName: bucket.displayName,
-        rawMachine: bucket.rawMachine,
-        isCompleted: todayCompleted,
-        hasStartedRepair: matchedDuration ? matchedDuration.hasStartedRepair : false,
-        durationShifts: matchedDuration ? matchedDuration.durationShifts : 0,
-        rows: cappedRows,
+      categoryEntries.push({
+        group: {
+          machineName: bucket.displayName,
+          rawMachine: bucket.rawMachine,
+          isCompleted: todayCompleted,
+          hasStartedRepair: matchedDuration ? matchedDuration.hasStartedRepair : false,
+          durationShifts: matchedDuration ? matchedDuration.durationShifts : 0,
+          rows: cappedRows,
+        },
+        anchorDate: anchorReport?.reportDate ?? today,
+        anchorShift: anchorReport?.shift ?? activeShift,
+        anchorCreatedMs: anchorReport
+          ? new Date(anchorReport.createdAt).getTime() || 0
+          : 0,
+        anchorId: anchorReport?.id ?? bucket.displayName,
       });
     }
+
+    categoryEntries.sort((a, b) => {
+      if (a.anchorDate !== b.anchorDate) {
+        return a.anchorDate.localeCompare(b.anchorDate);
+      }
+      const shiftDiff =
+        SHIFTS.indexOf(a.anchorShift) - SHIFTS.indexOf(b.anchorShift);
+      if (shiftDiff !== 0) return shiftDiff;
+      if (a.anchorCreatedMs !== b.anchorCreatedMs) {
+        return a.anchorCreatedMs - b.anchorCreatedMs;
+      }
+      const idDiff = a.anchorId.localeCompare(b.anchorId);
+      if (idDiff !== 0) return idDiff;
+      return a.group.machineName.localeCompare(b.group.machineName);
+    });
+
+    result[category] = categoryEntries.map((entry) => entry.group);
   }
 
   return result;
@@ -608,14 +690,7 @@ export function getActiveMachinesForCategory(
 
   const active: { label: string; latestTime: number }[] = [];
   for (const [, entry] of byMachine) {
-    const sorted = [...entry.reports].sort((a, b) => {
-      if (a.reportDate !== b.reportDate) {
-        return a.reportDate.localeCompare(b.reportDate);
-      }
-      const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-      if (shiftDiff !== 0) return shiftDiff;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
+    const sorted = [...entry.reports].sort(compareReportsChronologically);
 
     let currentEp: HandoverReport[] = [];
     let completedRank: number | null = null;
@@ -1120,6 +1195,10 @@ export function isOhOnlyInformation(info: string): boolean {
   return /^(status|update|masih|posisi)?\s*oh[\s.,:;\-()]*$/.test(normalized);
 }
 
+const LEGACY_MILITARY_WORD_REGEX = /\bmill?itar(?:y|i)\b/i;
+const LEGACY_STABILITY_WORD_REGEX =
+  /\b(stabill?ity|stabilitas|stabilty|stab|stb|inkubasi)\b/i;
+
 export function requiresPalletLocation(
   category: CategoryType,
   information: string,
@@ -1128,7 +1207,10 @@ export function requiresPalletLocation(
   if (activityStage === 'MILITARY' || activityStage === 'STABILITY') return true;
   if (activityStage === 'OH' || activityStage === 'REPAIR') return false;
   if (category === 'STABILITY TINGGI') return true;
-  return /\b(military|stability)\b/i.test(information);
+  return (
+    LEGACY_MILITARY_WORD_REGEX.test(information) ||
+    LEGACY_STABILITY_WORD_REGEX.test(information)
+  );
 }
 
 export function shouldShowRepairStartField(
@@ -1169,7 +1251,7 @@ export function countMilitaryInReport(
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  return infoLines.filter((line) => /\bmilitary\b/i.test(line)).length;
+  return infoLines.filter((line) => LEGACY_MILITARY_WORD_REGEX.test(line)).length;
 }
 
 export function countStabilityInReport(
@@ -1195,7 +1277,9 @@ export function countStabilityInReport(
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const infoMatches = infoLines.filter((line) => /\bstability\b/i.test(line)).length;
+  const infoMatches = infoLines.filter((line) =>
+    LEGACY_STABILITY_WORD_REGEX.test(line)
+  ).length;
   if (infoMatches > 0) {
     return infoMatches;
   }
@@ -1211,25 +1295,35 @@ export function computeEpisodeMilitaryCount(ep: HandoverReport[]): number {
   return ep.reduce((sum, rep) => sum + countMilitaryInReport(rep), 0);
 }
 
-// Stability 4 Jam yang dilanjutkan ke Stability 8 Jam dalam 1 siklus Overhaul tetap dihitung 1 kali.
-// Siklus baru hanya bertambah lagi bila Stability gagal (LEAK) atau kembali ke tahap Perbaikan / Military.
+// Jumlah pelaksanaan aktual uji Stability (tidak termasuk status PENDING / belum diuji)
+export function computeEpisodeStabilityExecutionCount(ep: HandoverReport[]): number {
+  return ep.reduce((sum, rep) => {
+    if (
+      rep.activityStage === 'OH' ||
+      rep.activityStage === 'REPAIR' ||
+      rep.activityStage === 'MILITARY'
+    ) {
+      return sum;
+    }
+    return sum + countStabilityInReport(rep);
+  }, 0);
+}
+
+// Opsi 1: Setiap putaran Military -> rangkaian uji Stability sebelum Military berikutnya
+// dihitung sebagai 1 Siklus Stability (termasuk 4 Jam + 8 Jam maupun pengulangan tanpa Military ulang).
+// Status PENDING (Belum Diuji) tetap tidak dihitung.
 export function computeEpisodeStabilityCount(ep: HandoverReport[]): number {
   let total = 0;
-  let activeCycleCounted = false;
+  let countedStabilityInCurrentRound = false;
 
   for (const rep of ep) {
-    if (rep.activityStage === 'OH') {
-      continue;
-    }
-
-    if (rep.activityStage === 'REPAIR') {
-      activeCycleCounted = false;
+    if (rep.activityStage === 'OH' || rep.activityStage === 'REPAIR') {
       continue;
     }
 
     if (rep.activityStage === 'MILITARY') {
       if (rep.militaryStatus !== 'PENDING') {
-        activeCycleCounted = false;
+        countedStabilityInCurrentRound = false;
       }
       continue;
     }
@@ -1238,12 +1332,9 @@ export function computeEpisodeStabilityCount(ep: HandoverReport[]): number {
       if (rep.stabilityStatus === 'PENDING') {
         continue;
       }
-      if (!activeCycleCounted) {
+      if (!countedStabilityInCurrentRound) {
         total += 1;
-        activeCycleCounted = true;
-      }
-      if (rep.stabilityStatus === 'LEAK') {
-        activeCycleCounted = false;
+        countedStabilityInCurrentRound = true;
       }
       continue;
     }
@@ -1251,21 +1342,15 @@ export function computeEpisodeStabilityCount(ep: HandoverReport[]): number {
     const rawCount = countStabilityInReport(rep);
     if (rawCount > 0) {
       const infoLower = (rep.information ?? '').toLowerCase();
-      const hasMilLine = /\bmilitary\b/i.test(infoLower);
-      const hasExplicitLeak = /(bocor|gagal|rembes|leak)/i.test(infoLower);
-
-      if (hasMilLine && activeCycleCounted) {
-        activeCycleCounted = false;
+      if (LEGACY_MILITARY_WORD_REGEX.test(infoLower)) {
+        countedStabilityInCurrentRound = false;
       }
-
-      if (!activeCycleCounted) {
+      if (!countedStabilityInCurrentRound) {
         total += 1;
-        activeCycleCounted = true;
+        countedStabilityInCurrentRound = true;
       }
-
-      if (hasExplicitLeak) {
-        activeCycleCounted = false;
-      }
+    } else if (LEGACY_MILITARY_WORD_REGEX.test(rep.information ?? '')) {
+      countedStabilityInCurrentRound = false;
     }
   }
 
@@ -1376,14 +1461,7 @@ export function hasOpenEpisodeStartedRepair(
         r.category === category &&
         (r.machine ?? '').trim().toUpperCase() === normalizedMachine
     )
-    .sort((a, b) => {
-      if (a.reportDate !== b.reportDate) {
-        return a.reportDate.localeCompare(b.reportDate);
-      }
-      const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-      if (shiftDiff !== 0) return shiftDiff;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
+    .sort(compareReportsChronologically);
 
   if (matching.length === 0) return false;
 
@@ -1413,6 +1491,7 @@ export interface CaseWorkflowContext {
   hasStartedRepair: boolean;
   militaryCount: number;
   stabilityCount: number;
+  stabilityTestCount: number;
   suggestedMilitaryRound: number;
   lastMilitaryReport: HandoverReport | null;
   lastMilitaryStatus: MilitaryStatus | null;
@@ -1446,6 +1525,7 @@ export function getCaseWorkflowContext(
       hasStartedRepair: false,
       militaryCount: 0,
       stabilityCount: 0,
+      stabilityTestCount: 0,
       suggestedMilitaryRound: 1,
       lastMilitaryReport: null,
       lastMilitaryStatus: null,
@@ -1469,14 +1549,7 @@ export function getCaseWorkflowContext(
         r.category === category &&
         (r.machine ?? '').trim().toUpperCase() === normalizedMachine
     )
-    .sort((a, b) => {
-      if (a.reportDate !== b.reportDate) {
-        return a.reportDate.localeCompare(b.reportDate);
-      }
-      const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-      if (shiftDiff !== 0) return shiftDiff;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
+    .sort(compareReportsChronologically);
 
   let currentEp: HandoverReport[] = [];
   let completedRank: number | null = null;
@@ -1500,7 +1573,7 @@ export function getCaseWorkflowContext(
 
   const militaryReports = currentEp.filter((r) => {
     if (r.activityStage === 'MILITARY') return true;
-    if (!r.activityStage) return /\bmilitary\b/i.test(r.information);
+    if (!r.activityStage) return /\bmill?itar(?:y|i)\b/i.test(r.information);
     return false;
   });
 
@@ -1538,7 +1611,8 @@ export function getCaseWorkflowContext(
       r.activityStage === 'STABILITY' && r.stabilityStatus === 'LEAK';
     const isLegacyLeak =
       !r.activityStage &&
-      /\b(military|stability)\b/i.test(r.information) &&
+      (LEGACY_MILITARY_WORD_REGEX.test(r.information) ||
+        LEGACY_STABILITY_WORD_REGEX.test(r.information)) &&
       /(bocor|gagal)/i.test(r.information);
     if (isMilitaryLeak || isStabilityLeak || isLegacyLeak) {
       lastLeakIdx = i;
@@ -1551,7 +1625,7 @@ export function getCaseWorkflowContext(
 
   const cycleMilitaryReports = cycleReports.filter((r) => {
     if (r.activityStage === 'MILITARY') return true;
-    if (!r.activityStage) return /\bmilitary\b/i.test(r.information);
+    if (!r.activityStage) return LEGACY_MILITARY_WORD_REGEX.test(r.information);
     return false;
   });
 
@@ -1562,7 +1636,7 @@ export function getCaseWorkflowContext(
       lastCycleMilitaryOkIdx = i;
       break;
     }
-    if (!r.activityStage && /\bmilitary\b/i.test(r.information)) {
+    if (!r.activityStage && LEGACY_MILITARY_WORD_REGEX.test(r.information)) {
       const lower = r.information.toLowerCase();
       if (!lower.includes('bocor') && !lower.includes('gagal')) {
         lastCycleMilitaryOkIdx = i;
@@ -1581,7 +1655,10 @@ export function getCaseWorkflowContext(
   const cycleStabilityReports = cycleStabilityScope.filter((r) => {
     if (r.activityStage === 'STABILITY') return true;
     if (!r.activityStage) {
-      return /\bstability\b/i.test(r.information) || r.category === 'STABILITY TINGGI';
+      return (
+        LEGACY_STABILITY_WORD_REGEX.test(r.information) ||
+        r.category === 'STABILITY TINGGI'
+      );
     }
     return false;
   });
@@ -1691,12 +1768,14 @@ export function getCaseWorkflowContext(
   }
 
   const stabilityCount = computeEpisodeStabilityCount(currentEp);
+  const stabilityTestCount = computeEpisodeStabilityExecutionCount(currentEp);
 
   return {
     episodeReports: currentEp,
     hasStartedRepair,
     militaryCount,
     stabilityCount,
+    stabilityTestCount,
     suggestedMilitaryRound,
     lastMilitaryReport,
     lastMilitaryStatus,
@@ -1914,6 +1993,7 @@ export interface CaseDurationItem {
   durationShifts: number;
   totalMilitary: number;
   totalStability: number;
+  totalStabilityTests: number;
   reportCount: number;
   reportIds: string[];
   countedReportIds: string[];
@@ -1974,14 +2054,7 @@ export function computeCaseDurations(
   const durations: CaseDurationItem[] = [];
 
   for (const bucket of byCaseGroup.values()) {
-    const sorted = [...bucket.items].sort((a, b) => {
-      if (a.reportDate !== b.reportDate) {
-        return a.reportDate.localeCompare(b.reportDate);
-      }
-      const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-      if (shiftDiff !== 0) return shiftDiff;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
+    const sorted = [...bucket.items].sort(compareReportsChronologically);
 
     const episodes: HandoverReport[][] = [];
     let currentEp: HandoverReport[] = [];
@@ -2047,6 +2120,7 @@ export function computeCaseDurations(
         : [];
       const totalMilitary = computeEpisodeMilitaryCount(ep);
       const totalStability = computeEpisodeStabilityCount(ep);
+      const totalStabilityTests = computeEpisodeStabilityExecutionCount(ep);
 
       durations.push({
         id: `${bucket.category}::${bucket.machineName}::${firstRep.id}::${epIdx}`,
@@ -2061,6 +2135,7 @@ export function computeCaseDurations(
         durationShifts,
         totalMilitary,
         totalStability,
+        totalStabilityTests,
         reportCount: ep.length,
         reportIds: ep.map((r) => r.id),
         countedReportIds,
@@ -2094,14 +2169,7 @@ export function getEpisodeReportsForReport(
         r.category === targetReport.category &&
         (r.machine ?? '').trim().toUpperCase() === normMachine
     )
-    .sort((a, b) => {
-      if (a.reportDate !== b.reportDate) {
-        return a.reportDate.localeCompare(b.reportDate);
-      }
-      const shiftDiff = SHIFTS.indexOf(a.shift) - SHIFTS.indexOf(b.shift);
-      if (shiftDiff !== 0) return shiftDiff;
-      return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-    });
+    .sort(compareReportsChronologically);
 
   if (sorted.length === 0) return [];
 

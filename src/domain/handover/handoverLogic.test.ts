@@ -12,6 +12,7 @@ import {
   computeDashboardSummary,
   computeEpisodeMilitaryCount,
   computeEpisodeStabilityCount,
+  computeEpisodeStabilityExecutionCount,
   computeOverhaulMatrix,
   countMilitaryInReport,
   countStabilityInReport,
@@ -43,6 +44,11 @@ import {
   validateHandoverInput,
 } from './handoverLogic';
 import { buildHandoverFilename, buildHandoverWorkbook } from './excelExport';
+import {
+  createHistoryEntry,
+  isAppHistoryEntry,
+  updateHistoryEntryScroll,
+} from './navigationHistory';
 import { normalizeApprovalStatus, normalizeUserRole } from '../../backend/services';
 import type { HandoverReport, UserProfile } from '../../shared/types/handover';
 
@@ -311,6 +317,7 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
     'Total Durasi',
     'Total Military',
     'Total Stability',
+    'Total Uji Stability',
     'PIC',
     'Waktu Dibuat',
   ]);
@@ -320,9 +327,9 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
   assert.equal(detailJson[2][3], 'AST 9-16L');
   assert.equal(detailJson[2][4], 'OVERHAUL');
   assert.equal(detailJson[5][0], 4);
-  assert.equal(detailSheet['!autofilter']?.ref, 'A2:P6');
+  assert.equal(detailSheet['!autofilter']?.ref, 'A2:Q6');
   assert.ok(Array.isArray(detailSheet['!merges']) && detailSheet['!merges'].length === 1);
-  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 16);
+  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 17);
 
   // Verifikasi header teal baru & nilai cell data
   assert.equal(detailSheet['A1'].s?.fill?.fgColor?.rgb, '115E59');
@@ -2382,6 +2389,439 @@ test('Audit Sinkronisasi & Pembacaan: resolveIsRepairStartForSubmit, tie-breaker
   assert.equal(rows[6][13], 1);
 });
 
+test('Dashboard mempertahankan kasus terlama di atas dan menempatkan update/mesin baru di bawah', () => {
+  // Simulasikan array laporan dari Firestore yang terurut terbaru-di-atas (updatedAt DESC)
+  const oldestCarryOver: HandoverReport = {
+    ...sampleReports[0],
+    id: 'ord-1',
+    reportDate: '2026-12-01',
+    shift: 'Shift 2',
+    category: 'OVERHAUL',
+    machine: 'AST 10-16L',
+    activityStage: 'REPAIR',
+    isRepairStart: true,
+    information: 'Perbaikan awal AST 10',
+    isCompleted: false,
+    createdAt: '2026-12-01T15:00:00.000Z',
+    updatedAt: '2026-12-01T15:00:00.000Z',
+  };
 
+  const secondEarlierToday: HandoverReport = {
+    ...sampleReports[0],
+    id: 'ord-2',
+    reportDate: '2026-12-02',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 25-12L',
+    activityStage: 'OH',
+    information: 'OH',
+    isCompleted: false,
+    createdAt: '2026-12-02T07:30:00.000Z',
+    updatedAt: '2026-12-02T07:30:00.000Z',
+  };
+
+  // Update baru ditambahkan ke mesin kedua di Shift 2 (updatedAt paling baru)
+  const secondUpdatedLater: HandoverReport = {
+    ...secondEarlierToday,
+    id: 'ord-2b',
+    shift: 'Shift 2',
+    activityStage: 'MILITARY',
+    militaryRound: 1,
+    militaryStatus: 'OK',
+    palletLocation: 'Line 1',
+    information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+    createdAt: '2026-12-02T16:00:00.000Z',
+    updatedAt: '2026-12-02T16:00:00.000Z',
+  };
+
+  // Update baru ditambahkan ke mesin pertama juga, namun dibuat lebih awal dari mesin ketiga
+  const oldestUpdatedLatest: HandoverReport = {
+    ...oldestCarryOver,
+    id: 'ord-1b',
+    reportDate: '2026-12-02',
+    shift: 'Shift 2',
+    activityStage: 'STABILITY',
+    stabilityPhase: '4_HOURS',
+    stabilityStatus: 'OK',
+    palletLocation: 'Line 2',
+    information: 'Uji Stability 4 Jam: Nihil 0% (OK).',
+    createdAt: '2026-12-02T17:00:00.000Z',
+    updatedAt: '2026-12-02T18:00:00.000Z',
+  };
+
+  // Mesin ketiga punya riwayat lama minggu lalu yang sudah selesai, lalu baru dibuka lagi hari ini
+  const oldClosedThird: HandoverReport = {
+    ...sampleReports[0],
+    id: 'ord-3-old',
+    reportDate: '2026-11-25',
+    shift: 'Shift 3',
+    category: 'OVERHAUL',
+    machine: 'AST 62-16L',
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'OK',
+    palletLocation: 'Line 5',
+    information: 'Uji Stability 8 Jam: Nihil 0% (OK).',
+    isCompleted: true,
+    createdAt: '2026-11-25T23:00:00.000Z',
+    updatedAt: '2026-11-25T23:00:00.000Z',
+  };
+
+  const thirdBrandNewToday: HandoverReport = {
+    ...sampleReports[0],
+    id: 'ord-3',
+    reportDate: '2026-12-02',
+    shift: 'Shift 2',
+    category: 'OVERHAUL',
+    machine: 'AST 62-16L',
+    activityStage: 'REPAIR',
+    isRepairStart: true,
+    information: 'Kasus baru dibuka hari ini Shift 2',
+    isCompleted: false,
+    createdAt: '2026-12-02T15:30:00.000Z',
+    updatedAt: '2026-12-02T15:30:00.000Z',
+  };
+
+  // Susunan array input meniru Firestore newest-first
+  const newestFirstInput = [
+    oldestUpdatedLatest,
+    secondUpdatedLater,
+    thirdBrandNewToday,
+    secondEarlierToday,
+    oldestCarryOver,
+    oldClosedThird,
+  ];
+
+  const grouped = groupActiveDashboardCases(
+    newestFirstInput,
+    new Date(2026, 11, 2, 18, 30)
+  );
+
+  assert.deepEqual(
+    grouped['OVERHAUL'].map((g) => g.machineName),
+    ['AST 10-16L', 'AST 25-12L', 'AST 62-16L']
+  );
+
+  // Urutan baris dan update di dalam kartu mesin juga tetap terlama di atas, update baru di bawah
+  const ast10Rows = grouped['OVERHAUL'][0].rows;
+  assert.deepEqual(
+    ast10Rows.map((r) => `${r.reportDate} ${r.shift}`),
+    [
+      '2026-12-01 Shift 2',
+      '2026-12-02 Shift 1',
+      '2026-12-02 Shift 2',
+    ]
+  );
+  assert.equal(ast10Rows[2].reports[0].id, 'ord-1b');
+});
+
+test('Audit 03-04 Des 2026 (AST 54-16L Overhaul): Total Durasi = 4 Shift, Total Military = 2, Total Stability = 2 termasuk jika createdAt identik', () => {
+  const baseTs = '2026-12-03T10:00:00.000Z';
+  const s1Repair: HandoverReport = {
+    ...sampleReports[0],
+    id: 'aud-1a',
+    reportDate: '2026-12-03',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 54-16L',
+    activityStage: 'REPAIR',
+    isRepairStart: true,
+    information: 'Press 10T OK',
+    followUp: 'Lanjut uji Military',
+    palletLocation: '',
+    isCompleted: false,
+    createdAt: baseTs,
+    updatedAt: baseTs,
+  };
+  const s1MilPending: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-1b',
+    activityStage: 'MILITARY',
+    militaryRound: 1,
+    militaryStatus: 'PENDING',
+    palletLocation: '-',
+    information: 'Ambil Military Ke-1: Palet siap, belum diuji. (ambil millitary)',
+    followUp: 'Lanjut uji Military',
+    isRepairStart: false,
+  };
+
+  const s2MilOk: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-2a',
+    shift: 'Shift 2',
+    activityStage: 'MILITARY',
+    militaryRound: 1,
+    militaryStatus: 'OK',
+    palletLocation: '-',
+    information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+    followUp: 'Lanjut uji Stability',
+    isRepairStart: false,
+  };
+  const s2Stab4Leak: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-2b',
+    shift: 'Shift 2',
+    activityStage: 'STABILITY',
+    stabilityPhase: '4_HOURS',
+    stabilityStatus: 'LEAK',
+    palletLocation: '-',
+    information: 'Uji Stability 4 Jam: Gagal, bocor Stability 4 jam Gagal.',
+    followUp: 'Perbaikan ulang',
+    isRepairStart: false,
+  };
+
+  const s3Repair: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-3a',
+    shift: 'Shift 3',
+    activityStage: 'REPAIR',
+    isRepairStart: false,
+    information: 'Press 10T ok',
+    followUp: 'Lanjut pantau / uji berikutnya',
+  };
+  const s3MilOk: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-3b',
+    shift: 'Shift 3',
+    activityStage: 'MILITARY',
+    militaryRound: 2,
+    militaryStatus: 'OK',
+    palletLocation: '-',
+    information: 'Ambil Military Ke-2: Nihil 0% (OK).',
+    followUp: 'Lanjut uji Stability',
+    isRepairStart: false,
+  };
+
+  const day2S1Stab48Ok: HandoverReport = {
+    ...s1Repair,
+    id: 'aud-4a',
+    reportDate: '2026-12-04',
+    shift: 'Shift 1',
+    activityStage: 'STABILITY',
+    stabilityPhase: '4_AND_8_HOURS',
+    stabilityStatus: 'OK',
+    palletLocation: '-',
+    information: 'Uji Stability 4 & 8 Jam: Nihil 0% (OK).',
+    followUp: 'Mesin siap produksi',
+    isRepairStart: false,
+    isCompleted: true,
+    createdAt: '2026-12-04T07:00:00.000Z',
+    updatedAt: '2026-12-04T07:00:00.000Z',
+  };
+
+  // Uji dengan urutan terbalik & timestamp identik per hari untuk memastikan tie-breaker SOP bekerja
+  const shuffledCase = [
+    day2S1Stab48Ok,
+    s3MilOk,
+    s3Repair,
+    s2Stab4Leak,
+    s2MilOk,
+    s1MilPending,
+    s1Repair,
+  ];
+
+  // Cek saran konteks workflow antar shift
+  const ctxAfterS1 = getCaseWorkflowContext([s1MilPending, s1Repair], 'OVERHAUL', 'AST 54-16L');
+  assert.equal(ctxAfterS1.suggestedStage, 'MILITARY');
+  assert.equal(ctxAfterS1.suggestedMilitaryRound, 1);
+  assert.equal(ctxAfterS1.militaryCount, 0);
+
+  const ctxAfterS2 = getCaseWorkflowContext(
+    [s2Stab4Leak, s2MilOk, s1MilPending, s1Repair],
+    'OVERHAUL',
+    'AST 54-16L'
+  );
+  assert.equal(ctxAfterS2.suggestedStage, 'REPAIR');
+  assert.equal(ctxAfterS2.militaryCount, 1);
+  assert.equal(ctxAfterS2.suggestedMilitaryRound, 2);
+  assert.equal(ctxAfterS2.stabilityCount, 1);
+
+  const ctxAfterS3 = getCaseWorkflowContext(
+    [s3MilOk, s3Repair, s2Stab4Leak, s2MilOk, s1MilPending, s1Repair],
+    'OVERHAUL',
+    'AST 54-16L'
+  );
+  assert.equal(ctxAfterS3.suggestedStage, 'STABILITY');
+  assert.equal(ctxAfterS3.suggestedStabilityPhase, '4_HOURS');
+  assert.equal(ctxAfterS3.militaryCount, 2);
+
+  // Cek hasil final episode (Total Durasi, Total Military, Total Stability)
+  const durations = computeCaseDurations(shuffledCase, new Date(2026, 11, 4, 10, 0));
+  assert.equal(durations.length, 1);
+  assert.equal(durations[0].isCompleted, true);
+  assert.equal(durations[0].durationShifts, 4);
+  assert.equal(durations[0].totalMilitary, 2);
+  assert.equal(durations[0].totalStability, 2);
+
+  // Pastikan ekspor Excel juga menampilkan 4 Shift, 2, 2, dan 2 uji aktual
+  const wb = buildHandoverWorkbook(shuffledCase);
+  const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
+    header: 1,
+  });
+  const dataRows = rows.slice(2);
+  assert.equal(dataRows.length, 7);
+  for (const row of dataRows) {
+    assert.equal(row[11], '4 Shift');
+    assert.equal(row[12], 2);
+    assert.equal(row[13], 2);
+    assert.equal(row[14], 2);
+  }
+});
+
+test('Opsi 1: Kasus Overhaul 12 shift (AST 54-16L) dengan 4 Jam + 8 Jam memisahkan Total Stability Siklus (2) dan Total Uji Aktual (4) di logic, workflow, dan Excel', () => {
+  const mk = (
+    id: string,
+    reportDate: string,
+    shift: 'Shift 1' | 'Shift 2' | 'Shift 3',
+    overrides: Partial<HandoverReport>
+  ): HandoverReport => ({
+    ...sampleReports[0],
+    id,
+    reportDate,
+    shift,
+    category: 'OVERHAUL',
+    machine: 'AST 54-16L',
+    palletLocation: 'Line A',
+    isCompleted: false,
+    ...overrides,
+  });
+
+  const episodeReports: HandoverReport[] = [
+    mk('o1-s1', '2026-12-01', 'Shift 1', {
+      activityStage: 'REPAIR',
+      isRepairStart: true,
+      information: 'Mulai overhaul press',
+      palletLocation: '',
+    }),
+    mk('o1-s2', '2026-12-01', 'Shift 2', {
+      activityStage: 'MILITARY',
+      militaryRound: 1,
+      militaryStatus: 'OK',
+      information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+    }),
+    mk('o1-s3', '2026-12-01', 'Shift 3', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '4_HOURS',
+      stabilityStatus: 'LEAK',
+      information: 'Uji Stability 4 Jam: Bocor',
+    }),
+    mk('o1-s4', '2026-12-02', 'Shift 1', {
+      activityStage: 'REPAIR',
+      information: 'Perbaikan seal',
+    }),
+    mk('o1-s5', '2026-12-02', 'Shift 2', {
+      activityStage: 'MILITARY',
+      militaryRound: 2,
+      militaryStatus: 'OK',
+      information: 'Ambil Military Ke-2: Nihil 0% (OK).',
+    }),
+    mk('o1-s6', '2026-12-02', 'Shift 3', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '4_HOURS',
+      stabilityStatus: 'LEAK',
+      information: 'Uji Stability 4 Jam: Masih deviasi',
+    }),
+    mk('o1-s7', '2026-12-03', 'Shift 1', {
+      activityStage: 'REPAIR',
+      information: 'Setting ulang valve',
+    }),
+    mk('o1-s8', '2026-12-03', 'Shift 2', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '4_HOURS',
+      stabilityStatus: 'OK',
+      information: 'Uji Stability 4 Jam: Nihil 0% (OK).',
+    }),
+    mk('o1-s9', '2026-12-03', 'Shift 3', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '8_HOURS',
+      stabilityStatus: 'PENDING',
+      information: 'Ambil Stability 8 Jam: Palet siap, belum diuji.',
+    }),
+    mk('o1-s10', '2026-12-04', 'Shift 1', {
+      activityStage: 'REPAIR',
+      information: 'Observasi lanjutan',
+    }),
+    mk('o1-s11', '2026-12-04', 'Shift 2', {
+      activityStage: 'REPAIR',
+      information: 'Monitoring inkubasi',
+    }),
+    mk('o1-s12', '2026-12-04', 'Shift 3', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '8_HOURS',
+      stabilityStatus: 'OK',
+      information: 'Uji Stability 8 Jam: Nihil 0% (OK).',
+      isCompleted: true,
+    }),
+  ];
+
+  // Opsi 1: 2 putaran Military dengan total 4x uji Stability => 2 Siklus Stability & 4x Uji Aktual
+  assert.equal(computeEpisodeMilitaryCount(episodeReports), 2);
+  assert.equal(computeEpisodeStabilityCount(episodeReports), 2);
+  assert.equal(computeEpisodeStabilityExecutionCount(episodeReports), 4);
+
+  const durations = computeCaseDurations(episodeReports, new Date(2026, 11, 5, 10, 0));
+  assert.equal(durations.length, 1);
+  assert.equal(durations[0].durationShifts, 12);
+  assert.equal(durations[0].totalMilitary, 2);
+  assert.equal(durations[0].totalStability, 2);
+  assert.equal(durations[0].totalStabilityTests, 4);
+
+  const wf = getCaseWorkflowContext(episodeReports, 'OVERHAUL', 'AST 54-16L');
+  assert.equal(wf.stabilityCount, 0); // kasus sudah selesai sehingga konteks episode terbuka baru = 0
+
+  const openWf = getCaseWorkflowContext(episodeReports.slice(0, 12).map((r, i) =>
+    i === 11 ? { ...r, isCompleted: false } : r
+  ), 'OVERHAUL', 'AST 54-16L');
+  assert.equal(openWf.militaryCount, 2);
+  assert.equal(openWf.stabilityCount, 2);
+  assert.equal(openWf.stabilityTestCount, 4);
+
+  const wb = buildHandoverWorkbook(episodeReports);
+  const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
+    header: 1,
+  });
+  assert.equal(rows[1][13], 'Total Stability');
+  assert.equal(rows[1][14], 'Total Uji Stability');
+  assert.equal(rows[2][11], '12 Shift');
+  assert.equal(rows[2][12], 2);
+  assert.equal(rows[2][13], 2);
+  assert.equal(rows[2][14], 4);
+});
+
+test('Deteksi keyword legacy Stability (stab, stabilitas, stabilty, inkubasi) berfungsi konsisten', () => {
+  const base: HandoverReport = {
+    ...sampleReports[0],
+    id: 'leg-1',
+    activityStage: undefined,
+    stabilityPhase: undefined,
+    stabilityStatus: undefined,
+  };
+  assert.equal(countStabilityInReport({ ...base, information: 'Uji stab 4j OK' }), 1);
+  assert.equal(countStabilityInReport({ ...base, information: 'Hasil stabilitas 8 jam nihil' }), 1);
+  assert.equal(countStabilityInReport({ ...base, information: 'Check stabilty ok' }), 1);
+  assert.equal(countStabilityInReport({ ...base, information: 'Lanjut inkubasi selesai' }), 1);
+  assert.equal(requiresPalletLocation('OVERHAUL', 'Ambil stab 4 jam'), true);
+  assert.equal(requiresPalletLocation('OVERHAUL', 'Uji stabilitas OK'), true);
+});
+
+test('navigationHistory membuat, memvalidasi, dan memperbarui titik scroll entry riwayat navigasi dengan aman', () => {
+  const entry = createHistoryEntry('history', 3, { scrollY: 742.6 });
+  assert.equal(entry.__appNav, true);
+  assert.equal(entry.nav, 'history');
+  assert.equal(entry.seq, 3);
+  assert.equal(entry.modalReportId, null);
+  assert.equal(entry.scrollY, 743);
+  assert.equal(isAppHistoryEntry(entry), true);
+  assert.equal(isAppHistoryEntry({ nav: 'history' }), false);
+  assert.equal(isAppHistoryEntry(null), false);
+
+  const same = updateHistoryEntryScroll(entry, 742.8);
+  assert.equal(same, entry);
+
+  const scrolled = updateHistoryEntryScroll(entry, 1280);
+  assert.equal(scrolled.scrollY, 1280);
+  assert.equal(scrolled.nav, 'history');
+  assert.equal(updateHistoryEntryScroll(scrolled, -50).scrollY, 0);
+});
 
 

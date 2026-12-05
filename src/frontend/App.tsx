@@ -46,11 +46,19 @@ import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { ReportDetailModal } from './ui/ReportDetailModal';
 import {
+  getCurrentDocumentScrollY,
   resetDocumentScrollPosition,
+  setDocumentScrollPosition,
   useBodyScrollLock,
 } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
 import { getCurrentShiftStatus, mapAuthErrorMessage } from '../domain/handover/handoverLogic';
+import {
+  createHistoryEntry,
+  isAppHistoryEntry,
+  updateHistoryEntryScroll,
+  type AppHistoryEntry,
+} from '../domain/handover/navigationHistory';
 import type { BulkConflictMode } from '../domain/handover/dailyBulkParser';
 
 const PRIMARY_TABS: {
@@ -92,10 +100,95 @@ export default function App() {
   const [headerNow, setHeaderNow] = useState(() => new Date());
   const [checkingApproval, setCheckingApproval] = useState(false);
   const inputScrollRef = useRef<HTMLDivElement | null>(null);
+  const historySeqRef = useRef(0);
+  const historyInitializedRef = useRef(false);
+  const currentHistoryEntryRef = useRef<AppHistoryEntry>(
+    createHistoryEntry('dashboard', 0)
+  );
+  const inAppStackRef = useRef<AppHistoryEntry[]>([createHistoryEntry('dashboard', 0)]);
+  const pendingScrollRestoreRef = useRef<{ nav: NavSection; scrollY: number } | null>(null);
+  const reportsRef = useRef<HandoverReport[]>(reports);
+  reportsRef.current = reports;
+  const activeNavRef = useRef<NavSection>(activeNav);
+  activeNavRef.current = activeNav;
 
   useBodyScrollLock(
     Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input',
     { restoreScroll: false }
+  );
+
+  const readActiveScrollY = useCallback((nav: NavSection = activeNavRef.current): number => {
+    if (nav === 'input' && inputScrollRef.current) {
+      return Math.max(0, Math.round(inputScrollRef.current.scrollTop));
+    }
+    return getCurrentDocumentScrollY();
+  }, []);
+
+  const syncCurrentHistoryScroll = useCallback((scrollY: number) => {
+    const updated = updateHistoryEntryScroll(currentHistoryEntryRef.current, scrollY);
+    if (updated === currentHistoryEntryRef.current) return;
+    currentHistoryEntryRef.current = updated;
+    const idx = inAppStackRef.current.findIndex((e) => e.seq === updated.seq);
+    if (idx >= 0) {
+      inAppStackRef.current[idx] = updated;
+    }
+    try {
+      window.history.replaceState(updated, '');
+    } catch {
+      // Abaikan jika browser membatasi replaceState
+    }
+  }, []);
+
+  const pushHistoryNavigation = useCallback(
+    (
+      nextNav: NavSection,
+      options?: { modalReportId?: string | null; replace?: boolean }
+    ) => {
+      const currentY = readActiveScrollY(activeNavRef.current);
+      syncCurrentHistoryScroll(currentY);
+
+      if (options?.replace) {
+        const replaced = createHistoryEntry(nextNav, currentHistoryEntryRef.current.seq, {
+          modalReportId: options?.modalReportId ?? null,
+          scrollY: nextNav === currentHistoryEntryRef.current.nav ? currentY : 0,
+        });
+        currentHistoryEntryRef.current = replaced;
+        const idx = inAppStackRef.current.findIndex((e) => e.seq === replaced.seq);
+        if (idx >= 0) {
+          inAppStackRef.current[idx] = replaced;
+        } else {
+          inAppStackRef.current = [replaced];
+        }
+        try {
+          window.history.replaceState(replaced, '');
+        } catch {
+          // Abaikan
+        }
+        return;
+      }
+
+      const nextSeq = historySeqRef.current + 1;
+      historySeqRef.current = nextSeq;
+      const nextEntry = createHistoryEntry(nextNav, nextSeq, {
+        modalReportId: options?.modalReportId ?? null,
+        scrollY: options?.modalReportId ? currentY : 0,
+      });
+
+      const currentIdx = inAppStackRef.current.findIndex(
+        (e) => e.seq === currentHistoryEntryRef.current.seq
+      );
+      const baseStack =
+        currentIdx >= 0 ? inAppStackRef.current.slice(0, currentIdx + 1) : inAppStackRef.current;
+      inAppStackRef.current = [...baseStack, nextEntry];
+      currentHistoryEntryRef.current = nextEntry;
+
+      try {
+        window.history.pushState(nextEntry, '');
+      } catch {
+        // Abaikan jika browser membatasi pushState
+      }
+    },
+    [readActiveScrollY, syncCurrentHistoryScroll]
   );
 
   const scrollToPageTop = useCallback(() => {
@@ -107,6 +200,137 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const prevRestoration =
+      'scrollRestoration' in window.history ? window.history.scrollRestoration : null;
+    if ('scrollRestoration' in window.history) {
+      window.history.scrollRestoration = 'manual';
+    }
+    return () => {
+      if (prevRestoration && 'scrollRestoration' in window.history) {
+        window.history.scrollRestoration = prevRestoration;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.approvalStatus !== 'approved') {
+      historyInitializedRef.current = false;
+      return;
+    }
+    if (historyInitializedRef.current) return;
+    historyInitializedRef.current = true;
+
+    const existing = window.history.state;
+    if (isAppHistoryEntry(existing)) {
+      currentHistoryEntryRef.current = existing;
+      inAppStackRef.current = [existing];
+      historySeqRef.current = Math.max(historySeqRef.current, existing.seq);
+      if (existing.scrollY > 0) {
+        pendingScrollRestoreRef.current = { nav: existing.nav, scrollY: existing.scrollY };
+      }
+      setActiveNav(existing.nav);
+      return;
+    }
+
+    const initial = createHistoryEntry(activeNavRef.current, 0, { scrollY: 0 });
+    currentHistoryEntryRef.current = initial;
+    inAppStackRef.current = [initial];
+    try {
+      window.history.replaceState(initial, '');
+    } catch {
+      // Abaikan
+    }
+  }, [currentUser?.id, currentUser?.approvalStatus]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+
+    const handlePopState = (event: PopStateEvent) => {
+      const raw = event.state;
+      if (!isAppHistoryEntry(raw)) return;
+
+      currentHistoryEntryRef.current = raw;
+      const existingIdx = inAppStackRef.current.findIndex((e) => e.seq === raw.seq);
+      if (existingIdx === -1) {
+        inAppStackRef.current = [...inAppStackRef.current, raw];
+      }
+
+      const matchedModal = raw.modalReportId
+        ? reportsRef.current.find((r) => r.id === raw.modalReportId) ?? null
+        : null;
+
+      pendingScrollRestoreRef.current = {
+        nav: raw.nav,
+        scrollY: raw.scrollY,
+      };
+
+      setSelectedReport(matchedModal);
+      setEditingReport(null);
+      setFormPreset(null);
+      setActiveNav(raw.nav);
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [currentUser?.id, currentUser?.approvalStatus]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+    let timer: number | null = null;
+    const handleScroll = () => {
+      if (pendingScrollRestoreRef.current) return;
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        if (pendingScrollRestoreRef.current) return;
+        syncCurrentHistoryScroll(readActiveScrollY());
+      }, 120);
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    const inputEl = inputScrollRef.current;
+    inputEl?.addEventListener('scroll', handleScroll, { passive: true });
+
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener('scroll', handleScroll);
+      inputEl?.removeEventListener('scroll', handleScroll);
+    };
+  }, [
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    activeNav,
+    readActiveScrollY,
+    syncCurrentHistoryScroll,
+  ]);
+
+  useEffect(() => {
+    const pending = pendingScrollRestoreRef.current;
+    if (pending && pending.nav === activeNav) {
+      pendingScrollRestoreRef.current = null;
+      const targetY = pending.scrollY;
+      const applyScroll = () => {
+        if (activeNav === 'input' && inputScrollRef.current) {
+          inputScrollRef.current.scrollTop = targetY;
+          return;
+        }
+        setDocumentScrollPosition(targetY);
+      };
+      applyScroll();
+      const raf1 = window.requestAnimationFrame(applyScroll);
+      const raf2 = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(applyScroll);
+      });
+      const timerId = window.setTimeout(applyScroll, 60);
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+        window.clearTimeout(timerId);
+      };
+    }
+
+    if (selectedReport) return;
     scrollToPageTop();
     const rafId = window.requestAnimationFrame(() => {
       scrollToPageTop();
@@ -114,6 +338,7 @@ export default function App() {
     return () => window.cancelAnimationFrame(rafId);
   }, [
     activeNav,
+    selectedReport?.id,
     currentUser?.id,
     currentUser?.approvalStatus,
     editingReport?.id,
@@ -283,6 +508,11 @@ export default function App() {
     setSessionNotice(null);
     setCurrentUser(user);
     setAuthReady(true);
+    const initial = createHistoryEntry('dashboard', 0, { scrollY: 0 });
+    historySeqRef.current = 0;
+    historyInitializedRef.current = false;
+    currentHistoryEntryRef.current = initial;
+    inAppStackRef.current = [initial];
     setActiveNav('dashboard');
   }
 
@@ -316,6 +546,11 @@ export default function App() {
     setReports([]);
     setEditingReport(null);
     setSelectedReport(null);
+    historyInitializedRef.current = false;
+    historySeqRef.current = 0;
+    const initial = createHistoryEntry('dashboard', 0, { scrollY: 0 });
+    currentHistoryEntryRef.current = initial;
+    inAppStackRef.current = [initial];
     setActiveNav('dashboard');
   }
 
@@ -340,7 +575,7 @@ export default function App() {
       }
       setEditingReport(null);
       setFormPreset(null);
-      setActiveNav('dashboard');
+      navigateBack('dashboard');
       showToast(true, 'Laporan berhasil diperbarui dan disinkronkan.');
       return { ok: true };
     }
@@ -352,7 +587,7 @@ export default function App() {
     }
 
     setFormPreset(null);
-    setActiveNav('dashboard');
+    navigateBack('dashboard');
     showToast(true, 'Laporan handover berhasil disimpan.');
     return { ok: true };
   }
@@ -391,7 +626,7 @@ export default function App() {
 
     setEditingReport(null);
     setFormPreset(null);
-    setActiveNav('dashboard');
+    navigateBack('dashboard');
     showToast(
       true,
       summaryParts.length > 0
@@ -401,7 +636,63 @@ export default function App() {
     return { ok: true };
   }
 
+  const navigateBack = useCallback((fallbackNav: NavSection = 'dashboard') => {
+    const stack = inAppStackRef.current;
+    const currentIdx = stack.findIndex((e) => e.seq === currentHistoryEntryRef.current.seq);
+    if (currentIdx > 0) {
+      window.history.back();
+      return;
+    }
+    setSelectedReport(null);
+    setEditingReport(null);
+    setFormPreset(null);
+    const fallbackEntry = createHistoryEntry(fallbackNav, currentHistoryEntryRef.current.seq);
+    currentHistoryEntryRef.current = fallbackEntry;
+    inAppStackRef.current = [fallbackEntry];
+    try {
+      window.history.replaceState(fallbackEntry, '');
+    } catch {
+      // Abaikan
+    }
+    setActiveNav(fallbackNav);
+  }, []);
+
+  function navigateToPrimaryTab(tab: Exclude<NavSection, 'input' | 'admin'>) {
+    if (selectedReport) {
+      setSelectedReport(null);
+    }
+    if (activeNav === tab && currentHistoryEntryRef.current.modalReportId === null) {
+      scrollToPageTop();
+      syncCurrentHistoryScroll(0);
+      return;
+    }
+    pushHistoryNavigation(tab);
+    setEditingReport(null);
+    setFormPreset(null);
+    setActiveNav(tab);
+  }
+
+  function handleOpenReportDetail(report: HandoverReport) {
+    pushHistoryNavigation(activeNavRef.current, { modalReportId: report.id });
+    setSelectedReport(report);
+  }
+
+  function handleCloseReportDetail() {
+    if (currentHistoryEntryRef.current.modalReportId !== null) {
+      const currentIdx = inAppStackRef.current.findIndex(
+        (e) => e.seq === currentHistoryEntryRef.current.seq
+      );
+      if (currentIdx > 0) {
+        window.history.back();
+        return;
+      }
+    }
+    setSelectedReport(null);
+  }
+
   function handleStartEdit(report: HandoverReport) {
+    const wasModalOpen = currentHistoryEntryRef.current.modalReportId !== null;
+    pushHistoryNavigation('input', { replace: wasModalOpen });
     setSelectedReport(null);
     setFormPreset(null);
     setEditingReport(report);
@@ -409,12 +700,14 @@ export default function App() {
   }
 
   function handleCreatePreset(preset: Partial<HandoverFormInput>) {
+    pushHistoryNavigation('input');
     setEditingReport(null);
     setFormPreset(preset);
     setActiveNav('input');
   }
 
   function openFloatingInput() {
+    pushHistoryNavigation('input');
     setEditingReport(null);
     setFormPreset(null);
     setActiveNav('input');
@@ -581,13 +874,7 @@ export default function App() {
   const isSubPage = activeNav === 'input' || activeNav === 'admin';
 
   function handleHeaderBack() {
-    if (activeNav === 'admin') {
-      setActiveNav('settings');
-      return;
-    }
-    setEditingReport(null);
-    setFormPreset(null);
-    setActiveNav('dashboard');
+    navigateBack(activeNav === 'admin' ? 'settings' : 'dashboard');
   }
 
   const headerShiftStatus = getCurrentShiftStatus(headerNow);
@@ -626,12 +913,7 @@ export default function App() {
               <button
                 key={item.id}
                 type="button"
-                onClick={() => {
-                  setEditingReport(null);
-                  setFormPreset(null);
-                  setActiveNav(item.id);
-                  scrollToPageTop();
-                }}
+                onClick={() => navigateToPrimaryTab(item.id)}
                 aria-current={active ? 'page' : undefined}
                 className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-left text-sm font-medium flex items-center gap-3 transition-all active:scale-[0.98] whitespace-nowrap ${
                   active
@@ -724,13 +1006,13 @@ export default function App() {
           </div>
         </header>
 
-        {/* Active View — directly below fixed header without sub-headers */}
-        <main className="flex-1 px-4 sm:px-6 pt-[76px] sm:pt-[80px] pb-28 md:pb-12 max-w-6xl w-full mx-auto">
+        {/* Active View — edge-to-edge full bleed without horizontal margins */}
+        <main className="flex-1 px-0 pt-[60px] pb-16 md:pb-6 w-full min-w-0">
           {/* Feedback Toast */}
           {toast && (
             <div
               role="status"
-              className={`mb-4 p-3 rounded-lg border text-sm flex items-center justify-between gap-3 ${
+              className={`px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
                 toast.ok
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/40 dark:border-emerald-800/50 dark:text-emerald-200'
                   : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800/50 dark:text-rose-200'
@@ -752,7 +1034,7 @@ export default function App() {
               reports={reports}
               loading={loadingReports}
               currentUser={currentUser}
-              onSelectReport={setSelectedReport}
+              onSelectReport={handleOpenReportDetail}
               onCreatePreset={handleCreatePreset}
             />
           )}
@@ -760,13 +1042,13 @@ export default function App() {
           {activeNav === 'input' && (
             <div
               ref={inputScrollRef}
-              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-slate-50 dark:bg-[#0F1115] overflow-y-auto overscroll-contain px-4 sm:px-6 pt-4 sm:pt-5 pb-28 md:pb-12"
+              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-white dark:bg-[#161920] overflow-y-auto overscroll-contain px-0 pt-0 pb-16 md:pb-6"
             >
-              <div className="max-w-6xl w-full mx-auto">
+              <div className="w-full">
                 {toast && (
                   <div
                     role="status"
-                    className={`mb-4 max-w-2xl mx-auto p-3 rounded-lg border text-sm flex items-center justify-between gap-3 ${
+                    className={`px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
                       toast.ok
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/60 dark:text-emerald-200'
                         : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/60 dark:border-rose-800/60 dark:text-rose-200'
@@ -791,11 +1073,7 @@ export default function App() {
                   onSubmitBulkReports={
                     currentUser.role === 'admin' ? handleSubmitBulkReports : undefined
                   }
-                  onCancel={() => {
-                    setEditingReport(null);
-                    setFormPreset(null);
-                    setActiveNav('dashboard');
-                  }}
+                  onCancel={() => navigateBack('dashboard')}
                 />
               </div>
             </div>
@@ -808,7 +1086,7 @@ export default function App() {
               currentUser={currentUser}
               filters={historyFilters}
               onChangeFilters={setHistoryFilters}
-              onSelectReport={setSelectedReport}
+              onSelectReport={handleOpenReportDetail}
               onEditReport={handleStartEdit}
             />
           )}
@@ -826,7 +1104,10 @@ export default function App() {
               onLogout={handleLogout}
               onOpenAdmin={
                 currentUser.role === 'admin'
-                  ? () => setActiveNav('admin')
+                  ? () => {
+                      pushHistoryNavigation('admin');
+                      setActiveNav('admin');
+                    }
                   : undefined
               }
             />
@@ -838,22 +1119,22 @@ export default function App() {
         </main>
       </div>
 
-      {/* Floating Input Button (Dashboard only so it never overlaps Settings/Report/History controls) */}
+      {/* Floating Input Button (Dashboard only) */}
       {activeNav === 'dashboard' && !selectedReport && (
         <button
           type="button"
           onClick={openFloatingInput}
           aria-label="Input Handover Baru"
-          className="fixed bottom-[88px] right-4 md:bottom-7 md:right-7 z-30 w-14 h-14 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 hover:scale-[1.03] active:scale-[0.96] text-white shadow-lg shadow-teal-700/30 dark:shadow-black/40 hover:shadow-xl flex items-center justify-center transition-all"
+          className="fixed bottom-[72px] right-4 md:bottom-6 md:right-6 z-30 w-13 h-13 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 hover:scale-[1.03] active:scale-[0.96] text-white shadow-lg shadow-teal-700/25 dark:shadow-black/40 flex items-center justify-center transition-all"
         >
           <Plus className="w-6 h-6 stroke-[2.5]" />
         </button>
       )}
 
-      {/* Mobile Floating Rounded Bottom Navigation Bar */}
+      {/* Mobile Full-Width Docked Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi Mobile"
-        className="md:hidden fixed bottom-3 left-3 right-3 z-30 bg-white/95 dark:bg-[#161920]/95 backdrop-blur-md border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-lg shadow-slate-900/10 dark:shadow-black/45 p-1.5 grid grid-cols-4 gap-1 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#161920]/95 backdrop-blur-md border-t border-slate-200 dark:border-zinc-800/90 grid grid-cols-4 items-center"
       >
         {PRIMARY_TABS.map((item) => {
           const Icon = item.icon;
@@ -864,17 +1145,12 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                setEditingReport(null);
-                setFormPreset(null);
-                setActiveNav(item.id);
-                scrollToPageTop();
-              }}
+              onClick={() => navigateToPrimaryTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`min-h-[48px] rounded-xl flex flex-col items-center justify-center gap-0.5 px-1.5 py-1.5 text-[11px] transition-all active:scale-[0.96] ${
+              className={`min-h-[54px] flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.97] ${
                 active
-                  ? 'bg-teal-700 dark:bg-teal-700 text-white font-semibold shadow-md shadow-teal-700/25 dark:shadow-none'
-                  : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/80 dark:hover:bg-[#1D212A]'
+                  ? 'text-teal-700 dark:text-dark-accent font-bold bg-teal-50/60 dark:bg-teal-900/20'
+                  : 'text-slate-500 dark:text-zinc-400 font-medium hover:text-slate-900 dark:hover:text-zinc-100'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -889,7 +1165,7 @@ export default function App() {
         report={selectedReport}
         currentUser={currentUser}
         reports={reports}
-        onClose={() => setSelectedReport(null)}
+        onClose={handleCloseReportDetail}
         onEdit={handleStartEdit}
       />
 
