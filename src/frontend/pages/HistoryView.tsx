@@ -1,13 +1,9 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, Eye, Pencil, RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
-import {
-  CATEGORIES,
-  SHIFTS,
-  type CategoryType,
-  type HandoverReport,
-  type HistoryFilters,
-  type ShiftType,
-  type UserProfile,
+import { useMemo } from 'react';
+import { Eye, Pencil } from 'lucide-react';
+import type {
+  HandoverReport,
+  HistoryFilters,
+  UserProfile,
 } from '../../shared/types/handover';
 import {
   canEditReport,
@@ -17,8 +13,8 @@ import {
   formatDisplayDate,
   formatReportInformationDisplay,
   formatWorkflowBadge,
-  getOperationalDateString,
 } from '../../domain/handover/handoverLogic';
+import { HandoverFilterBar } from '../ui/HandoverFilterBar';
 
 interface HistoryViewProps {
   reports: HandoverReport[];
@@ -39,18 +35,6 @@ export function HistoryView({
   onSelectReport,
   onEditReport,
 }: HistoryViewProps) {
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
-  const operationalToday = getOperationalDateString();
-  const [opYear, opMonth, opDay] = operationalToday.split('-').map(Number);
-  const past7DateStr = useMemo(() => {
-    const d = new Date(opYear, opMonth - 1, opDay - 6, 12, 0);
-    return getOperationalDateString(d);
-  }, [opYear, opMonth, opDay]);
-  const monthStartStr = useMemo(() => {
-    const d = new Date(opYear, opMonth - 1, 1, 12, 0);
-    return getOperationalDateString(d);
-  }, [opYear, opMonth]);
-
   const filteredReports = useMemo(
     () => filterAndSortReports(reports, filters),
     [reports, filters]
@@ -72,22 +56,14 @@ export function HistoryView({
 
   const startDate = filters.startDate ?? '';
   const endDate = filters.endDate ?? '';
-  const statusFilter = filters.status ?? 'ALL';
-
-  const activeExtraFilterCount =
-    (startDate ? 1 : 0) +
-    (endDate ? 1 : 0) +
-    (filters.shift !== 'ALL' ? 1 : 0) +
-    (filters.category !== 'ALL' ? 1 : 0) +
-    (statusFilter !== 'ALL' ? 1 : 0);
+  const machineFilter = filters.machine ?? 'ALL';
 
   const hasActiveFilters =
     Boolean(filters.date) ||
     Boolean(startDate) ||
     Boolean(endDate) ||
-    filters.shift !== 'ALL' ||
     filters.category !== 'ALL' ||
-    statusFilter !== 'ALL' ||
+    (machineFilter !== '' && machineFilter !== 'ALL') ||
     Boolean(filters.keyword.trim());
 
   function resetFilters() {
@@ -97,275 +73,46 @@ export function HistoryView({
       endDate: '',
       shift: 'ALL',
       category: 'ALL',
+      machine: 'ALL',
       status: 'ALL',
       keyword: '',
     });
   }
 
-  function applyDatePreset(preset: 'all' | 'today' | '7days' | 'month') {
-    if (preset === 'all') {
-      onChangeFilters({ ...filters, date: '', startDate: '', endDate: '' });
-    } else if (preset === 'today') {
-      onChangeFilters({
-        ...filters,
-        date: '',
-        startDate: operationalToday,
-        endDate: operationalToday,
-      });
-    } else if (preset === '7days') {
-      onChangeFilters({
-        ...filters,
-        date: '',
-        startDate: past7DateStr,
-        endDate: operationalToday,
-      });
-    } else if (preset === 'month') {
-      onChangeFilters({
-        ...filters,
-        date: '',
-        startDate: monthStartStr,
-        endDate: operationalToday,
-      });
-    }
-  }
-
   return (
     <div className="w-full divide-y divide-line">
-      {/* Filter Bar */}
-      <div className="bg-surface px-4 sm:px-5 py-3.5 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-          <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id="filter-keyword"
-              aria-label="Cari mesin, palet, atau PIC"
-              type="text"
-              value={filters.keyword}
-              onChange={(e) => onChangeFilters({ ...filters, keyword: e.target.value })}
-              placeholder="Cari mesin, palet, keterangan, atau PIC..."
-              className="w-full min-h-[42px] pl-9 pr-3 py-1.5 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-            />
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-            <button
-              type="button"
-              aria-expanded={showAdvancedFilters}
-              onClick={() => setShowAdvancedFilters((prev) => !prev)}
-              className={`min-h-[42px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
-                showAdvancedFilters || activeExtraFilterCount > 0
-                  ? 'border-accent-border bg-accent-soft text-accent-text'
-                  : 'border-line-strong bg-subtle hover:bg-elevated text-ink'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              <span>Filter</span>
-              {activeExtraFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-[10px] font-bold tabular-nums leading-none">
-                  {activeExtraFilterCount}
-                </span>
-              )}
-              <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform ${
-                  showAdvancedFilters ? 'rotate-180' : ''
-                }`}
-              />
-            </button>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={resetFilters}
-                className="min-h-[42px] px-3 py-1.5 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink active:scale-[0.97] inline-flex items-center gap-1.5 whitespace-nowrap transition-all"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Reset</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-subtle border border-line">
-            <button
-              type="button"
-              onClick={() => applyDatePreset('all')}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                !startDate && !endDate && !filters.date
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Semua
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('today')}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                startDate === operationalToday && endDate === operationalToday
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Hari Ini
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('7days')}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                startDate === past7DateStr && endDate === operationalToday
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              7 Hari
-            </button>
-            <button
-              type="button"
-              onClick={() => applyDatePreset('month')}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
-                startDate === monthStartStr && endDate === operationalToday
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-                  : 'text-ink-muted hover:text-ink'
-              }`}
-            >
-              Bulan Ini
-            </button>
-          </div>
-
+      {/* Uniform Filter Bar */}
+      <HandoverFilterBar
+        idPrefix="history"
+        reports={reports}
+        legacyDate={filters.date}
+        startDate={startDate}
+        endDate={endDate}
+        machine={machineFilter}
+        category={filters.category}
+        keyword={filters.keyword}
+        onChange={(patch) => onChangeFilters({ ...filters, ...patch })}
+        onReset={resetFilters}
+        summaryNode={
           <p className="text-xs text-ink-muted tabular-nums">
-            <span className="font-semibold text-ink">
-              {filteredReports.length}
-            </span>{' '}
-            dari{' '}
-            <span className="font-semibold text-ink">
-              {reports.length}
-            </span>{' '}
+            <span className="font-semibold text-ink">{filteredReports.length}</span>{' '}
+            dari <span className="font-semibold text-ink">{reports.length}</span>{' '}
             laporan
           </p>
-        </div>
-
-        {showAdvancedFilters && (
-          <div className="pt-3 border-t border-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <div>
-              <label
-                htmlFor="filter-start-date"
-                className="block text-xs font-semibold text-ink-muted mb-1"
-              >
-                Dari Tanggal
-              </label>
-              <input
-                id="filter-start-date"
-                type="date"
-                value={startDate}
-                onChange={(e) =>
-                  onChangeFilters({ ...filters, date: '', startDate: e.target.value })
-                }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-end-date"
-                className="block text-xs font-semibold text-ink-muted mb-1"
-              >
-                Sampai Tanggal
-              </label>
-              <input
-                id="filter-end-date"
-                type="date"
-                value={endDate}
-                onChange={(e) =>
-                  onChangeFilters({ ...filters, date: '', endDate: e.target.value })
-                }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-shift"
-                className="block text-xs font-semibold text-ink-muted mb-1"
-              >
-                Shift
-              </label>
-              <select
-                id="filter-shift"
-                value={filters.shift}
-                onChange={(e) =>
-                  onChangeFilters({ ...filters, shift: e.target.value as ShiftType | 'ALL' })
-                }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              >
-                <option value="ALL">Semua Shift</option>
-                {SHIFTS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-category"
-                className="block text-xs font-semibold text-ink-muted mb-1"
-              >
-                Kategori
-              </label>
-              <select
-                id="filter-category"
-                value={filters.category}
-                onChange={(e) =>
-                  onChangeFilters({
-                    ...filters,
-                    category: e.target.value as CategoryType | 'ALL',
-                  })
-                }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              >
-                <option value="ALL">Semua Kategori</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="filter-status"
-                className="block text-xs font-semibold text-ink-muted mb-1"
-              >
-                Status
-              </label>
-              <select
-                id="filter-status"
-                value={statusFilter}
-                onChange={(e) =>
-                  onChangeFilters({
-                    ...filters,
-                    status: e.target.value as 'ALL' | 'OPEN' | 'COMPLETED',
-                  })
-                }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              >
-                <option value="ALL">Semua Status</option>
-                <option value="OPEN">Berlanjut</option>
-                <option value="COMPLETED">Selesai (OK)</option>
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
+        }
+      />
 
       {/* Results */}
       <div className="bg-surface">
         {loading ? (
-          <div className="py-12 text-center text-sm text-ink-muted">
-            Memuat data laporan...
+          <div className="py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+            <div
+              aria-hidden="true"
+              className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+            >
+              <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+            </div>
+            <span>Memuat data laporan...</span>
           </div>
         ) : filteredReports.length === 0 ? (
           <div className="py-12 px-4 text-center">

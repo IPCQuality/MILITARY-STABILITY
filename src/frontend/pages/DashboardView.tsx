@@ -351,8 +351,14 @@ export function DashboardView({
   return (
     <div className="w-full divide-y divide-line">
       {loading ? (
-        <div className="bg-surface py-12 px-4 text-center text-sm text-ink-muted">
-          Memuat catatan handover hari ini...
+        <div className="bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+          <div
+            aria-hidden="true"
+            className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+          >
+            <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+          </div>
+          <span>Memuat catatan handover hari ini...</span>
         </div>
       ) : totalActiveMachines === 0 ? (
         <div className="bg-surface p-6 sm:p-10 text-center space-y-4">
@@ -406,31 +412,26 @@ export function DashboardView({
           {emptyCategories.length > 0 && (
             <section
               aria-label="Tambah ke kategori lain"
-              className="bg-surface px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
+              className="bg-surface px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-2"
             >
-              <span className="text-xs font-semibold text-ink-muted">
-                Kategori kosong — tambah cepat:
-              </span>
-              <div className="flex flex-wrap items-center gap-2">
-                {emptyCategories.map((category) => (
-                  <button
-                    key={category}
-                    type="button"
-                    data-testid={`category-card-${category}`}
-                    onClick={() =>
-                      onCreatePreset({
-                        reportDate: today,
-                        shift: liveShiftStatus.primaryShift,
-                        category,
-                      })
-                    }
-                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-line-strong bg-subtle hover:border-accent-border hover:bg-accent-soft text-xs font-semibold text-ink-muted hover:text-accent-text inline-flex items-center gap-1 transition-colors active:scale-[0.97] whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-accent-text shrink-0" />
-                    <span>{category}</span>
-                  </button>
-                ))}
-              </div>
+              {emptyCategories.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  data-testid={`category-card-${category}`}
+                  onClick={() =>
+                    onCreatePreset({
+                      reportDate: today,
+                      shift: liveShiftStatus.primaryShift,
+                      category,
+                    })
+                  }
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-line-strong bg-subtle hover:border-accent-border hover:bg-accent-soft text-xs font-semibold text-ink-muted hover:text-accent-text inline-flex items-center gap-1 transition-colors active:scale-[0.97] whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                  <span>{category}</span>
+                </button>
+              ))}
             </section>
           )}
         </div>

@@ -1325,7 +1325,7 @@ export function AdminBulkImportPanel({
                                 palletLocation: e.target.value,
                               }))
                             }
-                            placeholder='Mis: A1 atau "-"'
+                            placeholder="Contoh: Staging Line A/B/C"
                             className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-input text-ink ${
                               !(item.input.palletLocation ?? '').trim()
                                 ? 'border-[#C94858] dark:border-[#9E3542]'

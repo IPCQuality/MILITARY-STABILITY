@@ -67,14 +67,14 @@ export function ReportDetailModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D1213]/55 dark:bg-black/70 backdrop-blur-[2px] p-0 sm:p-4 overscroll-none"
+      className="animate-fade-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D1213]/55 dark:bg-black/70 backdrop-blur-[2px] p-0 sm:p-4 overscroll-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-modal-title"
       onClick={onClose}
     >
       <div
-        className="bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-xl border border-line shadow-xl dark:shadow-black/50 max-h-[90vh] flex flex-col overflow-hidden"
+        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-xl border border-line shadow-xl dark:shadow-black/50 max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

@@ -11,9 +11,9 @@ import {
   Moon,
   Plus,
   RefreshCw,
-  Settings,
   ShieldAlert,
   Sun,
+  User,
 } from 'lucide-react';
 import type {
   HandoverFormInput,
@@ -69,7 +69,7 @@ const PRIMARY_TABS: {
   { id: 'dashboard', label: 'Beranda', icon: LayoutDashboard },
   { id: 'history', label: 'Riwayat', icon: History },
   { id: 'export', label: 'Ekspor', icon: FileSpreadsheet },
-  { id: 'settings', label: 'Pengaturan', icon: Settings },
+  { id: 'settings', label: 'Profil', icon: User },
 ];
 
 export default function App() {
@@ -92,6 +92,7 @@ export default function App() {
     endDate: '',
     shift: 'ALL',
     category: 'ALL',
+    machine: 'ALL',
     status: 'ALL',
     keyword: '',
   });
@@ -716,11 +717,19 @@ export default function App() {
   if (initializing) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
-        <div className="text-center flex flex-col items-center gap-2.5">
-          <BrandLogo size={44} />
+        <div className="text-center flex flex-col items-center gap-3 animate-fade-in">
+          <div className="animate-logo-breathe">
+            <BrandLogo size={46} />
+          </div>
           <p className="text-sm font-bold text-ink tracking-tight">
             MILITARY &amp; STABILITY
           </p>
+          <div
+            aria-hidden="true"
+            className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+          >
+            <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+          </div>
           <p className="text-xs text-ink-muted">Memuat sesi aplikasi...</p>
         </div>
       </div>
@@ -872,6 +881,11 @@ export default function App() {
         : PRIMARY_TABS.find((t) => t.id === activeNav)?.label ?? 'Beranda';
 
   const isSubPage = activeNav === 'input' || activeNav === 'admin';
+  const rawPrimaryIndex = PRIMARY_TABS.findIndex(
+    (item) => activeNav === item.id || (item.id === 'settings' && activeNav === 'admin')
+  );
+  const hasPrimaryActive = rawPrimaryIndex >= 0;
+  const activePrimaryIndex = Math.max(0, rawPrimaryIndex);
 
   function handleHeaderBack() {
     navigateBack(activeNav === 'admin' ? 'settings' : 'dashboard');
@@ -903,29 +917,42 @@ export default function App() {
           </div>
         </div>
 
-        <nav aria-label="Navigasi Utama" className="flex-1 px-3 py-4 space-y-1.5">
-          {PRIMARY_TABS.map((item) => {
-            const Icon = item.icon;
-            const active =
-              activeNav === item.id ||
-              (item.id === 'settings' && activeNav === 'admin');
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigateToPrimaryTab(item.id)}
-                aria-current={active ? 'page' : undefined}
-                className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl text-left text-sm font-medium flex items-center gap-3 transition-all active:scale-[0.98] whitespace-nowrap ${
-                  active
-                    ? 'bg-accent text-white font-semibold shadow-sm shadow-accent/20 dark:shadow-none'
-                    : 'text-ink-muted hover:bg-hover hover:text-ink'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <nav aria-label="Navigasi Utama" className="flex-1 px-3 py-4">
+          <div className="relative flex flex-col gap-1.5">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 top-0 h-[44px] rounded-xl bg-accent shadow-sm shadow-accent/20 dark:shadow-none transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                hasPrimaryActive ? 'opacity-100' : 'opacity-0'
+              }`}
+              style={{ transform: `translateY(${activePrimaryIndex * 50}px)` }}
+            />
+            {PRIMARY_TABS.map((item) => {
+              const Icon = item.icon;
+              const active =
+                activeNav === item.id ||
+                (item.id === 'settings' && activeNav === 'admin');
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateToPrimaryTab(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative z-10 w-full h-[44px] px-4 rounded-xl text-left text-sm flex items-center gap-3 transition-[color,transform] duration-200 active:scale-[0.98] whitespace-nowrap ${
+                    active
+                      ? 'text-white font-semibold'
+                      : 'text-ink-muted font-medium hover:bg-hover hover:text-ink'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                      active ? 'scale-105' : ''
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </nav>
 
         <div className="p-4 border-t border-line space-y-3">
@@ -1012,7 +1039,7 @@ export default function App() {
           {toast && (
             <div
               role="status"
-              className={`px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
+              className={`animate-toast-enter px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
                 toast.ok
                   ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                   : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -1030,13 +1057,15 @@ export default function App() {
           )}
 
           {activeNav === 'dashboard' && (
-            <DashboardView
-              reports={reports}
-              loading={loadingReports}
-              currentUser={currentUser}
-              onSelectReport={handleOpenReportDetail}
-              onCreatePreset={handleCreatePreset}
-            />
+            <div key="view-dashboard" className="animate-view-enter">
+              <DashboardView
+                reports={reports}
+                loading={loadingReports}
+                currentUser={currentUser}
+                onSelectReport={handleOpenReportDetail}
+                onCreatePreset={handleCreatePreset}
+              />
+            </div>
           )}
 
           {activeNav === 'input' && (
@@ -1044,11 +1073,11 @@ export default function App() {
               ref={inputScrollRef}
               className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-surface overflow-y-auto overscroll-contain px-0 pt-0 pb-16 md:pb-6"
             >
-              <div className="w-full">
+              <div className="w-full animate-view-enter">
                 {toast && (
                   <div
                     role="status"
-                    className={`px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
+                    className={`animate-toast-enter px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
                       toast.ok
                         ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                         : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -1080,41 +1109,49 @@ export default function App() {
           )}
 
           {activeNav === 'history' && (
-            <HistoryView
-              reports={reports}
-              loading={loadingReports}
-              currentUser={currentUser}
-              filters={historyFilters}
-              onChangeFilters={setHistoryFilters}
-              onSelectReport={handleOpenReportDetail}
-              onEditReport={handleStartEdit}
-            />
+            <div key="view-history" className="animate-view-enter">
+              <HistoryView
+                reports={reports}
+                loading={loadingReports}
+                currentUser={currentUser}
+                filters={historyFilters}
+                onChangeFilters={setHistoryFilters}
+                onSelectReport={handleOpenReportDetail}
+                onEditReport={handleStartEdit}
+              />
+            </div>
           )}
 
           {activeNav === 'export' && (
-            <ExportView
-              reports={reports}
-              onRefreshReports={setReports}
-            />
+            <div key="view-export" className="animate-view-enter">
+              <ExportView
+                reports={reports}
+                onRefreshReports={setReports}
+              />
+            </div>
           )}
 
           {activeNav === 'settings' && (
-            <SettingsView
-              currentUser={currentUser}
-              onLogout={handleLogout}
-              onOpenAdmin={
-                currentUser.role === 'admin'
-                  ? () => {
-                      pushHistoryNavigation('admin');
-                      setActiveNav('admin');
-                    }
-                  : undefined
-              }
-            />
+            <div key="view-settings" className="animate-view-enter">
+              <SettingsView
+                currentUser={currentUser}
+                onLogout={handleLogout}
+                onOpenAdmin={
+                  currentUser.role === 'admin'
+                    ? () => {
+                        pushHistoryNavigation('admin');
+                        setActiveNav('admin');
+                      }
+                    : undefined
+                }
+              />
+            </div>
           )}
 
           {activeNav === 'admin' && (
-            <AdminView currentUser={currentUser} />
+            <div key="view-admin" className="animate-view-enter">
+              <AdminView currentUser={currentUser} />
+            </div>
           )}
         </main>
       </div>
@@ -1125,17 +1162,29 @@ export default function App() {
           type="button"
           onClick={openFloatingInput}
           aria-label="Input Handover Baru"
-          className="fixed bottom-[72px] right-4 md:bottom-6 md:right-6 z-30 w-13 h-13 rounded-full bg-accent hover:bg-accent-hover hover:scale-[1.03] active:scale-[0.96] text-white shadow-lg shadow-accent/25 dark:shadow-black/45 flex items-center justify-center transition-all"
+          className="animate-modal-up fixed bottom-[72px] right-4 md:bottom-6 md:right-6 z-30 w-13 h-13 rounded-full bg-accent hover:bg-accent-hover hover:scale-[1.04] active:scale-[0.95] text-white shadow-lg shadow-accent/25 dark:shadow-black/45 flex items-center justify-center transition-transform duration-200"
         >
           <Plus className="w-6 h-6 stroke-[2.5]" />
         </button>
       )}
 
-      {/* Mobile Full-Width Docked Bottom Navigation Bar */}
+      {/* Mobile Full-Width Docked Bottom Navigation Bar with Sliding Dock Indicator */}
       <nav
         aria-label="Navigasi Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-4 items-center overflow-hidden"
       >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            hasPrimaryActive ? 'opacity-100' : 'opacity-0'
+          }`}
+          style={{ transform: `translateX(${activePrimaryIndex * 100}%)` }}
+        >
+          <div className="h-full w-full bg-accent-soft relative">
+            <span className="absolute top-0 left-3 right-3 h-[2.5px] rounded-b-full bg-accent" />
+          </div>
+        </div>
+
         {PRIMARY_TABS.map((item) => {
           const Icon = item.icon;
           const active =
@@ -1147,13 +1196,17 @@ export default function App() {
               type="button"
               onClick={() => navigateToPrimaryTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`min-h-[54px] flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.97] ${
+              className={`relative z-10 min-h-[54px] flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors duration-200 active:scale-[0.96] ${
                 active
-                  ? 'text-accent-text font-bold bg-accent-soft'
+                  ? 'text-accent-text font-bold'
                   : 'text-ink-muted font-medium hover:text-ink'
               }`}
             >
-              <Icon className="w-4 h-4 shrink-0" />
+              <Icon
+                className={`w-4 h-4 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  active ? '-translate-y-0.5 scale-110' : ''
+                }`}
+              />
               <span className="truncate max-w-full leading-tight">{item.label}</span>
             </button>
           );

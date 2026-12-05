@@ -1546,7 +1546,7 @@ export function HandoverFormView({
                   setPalletManuallyEdited(true);
                   setPalletLocation(e.target.value);
                 }}
-                placeholder="Contoh: Staging Line A / Rak 02"
+                placeholder="Contoh: Staging Line A/B/C"
                 className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
               {fieldErrors.palletLocation && (
