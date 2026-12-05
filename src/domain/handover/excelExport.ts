@@ -1,6 +1,12 @@
-import XLSX, { type CellStyle, type WorkBook, type WorkSheet } from 'xlsx-js-style';
-import type { CategoryType, HandoverReport, ShiftType } from '../../shared/types/handover';
+import XLSX, { type CellStyle, type Range, type WorkBook, type WorkSheet } from 'xlsx-js-style';
 import {
+  CATEGORIES,
+  type CategoryType,
+  type HandoverReport,
+  type ShiftType,
+} from '../../shared/types/handover';
+import {
+  compareReportsChronologically,
   computeCaseDurations,
   countMilitaryInReport,
   countStabilityInReport,
@@ -17,6 +23,9 @@ const THIN_BORDER = {
   left: { style: 'thin' as const, color: { rgb: 'CBD5E1' } },
   right: { style: 'thin' as const, color: { rgb: 'CBD5E1' } },
 };
+
+const CATEGORY_DIVIDER_TOP = { style: 'medium' as const, color: { rgb: '0F766E' } };
+const EPISODE_DIVIDER_TOP = { style: 'medium' as const, color: { rgb: '64748B' } };
 
 const HEADER_BORDER = {
   top: { style: 'thin' as const, color: { rgb: '115E59' } },
@@ -37,6 +46,88 @@ const CATEGORY_COLORS: Record<CategoryType, { bg: string; fg: string }> = {
   'CASE PERBAIKAN PART': { bg: 'FFE4E6', fg: '9F1239' },
   'COMMISSIONING / TRIAL / CHANGE OVER': { bg: 'EDE9FE', fg: '5B21B6' },
 };
+
+const MERGE_SUMMARY_COLS = [11, 12, 13, 14] as const;
+
+function normalizeMachineKey(machine: string | null | undefined): string {
+  const trimmed = (machine ?? '').trim();
+  return trimmed ? trimmed.toUpperCase() : '__UMUM__';
+}
+
+function sortReportsForGroupedExport(
+  reports: HandoverReport[],
+  durationByReportId: Map<string, CaseDurationItem>
+): { sortedReports: HandoverReport[]; rowEpisodeKeys: string[] } {
+  if (reports.length <= 1) {
+    const singleKeys = reports.map((r) => {
+      const ep = durationByReportId.get(r.id);
+      return ep ? ep.id : `${r.category}::${normalizeMachineKey(r.machine)}::${r.id}`;
+    });
+    return { sortedReports: [...reports], rowEpisodeKeys: singleKeys };
+  }
+
+  const getEpisodeKey = (r: HandoverReport): string => {
+    const ep = durationByReportId.get(r.id);
+    return ep ? ep.id : `${r.category}::${normalizeMachineKey(r.machine)}::${r.id}`;
+  };
+
+  // Anchor setiap (kategori, mesin) dan setiap episode berdasarkan laporan paling awal secara kronologis
+  const machineFirstReport = new Map<string, HandoverReport>();
+  const episodeFirstReport = new Map<string, HandoverReport>();
+
+  for (const r of reports) {
+    const catMachineKey = `${r.category}::${normalizeMachineKey(r.machine)}`;
+    const prevMachineAnchor = machineFirstReport.get(catMachineKey);
+    if (!prevMachineAnchor || compareReportsChronologically(r, prevMachineAnchor) < 0) {
+      machineFirstReport.set(catMachineKey, r);
+    }
+
+    const epKey = getEpisodeKey(r);
+    const prevEpAnchor = episodeFirstReport.get(epKey);
+    if (!prevEpAnchor || compareReportsChronologically(r, prevEpAnchor) < 0) {
+      episodeFirstReport.set(epKey, r);
+    }
+  }
+
+  const sortedReports = [...reports].sort((a, b) => {
+    const catIdxA = CATEGORIES.indexOf(a.category);
+    const catIdxB = CATEGORIES.indexOf(b.category);
+    const normCatA = catIdxA >= 0 ? catIdxA : 99;
+    const normCatB = catIdxB >= 0 ? catIdxB : 99;
+    if (normCatA !== normCatB) {
+      return normCatA - normCatB;
+    }
+
+    const machKeyA = normalizeMachineKey(a.machine);
+    const machKeyB = normalizeMachineKey(b.machine);
+    if (machKeyA !== machKeyB) {
+      const anchorA = machineFirstReport.get(`${a.category}::${machKeyA}`) ?? a;
+      const anchorB = machineFirstReport.get(`${b.category}::${machKeyB}`) ?? b;
+      const anchorDiff = compareReportsChronologically(anchorA, anchorB);
+      if (anchorDiff !== 0) {
+        return anchorDiff;
+      }
+      return machKeyA.localeCompare(machKeyB, undefined, { numeric: true });
+    }
+
+    const epKeyA = getEpisodeKey(a);
+    const epKeyB = getEpisodeKey(b);
+    if (epKeyA !== epKeyB) {
+      const epAnchorA = episodeFirstReport.get(epKeyA) ?? a;
+      const epAnchorB = episodeFirstReport.get(epKeyB) ?? b;
+      const epDiff = compareReportsChronologically(epAnchorA, epAnchorB);
+      if (epDiff !== 0) {
+        return epDiff;
+      }
+      return epKeyA.localeCompare(epKeyB);
+    }
+
+    return compareReportsChronologically(a, b);
+  });
+
+  const rowEpisodeKeys = sortedReports.map(getEpisodeKey);
+  return { sortedReports, rowEpisodeKeys };
+}
 
 function computeColumnWidths(
   dataRows: (string | number)[][],
@@ -94,12 +185,21 @@ export function buildHandoverWorkbook(
 ): WorkBook {
   const wb = XLSX.utils.book_new();
   const durations = computeCaseDurations(allReportsForDuration ?? reports);
+  const durationByReportId = new Map<string, CaseDurationItem>();
   const durationByCountedReportId = new Map<string, CaseDurationItem>();
   for (const item of durations) {
+    for (const repId of item.reportIds) {
+      durationByReportId.set(repId, item);
+    }
     for (const repId of item.countedReportIds) {
       durationByCountedReportId.set(repId, item);
     }
   }
+
+  const { sortedReports, rowEpisodeKeys } = sortReportsForGroupedExport(
+    reports,
+    durationByReportId
+  );
 
   const title = 'DATA MILITARY & STABILITY';
 
@@ -123,7 +223,7 @@ export function buildHandoverWorkbook(
     'Waktu Dibuat',
   ];
 
-  const dataRows: (string | number)[][] = reports.map((r, idx) => {
+  const dataRows: (string | number)[][] = sortedReports.map((r, idx) => {
     const dur = durationByCountedReportId.get(r.id);
     const durLabel =
       dur && dur.durationShifts > 0 ? `${dur.durationShifts} Shift` : '0 Shift';
@@ -214,7 +314,34 @@ export function buildHandoverWorkbook(
   ]);
   ws['!cols'] = colWidths;
 
-  ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
+  const merges: Range[] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
+  const mergedCellKeys = new Set<string>();
+
+  for (const col of MERGE_SUMMARY_COLS) {
+    let runStart = 0;
+    for (let i = 1; i <= sortedReports.length; i += 1) {
+      const continuesSameSpan =
+        i < sortedReports.length &&
+        rowEpisodeKeys[i] === rowEpisodeKeys[runStart] &&
+        dataRows[i][col] === dataRows[runStart][col];
+
+      if (!continuesSameSpan) {
+        const runEnd = i - 1;
+        if (runEnd > runStart) {
+          merges.push({
+            s: { r: 2 + runStart, c: col },
+            e: { r: 2 + runEnd, c: col },
+          });
+          for (let k = runStart; k <= runEnd; k += 1) {
+            mergedCellKeys.add(`${2 + k}:${col}`);
+          }
+        }
+        runStart = i;
+      }
+    }
+  }
+
+  ws['!merges'] = merges;
 
   const titleStyle: CellStyle = {
     font: { name: 'Calibri', sz: 13, bold: true, color: { rgb: 'FFFFFF' } },
@@ -245,9 +372,19 @@ export function buildHandoverWorkbook(
 
   const rowHeights: { hpt: number }[] = [{ hpt: 30 }, { hpt: 26 }];
 
-  for (let i = 0; i < reports.length; i += 1) {
+  for (let i = 0; i < sortedReports.length; i += 1) {
     const r = 2 + i;
-    const report = reports[i];
+    const report = sortedReports[i];
+    const prevReport = i > 0 ? sortedReports[i - 1] : null;
+    const isNewCategory = prevReport !== null && report.category !== prevReport.category;
+    const isNewEpisode =
+      prevReport !== null && !isNewCategory && rowEpisodeKeys[i] !== rowEpisodeKeys[i - 1];
+    const rowBorder = isNewCategory
+      ? { ...THIN_BORDER, top: CATEGORY_DIVIDER_TOP }
+      : isNewEpisode
+        ? { ...THIN_BORDER, top: EPISODE_DIVIDER_TOP }
+        : THIN_BORDER;
+
     const rowData = dataRows[i];
     const durItem = durationByCountedReportId.get(report.id);
     const isCompleted = Boolean(report.isCompleted);
@@ -357,6 +494,10 @@ export function buildHandoverWorkbook(
         fontColor = '475569';
       }
 
+      const verticalAlign: 'top' | 'center' = mergedCellKeys.has(`${r}:${c}`)
+        ? 'center'
+        : 'top';
+
       ensureStyledCell(ws, r, c, {
         font: {
           name: 'Calibri',
@@ -369,12 +510,12 @@ export function buildHandoverWorkbook(
           fgColor: { rgb: fillRgb },
         },
         alignment: {
-          vertical: 'top',
+          vertical: verticalAlign,
           horizontal,
           wrapText: true,
         },
         ...(c === 12 || c === 13 || c === 14 ? { numFmt: '0' } : {}),
-        border: THIN_BORDER,
+        border: rowBorder,
       });
     }
 
@@ -382,7 +523,7 @@ export function buildHandoverWorkbook(
   }
 
   const lastCol = XLSX.utils.encode_col(Math.max(0, colCount - 1));
-  const lastDataRowExcel = Math.max(2, 2 + reports.length);
+  const lastDataRowExcel = Math.max(2, 2 + sortedReports.length);
   ws['!autofilter'] = { ref: `A2:${lastCol}${lastDataRowExcel}` };
   ws['!rows'] = rowHeights;
   (ws as Record<string, unknown>)['!views'] = [

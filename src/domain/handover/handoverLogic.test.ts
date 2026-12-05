@@ -50,7 +50,7 @@ import {
   updateHistoryEntryScroll,
 } from './navigationHistory';
 import { normalizeApprovalStatus, normalizeUserRole } from '../../backend/services';
-import type { HandoverReport, UserProfile } from '../../shared/types/handover';
+import type { CategoryType, HandoverReport, UserProfile } from '../../shared/types/handover';
 
 const sampleReports: HandoverReport[] = [
   {
@@ -2823,5 +2823,164 @@ test('navigationHistory membuat, memvalidasi, dan memperbarui titik scroll entry
   assert.equal(scrolled.nav, 'history');
   assert.equal(updateHistoryEntryScroll(scrolled, -50).scrollY, 0);
 });
+
+test('filterAndSortReports mendukung filter per mesin (termasuk non-mesin __UMUM__)', () => {
+  const withNonMachine: HandoverReport[] = [
+    ...sampleReports,
+    {
+      ...sampleReports[0],
+      id: 'rep-umum',
+      machine: null,
+      information: 'Info area umum',
+    },
+  ];
+
+  const only67 = filterAndSortReports(withNonMachine, {
+    date: '',
+    shift: 'ALL',
+    category: 'ALL',
+    machine: 'ast 67-16l',
+    keyword: '',
+  });
+  assert.deepEqual(
+    only67.map((r) => r.id),
+    ['rep-2']
+  );
+
+  const onlyUmum = filterAndSortReports(withNonMachine, {
+    date: '',
+    shift: 'ALL',
+    category: 'ALL',
+    machine: '__UMUM__',
+    keyword: '',
+  });
+  assert.deepEqual(
+    onlyUmum.map((r) => r.id),
+    ['rep-umum']
+  );
+
+  const allMachines = filterAndSortReports(withNonMachine, {
+    date: '',
+    shift: 'ALL',
+    category: 'ALL',
+    machine: 'ALL',
+    keyword: '',
+  });
+  assert.equal(allMachines.length, withNonMachine.length);
+});
+
+test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shift kronologis dan merge sel total case yang identik', () => {
+  const mk = (
+    id: string,
+    category: CategoryType,
+    machine: string,
+    reportDate: string,
+    shift: 'Shift 1' | 'Shift 2' | 'Shift 3',
+    extra: Partial<HandoverReport> = {}
+  ): HandoverReport => ({
+    ...sampleReports[0],
+    id,
+    category,
+    machine,
+    reportDate,
+    shift,
+    isCompleted: false,
+    isRepairStart: false,
+    activityStage: 'REPAIR',
+    militaryRound: undefined,
+    militaryStatus: undefined,
+    stabilityPhase: undefined,
+    stabilityStatus: undefined,
+    information: `${machine} ${shift}`,
+    followUp: 'Lanjut monitoring',
+    createdAt: `${reportDate}T08:00:00.000Z`,
+    updatedAt: `${reportDate}T08:00:00.000Z`,
+    ...extra,
+  });
+
+  // Sengaja acak urutan input: Commissioning & Stability Tinggi & Case Part & Overhaul bercampur
+  const mixedReports: HandoverReport[] = [
+    mk('com-m1-s2', 'COMMISSIONING / TRIAL / CHANGE OVER', 'AST 2-16L', '2026-12-03', 'Shift 2'),
+    mk('stab-m1-s2', 'STABILITY TINGGI', 'AST 12-16L', '2026-12-03', 'Shift 2'),
+    mk('oh-m2-s2', 'OVERHAUL', 'AST 62-16L', '2026-12-03', 'Shift 2'),
+    mk('part-m1-s1', 'CASE PERBAIKAN PART', 'APK 12', '2026-12-03', 'Shift 1', { isCompleted: true }),
+    mk('oh-m1-s0', 'OVERHAUL', 'AST 54-16L', '2026-12-02', 'Shift 3', {
+      activityStage: 'OH',
+      information: 'Masih OH',
+    }),
+    mk('oh-m1-s3', 'OVERHAUL', 'AST 54-16L', '2026-12-03', 'Shift 3', {
+      activityStage: 'STABILITY',
+      stabilityPhase: '4_AND_8_HOURS',
+      stabilityStatus: 'OK',
+      information: 'Stability OK',
+      isCompleted: true,
+    }),
+    mk('oh-m2-s1', 'OVERHAUL', 'AST 62-16L', '2026-12-03', 'Shift 1', {
+      isCompleted: false,
+    }),
+    mk('oh-m1-s2', 'OVERHAUL', 'AST 54-16L', '2026-12-03', 'Shift 2', {
+      activityStage: 'MILITARY',
+      militaryRound: 1,
+      militaryStatus: 'OK',
+      information: 'Military OK',
+    }),
+    mk('oh-m1-s1', 'OVERHAUL', 'AST 54-16L', '2026-12-03', 'Shift 1', {
+      isRepairStart: true,
+      information: 'Mulai perbaikan',
+    }),
+    mk('stab-m1-s1', 'STABILITY TINGGI', 'AST 12-16L', '2026-12-03', 'Shift 1'),
+    mk('com-m1-s1', 'COMMISSIONING / TRIAL / CHANGE OVER', 'AST 2-16L', '2026-12-03', 'Shift 1'),
+  ];
+
+  const wb = buildHandoverWorkbook(mixedReports);
+  const ws = wb.Sheets['DETAIL DATA'];
+  const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
+
+  // Urutan baris data (mulai index 2):
+  // #OVERHAUL: AST 54-16L (OH s0 -> s1 -> s2 -> s3), lalu AST 62-16L (s1 -> s2)
+  // #STABILITY TINGGI: AST 12-16L (s1 -> s2)
+  // #CASE PERBAIKAN PART: APK 12 (s1)
+  // #COMMISSIONING...: AST 2-16L (s1 -> s2)
+  const orderedOrder = rows.slice(2).map((r) => `${r[4]}::${r[3]}::${r[1]}::${r[2]}`);
+  assert.deepEqual(orderedOrder, [
+    'OVERHAUL::AST 54-16L::2026-12-02::Shift 3',
+    'OVERHAUL::AST 54-16L::2026-12-03::Shift 1',
+    'OVERHAUL::AST 54-16L::2026-12-03::Shift 2',
+    'OVERHAUL::AST 54-16L::2026-12-03::Shift 3',
+    'OVERHAUL::AST 62-16L::2026-12-03::Shift 1',
+    'OVERHAUL::AST 62-16L::2026-12-03::Shift 2',
+    'STABILITY TINGGI::AST 12-16L::2026-12-03::Shift 1',
+    'STABILITY TINGGI::AST 12-16L::2026-12-03::Shift 2',
+    'CASE PERBAIKAN PART::APK 12::2026-12-03::Shift 1',
+    'COMMISSIONING / TRIAL / CHANGE OVER::AST 2-16L::2026-12-03::Shift 1',
+    'COMMISSIONING / TRIAL / CHANGE OVER::AST 2-16L::2026-12-03::Shift 2',
+  ]);
+
+  // Verifikasi merges:
+  // Baris data idx 0 (excel row 2) adalah OH '0 Shift' -> tidak ter-merge dengan row 3..5 ('3 Shift')
+  // Baris data idx 1..3 (excel rows 3..5) adalah AST 54-16L counted ('3 Shift', 1, 1, 2) -> ter-merge di cols 11, 12, 13, 14
+  // Baris data idx 4..5 (excel rows 6..7) adalah AST 62-16L ('2 Shift', 0, 0, 0) -> ter-merge sendiri, TIDAK tercampur AST 12-16L
+  const merges = ws['!merges'] ?? [];
+  const hasMerge = (r1: number, r2: number, col: number) =>
+    merges.some((m) => m.s.r === r1 && m.e.r === r2 && m.s.c === col && m.e.c === col);
+
+  for (const col of [11, 12, 13, 14]) {
+    assert.equal(hasMerge(3, 5, col), true, `AST 54-16L col ${col} should merge rows 3..5`);
+    assert.equal(hasMerge(6, 7, col), true, `AST 62-16L col ${col} should merge rows 6..7`);
+    assert.equal(hasMerge(8, 9, col), true, `AST 12-16L col ${col} should merge rows 8..9`);
+    assert.equal(hasMerge(11, 12, col), true, `AST 2-16L col ${col} should merge rows 11..12`);
+    // Pastikan tidak ter-merge lintas episode / mesin berbeda
+    assert.equal(hasMerge(6, 9, col), false);
+    assert.equal(hasMerge(2, 5, col), false);
+  }
+
+  // Round-trip XLSX.write -> XLSX.read harus tetap menjaga sheet dan merges valid
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  const parsed = XLSX.read(buffer, { type: 'buffer' });
+  const parsedSheet = parsed.Sheets['DETAIL DATA'];
+  assert.ok(parsedSheet);
+  assert.ok((parsedSheet['!merges'] ?? []).length >= 16);
+});
+
 
 

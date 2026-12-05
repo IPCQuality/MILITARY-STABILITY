@@ -604,6 +604,7 @@ export function filterAndSortReports(
   filters: HistoryFilters
 ): HandoverReport[] {
   const kw = filters.keyword.trim().toLowerCase();
+  const machineFilter = (filters.machine ?? 'ALL').trim();
 
   return reports
     .filter((item) => {
@@ -621,6 +622,16 @@ export function filterAndSortReports(
       }
       if (filters.category !== 'ALL' && item.category !== filters.category) {
         return false;
+      }
+      if (machineFilter && machineFilter !== 'ALL') {
+        const itemMachine = (item.machine ?? '').trim();
+        if (machineFilter === '__UMUM__') {
+          if (itemMachine !== '') {
+            return false;
+          }
+        } else if (itemMachine.toUpperCase() !== machineFilter.toUpperCase()) {
+          return false;
+        }
       }
       if (filters.status === 'OPEN' && item.isCompleted) {
         return false;

@@ -212,6 +212,7 @@ export interface HistoryFilters {
   endDate?: string; // opsional rentang tanggal akhir
   shift: ShiftType | 'ALL';
   category: CategoryType | 'ALL';
+  machine?: string | 'ALL';
   status?: 'ALL' | 'OPEN' | 'COMPLETED';
   keyword: string;
 }

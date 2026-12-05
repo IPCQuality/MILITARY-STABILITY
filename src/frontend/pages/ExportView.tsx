@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import {
   CATEGORIES,
+  MACHINE_OPTIONS,
   SHIFTS,
   type CategoryType,
   type HandoverReport,
@@ -28,10 +29,42 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
   const [endDate, setEndDate] = useState('');
   const [exportShift, setExportShift] = useState<ShiftType | 'ALL'>('ALL');
   const [exportCategory, setExportCategory] = useState<CategoryType | 'ALL'>('ALL');
+  const [exportMachine, setExportMachine] = useState<string>('ALL');
   const [exporting, setExporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
+
+  const { activeMachines, otherMachines, hasNonMachineReports } = useMemo(() => {
+    const activeMap = new Map<string, string>();
+    let hasUmum = false;
+
+    for (const rep of reports) {
+      if (exportCategory !== 'ALL' && rep.category !== exportCategory) continue;
+      const trimmed = (rep.machine ?? '').trim();
+      if (!trimmed) {
+        hasUmum = true;
+        continue;
+      }
+      const key = trimmed.toUpperCase();
+      if (!activeMap.has(key)) {
+        activeMap.set(key, trimmed);
+      }
+    }
+
+    const activeList = Array.from(activeMap.values()).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+    );
+    const otherList = MACHINE_OPTIONS.filter(
+      (m) => !activeMap.has(m.toUpperCase())
+    );
+
+    return {
+      activeMachines: activeList,
+      otherMachines: otherList,
+      hasNonMachineReports: hasUmum,
+    };
+  }, [reports, exportCategory]);
 
   const previewRows = useMemo(
     () =>
@@ -41,9 +74,10 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         endDate,
         shift: exportShift,
         category: exportCategory,
+        machine: exportMachine,
         keyword: '',
       }),
-    [reports, startDate, endDate, exportShift, exportCategory]
+    [reports, startDate, endDate, exportShift, exportCategory, exportMachine]
   );
 
   const exportMetrics = useMemo(() => {
@@ -122,6 +156,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         endDate,
         shift: exportShift,
         category: exportCategory,
+        machine: exportMachine,
         keyword: '',
       });
 
@@ -204,7 +239,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label
                 htmlFor="export-start-date"
@@ -278,6 +313,42 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                     {c}
                   </option>
                 ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="export-machine"
+                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+              >
+                Mesin
+              </label>
+              <select
+                id="export-machine"
+                value={exportMachine}
+                onChange={(e) => setExportMachine(e.target.value)}
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+              >
+                <option value="ALL">Semua Mesin</option>
+                {activeMachines.length > 0 && (
+                  <optgroup label="Mesin di Laporan">
+                    {activeMachines.map((m) => (
+                      <option key={`active-${m}`} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {hasNonMachineReports && (
+                  <option value="__UMUM__">Umum / Non-Mesin</option>
+                )}
+                <optgroup label={activeMachines.length > 0 ? 'Daftar Mesin Lainnya' : 'Daftar Mesin'}>
+                  {otherMachines.map((m) => (
+                    <option key={`opt-${m}`} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
           </div>
