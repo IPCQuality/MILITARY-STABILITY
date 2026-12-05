@@ -1,8 +1,10 @@
 export {
   clearLegacyDemoStorage,
+  extractPhotoUrlFromFirebaseUser,
   firebaseProjectConfig,
   handleFirestoreError,
   normalizeApprovalStatus,
+  normalizePhotoUrl,
   normalizeUserRole,
   OperationType,
   PRIMARY_ADMIN_EMAIL,
@@ -20,6 +22,7 @@ export {
   signInWithGoogleFirebase,
   signOutFirebase,
   signUpFirebase,
+  syncGoogleProfilePhotoFirebase,
 } from './authService';
 
 export {

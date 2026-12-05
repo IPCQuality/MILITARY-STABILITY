@@ -1,3 +1,4 @@
+import type { User } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import { mapAuthErrorMessage } from '../../domain/handover/handoverLogic';
@@ -39,6 +40,44 @@ export function saveCachedUserProfile(profile: UserProfile): void {
   }
 }
 
+export function normalizePhotoUrl(raw?: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  let trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://')) {
+    trimmed = `https://${trimmed.slice('http://'.length)}`;
+  }
+  if (!/^https?:\/\//i.test(trimmed)) {
+    return null;
+  }
+  return trimmed.slice(0, 1000);
+}
+
+export function extractPhotoUrlFromFirebaseUser(
+  firebaseUser: User | null | undefined,
+  explicitPhotoUrl?: string | null
+): string | null {
+  const fromExplicit = normalizePhotoUrl(explicitPhotoUrl);
+  if (fromExplicit) return fromExplicit;
+  if (!firebaseUser) return null;
+
+  const direct = normalizePhotoUrl(firebaseUser.photoURL);
+  if (direct) return direct;
+
+  const providers = Array.isArray(firebaseUser.providerData)
+    ? firebaseUser.providerData
+    : [];
+  const googleProvider = providers.find((p) => p?.providerId === 'google.com');
+  const fromGoogle = normalizePhotoUrl(googleProvider?.photoURL);
+  if (fromGoogle) return fromGoogle;
+
+  for (const p of providers) {
+    const candidate = normalizePhotoUrl(p?.photoURL);
+    if (candidate) return candidate;
+  }
+  return null;
+}
+
 export function readCachedUserProfile(uid: string): UserProfile | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -53,7 +92,7 @@ export function readCachedUserProfile(uid: string): UserProfile | null {
         role: normalizeUserRole(parsed.role),
         canEditAll: Boolean(parsed.canEditAll),
         approvalStatus: normalizeApprovalStatus(parsed.approvalStatus),
-        photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : null,
+        photoURL: normalizePhotoUrl(parsed.photoURL),
       };
     }
   } catch {

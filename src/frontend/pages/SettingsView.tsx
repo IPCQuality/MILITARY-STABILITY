@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, LogOut, ShieldCheck } from 'lucide-react';
+import { ChevronRight, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { UserProfile, UserRole } from '../../shared/types/handover';
-import { subscribeUsersForAdmin } from '../../backend/services';
+import {
+  subscribeUsersForAdmin,
+  syncGoogleProfilePhotoFirebase,
+} from '../../backend/services';
+import { UserAvatar } from '../ui/UserAvatar';
 
 interface SettingsViewProps {
   currentUser: UserProfile;
   onLogout: () => void;
   onOpenAdmin?: () => void;
+  onUserUpdated?: (user: UserProfile) => void;
 }
 
 function formatRoleLabel(role: UserRole): string {
@@ -15,30 +20,19 @@ function formatRoleLabel(role: UserRole): string {
   return 'Pengawas';
 }
 
-function getInitials(name: string, email: string): string {
-  const source = name.trim() || email.trim() || 'U';
-  const parts = source.split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-  }
-  return source.slice(0, 2).toUpperCase();
-}
-
 export function SettingsView({
   currentUser,
   onLogout,
   onOpenAdmin,
+  onUserUpdated,
 }: SettingsViewProps) {
   const hasFullAccess = currentUser.canEditAll || currentUser.role !== 'pengawas';
   const isAdmin = currentUser.role === 'admin';
 
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [confirmingLogout, setConfirmingLogout] = useState(false);
-
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [currentUser.photoURL]);
+  const [syncingPhoto, setSyncingPhoto] = useState(false);
+  const [photoMsg, setPhotoMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -55,38 +49,75 @@ export function SettingsView({
     };
   }, [isAdmin]);
 
-  const showGooglePhoto = Boolean(currentUser.photoURL) && !avatarFailed;
-  const initials = getInitials(currentUser.fullName, currentUser.email);
+  async function handleSyncGooglePhoto() {
+    setPhotoMsg(null);
+    setSyncingPhoto(true);
+    try {
+      const res = await syncGoogleProfilePhotoFirebase();
+      if (res.error || !res.user) {
+        setPhotoMsg({
+          ok: false,
+          text: res.error || 'Gagal menyinkronkan foto profil Google.',
+        });
+        return;
+      }
+      onUserUpdated?.(res.user);
+      setPhotoMsg({
+        ok: true,
+        text: 'Foto profil Google berhasil disinkronkan.',
+      });
+    } finally {
+      setSyncingPhoto(false);
+    }
+  }
 
   return (
     <div className="w-full bg-surface divide-y divide-line">
       {/* Menu Profil Sederhana (Foto Google, Nama, Email) */}
-      <section className="px-4 sm:px-5 py-5 flex items-center gap-4">
-        {showGooglePhoto ? (
-          <img
-            src={currentUser.photoURL as string}
-            alt={`Foto profil ${currentUser.fullName}`}
-            referrerPolicy="no-referrer"
-            onError={() => setAvatarFailed(true)}
-            className="w-14 h-14 rounded-full object-cover border border-line-strong shrink-0"
+      <section className="px-4 sm:px-5 py-5 space-y-3">
+        <div className="flex items-center gap-4">
+          <UserAvatar
+            photoURL={currentUser.photoURL}
+            fullName={currentUser.fullName}
+            email={currentUser.email}
+            size="lg"
           />
-        ) : (
+
+          <div className="min-w-0 flex-1">
+            <h2 className="text-base font-bold text-ink truncate">
+              {currentUser.fullName}
+            </h2>
+            <p className="text-xs sm:text-sm font-mono text-ink-muted break-all mt-0.5">
+              {currentUser.email}
+            </p>
+            {!currentUser.photoURL && (
+              <button
+                type="button"
+                disabled={syncingPhoto}
+                onClick={handleSyncGooglePhoto}
+                className="mt-2 min-h-[34px] px-3 py-1 rounded-full border border-accent-border bg-accent-soft hover:bg-elevated disabled:opacity-50 text-xs font-semibold text-accent-text inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncingPhoto ? 'animate-spin' : ''}`}
+                />
+                <span>{syncingPhoto ? 'Menyinkronkan...' : 'Sinkronkan Foto Google'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {photoMsg && (
           <div
-            aria-hidden="true"
-            className="w-14 h-14 rounded-full bg-accent text-white font-bold text-base flex items-center justify-center shrink-0 tracking-wide"
+            role="status"
+            className={`animate-toast-enter p-3 rounded-xl border text-xs sm:text-sm ${
+              photoMsg.ok
+                ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
+            }`}
           >
-            {initials}
+            {photoMsg.text}
           </div>
         )}
-
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-bold text-ink truncate">
-            {currentUser.fullName}
-          </h2>
-          <p className="text-xs sm:text-sm font-mono text-ink-muted break-all mt-0.5">
-            {currentUser.email}
-          </p>
-        </div>
       </section>
 
       {/* Detail Profil */}

@@ -67,13 +67,14 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'canEditAll', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == userId && isValidId(data.id)
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
         && data.role is string && data.role in ['pengawas', 'supervisor', 'admin']
         && data.canEditAll is bool
         && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -186,8 +187,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'updatedAt']))
-          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt']))
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'updatedAt']))
+          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'photoURL', 'updatedAt']))
         );
 
       allow delete: if false;

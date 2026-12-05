@@ -1,6 +1,9 @@
 import {
   createUserWithEmailAndPassword,
+  getAdditionalUserInfo,
   GoogleAuthProvider,
+  linkWithPopup,
+  reauthenticateWithPopup,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
@@ -15,6 +18,7 @@ import {
   getDocFromCache,
   serverTimestamp,
   setDoc,
+  updateDoc,
   type DocumentData,
 } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
@@ -22,10 +26,12 @@ import { extractOAuthErrorFromUrl, mapAuthErrorMessage } from '../../domain/hand
 import { auth, db } from '../config/firebase';
 import {
   clearCachedUserProfile,
+  extractPhotoUrlFromFirebaseUser,
   formatCaughtError,
   handleFirestoreError,
   isFirestoreOfflineError,
   normalizeApprovalStatus,
+  normalizePhotoUrl,
   normalizeUserRole,
   OperationType,
   PRIMARY_ADMIN_EMAIL,
@@ -35,9 +41,34 @@ import {
 
 export { extractOAuthErrorFromUrl, mapAuthErrorMessage };
 
+async function resolveFirebaseUserPhotoUrl(
+  firebaseUser: User,
+  explicitPhotoUrl?: string | null,
+  forceTokenRefresh = false
+): Promise<string | null> {
+  let resolved = extractPhotoUrlFromFirebaseUser(firebaseUser, explicitPhotoUrl);
+
+  if (!resolved) {
+    try {
+      const tokenRes = await firebaseUser.getIdTokenResult(forceTokenRefresh);
+      const claimPic = tokenRes?.claims?.picture;
+      resolved = normalizePhotoUrl(claimPic);
+    } catch {
+      // ignore token inspection errors
+    }
+  }
+
+  if (resolved && normalizePhotoUrl(firebaseUser.photoURL) !== resolved) {
+    await updateProfile(firebaseUser, { photoURL: resolved }).catch(() => undefined);
+  }
+
+  return resolved;
+}
+
 export async function ensureFirebaseUserProfile(
   firebaseUser: User,
-  overrideFullName?: string
+  overrideFullName?: string,
+  overridePhotoUrl?: string | null
 ): Promise<UserProfile> {
   const userEmail = (firebaseUser.email ?? '').trim();
   const isPrimaryAdmin =
@@ -52,6 +83,8 @@ export async function ensureFirebaseUserProfile(
   )
     .trim()
     .slice(0, 120) || 'Pengawas';
+
+  const authPhotoUrl = await resolveFirebaseUserPhotoUrl(firebaseUser, overridePhotoUrl);
 
   const userPath = `users/${firebaseUser.uid}`;
   const userRef = doc(db, 'users', firebaseUser.uid);
@@ -86,7 +119,7 @@ export async function ensureFirebaseUserProfile(
     } else if (cachedLocalProfile) {
       return {
         ...cachedLocalProfile,
-        photoURL: firebaseUser.photoURL ?? cachedLocalProfile.photoURL ?? null,
+        photoURL: authPhotoUrl ?? normalizePhotoUrl(cachedLocalProfile.photoURL) ?? null,
       };
     } else if (isPrimaryAdmin) {
       return {
@@ -96,7 +129,7 @@ export async function ensureFirebaseUserProfile(
         role: 'admin',
         canEditAll: true,
         approvalStatus: 'approved',
-        photoURL: firebaseUser.photoURL ?? null,
+        photoURL: authPhotoUrl,
       };
     }
   } catch (err) {
@@ -109,7 +142,7 @@ export async function ensureFirebaseUserProfile(
         if (cachedLocalProfile) {
           return {
             ...cachedLocalProfile,
-            photoURL: firebaseUser.photoURL ?? cachedLocalProfile.photoURL ?? null,
+            photoURL: authPhotoUrl ?? normalizePhotoUrl(cachedLocalProfile.photoURL) ?? null,
           };
         }
         if (isPrimaryAdmin) {
@@ -120,7 +153,7 @@ export async function ensureFirebaseUserProfile(
             role: 'admin',
             canEditAll: true,
             approvalStatus: 'approved',
-            photoURL: firebaseUser.photoURL ?? null,
+            photoURL: authPhotoUrl,
           };
         }
       }
@@ -138,6 +171,17 @@ export async function ensureFirebaseUserProfile(
       typeof snapData.approvalStatus === 'string' ? snapData.approvalStatus : undefined,
       isPrimaryAdmin
     );
+    const storedPhotoUrl = normalizePhotoUrl(snapData.photoURL);
+    const effectivePhotoUrl =
+      authPhotoUrl ?? storedPhotoUrl ?? normalizePhotoUrl(cachedLocalProfile?.photoURL) ?? null;
+
+    if (authPhotoUrl && authPhotoUrl !== storedPhotoUrl) {
+      void updateDoc(userRef, {
+        photoURL: authPhotoUrl,
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
+    }
+
     const resolvedProfile: UserProfile = {
       id: firebaseUser.uid,
       email: String(snapData.email || userEmail),
@@ -145,7 +189,7 @@ export async function ensureFirebaseUserProfile(
       role: effectiveRole,
       canEditAll: Boolean(snapData.canEditAll) || isPrimaryAdmin || effectiveRole !== 'pengawas',
       approvalStatus,
-      photoURL: firebaseUser.photoURL ?? null,
+      photoURL: effectivePhotoUrl,
     };
     saveCachedUserProfile(resolvedProfile);
     return resolvedProfile;
@@ -163,6 +207,7 @@ export async function ensureFirebaseUserProfile(
       role: initialRole,
       canEditAll: initialCanEditAll,
       approvalStatus: initialApprovalStatus,
+      ...(authPhotoUrl ? { photoURL: authPhotoUrl } : {}),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -177,7 +222,7 @@ export async function ensureFirebaseUserProfile(
     role: initialRole,
     canEditAll: initialCanEditAll,
     approvalStatus: initialApprovalStatus,
-    photoURL: firebaseUser.photoURL ?? null,
+    photoURL: authPhotoUrl,
   };
   saveCachedUserProfile(createdProfile);
   return createdProfile;
@@ -188,14 +233,84 @@ export async function signInWithGoogleFirebase(): Promise<{
   error?: string;
 }> {
   const provider = new GoogleAuthProvider();
+  provider.addScope('profile');
+  provider.addScope('email');
   provider.setCustomParameters({ prompt: 'select_account' });
 
   try {
     const cred = await signInWithPopup(auth, provider);
-    const profile = await ensureFirebaseUserProfile(cred.user);
+    const additionalInfo = getAdditionalUserInfo(cred);
+    const profileObj = additionalInfo?.profile as Record<string, unknown> | undefined;
+    const explicitPic = typeof profileObj?.picture === 'string' ? profileObj.picture : null;
+    const profile = await ensureFirebaseUserProfile(cred.user, undefined, explicitPic);
     return { user: profile };
   } catch (err) {
     return { error: formatCaughtError(err, 'Gagal login menggunakan Google.') };
+  }
+}
+
+export async function syncGoogleProfilePhotoFirebase(): Promise<{
+  user?: UserProfile;
+  error?: string;
+}> {
+  const current = auth.currentUser;
+  if (!current) {
+    return { error: 'Sesi pengguna tidak ditemukan.' };
+  }
+
+  try {
+    await current.reload().catch(() => undefined);
+    let resolvedPhoto = await resolveFirebaseUserPhotoUrl(current, null, true);
+
+    if (!resolvedPhoto) {
+      const provider = new GoogleAuthProvider();
+      provider.addScope('profile');
+      provider.addScope('email');
+      provider.setCustomParameters({
+        prompt: 'select_account',
+        ...(current.email ? { login_hint: current.email } : {}),
+      });
+
+      let cred;
+      try {
+        cred = await linkWithPopup(current, provider);
+      } catch (linkErr) {
+        const code =
+          typeof linkErr === 'object' && linkErr !== null && 'code' in linkErr
+            ? String((linkErr as { code?: unknown }).code ?? '')
+            : '';
+        if (
+          code === 'auth/provider-already-linked' ||
+          code === 'auth/credential-already-in-use'
+        ) {
+          cred = await reauthenticateWithPopup(current, provider);
+        } else {
+          throw linkErr;
+        }
+      }
+
+      const additionalInfo = getAdditionalUserInfo(cred);
+      const profileObj = additionalInfo?.profile as Record<string, unknown> | undefined;
+      const explicitPic = typeof profileObj?.picture === 'string' ? profileObj.picture : null;
+      resolvedPhoto = await resolveFirebaseUserPhotoUrl(cred.user, explicitPic, true);
+    }
+
+    if (!resolvedPhoto) {
+      return {
+        error: 'Akun Google tidak mengembalikan foto profil publik. Pastikan akun Google memiliki foto profil.',
+      };
+    }
+
+    const updatedProfile = await ensureFirebaseUserProfile(
+      auth.currentUser ?? current,
+      undefined,
+      resolvedPhoto
+    );
+    return { user: updatedProfile };
+  } catch (err) {
+    return {
+      error: formatCaughtError(err, 'Gagal menyinkronkan foto profil Google.'),
+    };
   }
 }
 

@@ -28,7 +28,9 @@ import {
   createBatchReportsFirebase,
   createReportFirebase,
   ensureFirebaseUserProfile,
+  extractPhotoUrlFromFirebaseUser,
   normalizeApprovalStatus,
+  normalizePhotoUrl,
   normalizeUserRole,
   PRIMARY_ADMIN_EMAIL,
   signOutFirebase,
@@ -45,6 +47,7 @@ import { AdminView } from './pages/AdminView';
 import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { ReportDetailModal } from './ui/ReportDetailModal';
+import { UserAvatar } from './ui/UserAvatar';
 import {
   getCurrentDocumentScrollY,
   resetDocumentScrollPosition,
@@ -450,7 +453,11 @@ export default function App() {
 
         setCurrentUser((prev) => {
           if (!prev) return prev;
-          const nextPhoto = auth.currentUser?.photoURL ?? prev.photoURL ?? null;
+          const nextPhoto =
+            normalizePhotoUrl(data.photoURL) ??
+            extractPhotoUrlFromFirebaseUser(auth.currentUser) ??
+            prev.photoURL ??
+            null;
           if (
             prev.role === nextRole &&
             prev.approvalStatus === nextApproval &&
@@ -956,13 +963,21 @@ export default function App() {
         </nav>
 
         <div className="p-4 border-t border-line space-y-3">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-ink truncate">
-              {currentUser.fullName}
-            </p>
-            <p className="text-xs text-ink-muted capitalize">
-              {currentUser.role}
-            </p>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <UserAvatar
+              photoURL={currentUser.photoURL}
+              fullName={currentUser.fullName}
+              email={currentUser.email}
+              size="sm"
+            />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-ink truncate">
+                {currentUser.fullName}
+              </p>
+              <p className="text-xs text-ink-muted capitalize">
+                {currentUser.role}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -1136,6 +1151,7 @@ export default function App() {
               <SettingsView
                 currentUser={currentUser}
                 onLogout={handleLogout}
+                onUserUpdated={setCurrentUser}
                 onOpenAdmin={
                   currentUser.role === 'admin'
                     ? () => {

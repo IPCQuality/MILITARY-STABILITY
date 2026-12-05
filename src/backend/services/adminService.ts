@@ -11,6 +11,7 @@ import {
   formatCaughtError,
   handleFirestoreError,
   normalizeApprovalStatus,
+  normalizePhotoUrl,
   normalizeUserRole,
   OperationType,
   PRIMARY_ADMIN_EMAIL,
@@ -47,6 +48,7 @@ export function subscribeUsersForAdmin(
             typeof data.approvalStatus === 'string' ? data.approvalStatus : undefined,
             isPrimaryAdmin
           ),
+          photoURL: normalizePhotoUrl(data.photoURL),
           createdAt: toIsoString(data.createdAt),
           updatedAt: toIsoString(data.updatedAt),
         };
