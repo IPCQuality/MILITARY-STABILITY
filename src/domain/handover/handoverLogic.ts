@@ -1941,7 +1941,7 @@ export function formatWorkflowBadge(
       return {
         badgeLabel: `Military${roundStr}: Belum Diuji`,
         badgeClass:
-          'bg-slate-100 text-slate-700 border-slate-300 dark:bg-[#1D212A] dark:text-zinc-300 dark:border-zinc-700/80',
+          'bg-subtle text-ink-muted border-line-strong',
       };
     }
     const statusStr =
@@ -1952,8 +1952,8 @@ export function formatWorkflowBadge(
       badgeLabel: `Military${roundStr}: ${statusStr}`,
       badgeClass:
         report.militaryStatus === 'OK'
-          ? 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-900/25 dark:text-emerald-300/90 dark:border-emerald-800/50'
-          : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-900/25 dark:text-rose-300/90 dark:border-rose-800/50',
+          ? 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]'
+          : 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]',
     };
   }
   if (report.activityStage === 'STABILITY') {
@@ -1962,7 +1962,7 @@ export function formatWorkflowBadge(
       return {
         badgeLabel: `Stability ${phaseStr}: Belum Diuji`,
         badgeClass:
-          'bg-slate-100 text-slate-700 border-slate-300 dark:bg-[#1D212A] dark:text-zinc-300 dark:border-zinc-700/80',
+          'bg-subtle text-ink-muted border-line-strong',
       };
     }
     const statusStr = report.stabilityStatus === 'OK' ? 'OK' : 'Bocor';
@@ -1970,22 +1970,22 @@ export function formatWorkflowBadge(
       badgeLabel: `Stability ${phaseStr}: ${statusStr}`,
       badgeClass:
         report.stabilityStatus === 'OK'
-          ? 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-900/25 dark:text-dark-accent dark:border-teal-800/50'
-          : 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-900/25 dark:text-rose-300/90 dark:border-rose-800/50',
+          ? 'bg-accent-soft text-accent-text border-accent-border'
+          : 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]',
     };
   }
   if (report.activityStage === 'OH') {
     return {
       badgeLabel: 'OH (Belum Perbaikan)',
       badgeClass:
-        'bg-slate-100 text-slate-700 border-slate-300 dark:bg-[#1D212A] dark:text-zinc-300 dark:border-zinc-700/80',
+        'bg-subtle text-ink-muted border-line-strong',
     };
   }
   if (report.activityStage === 'REPAIR') {
     return {
       badgeLabel: 'Perbaikan / Setting',
       badgeClass:
-        'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/25 dark:text-amber-200/90 dark:border-amber-800/50',
+        'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]',
     };
   }
   return null;

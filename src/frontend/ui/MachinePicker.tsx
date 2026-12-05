@@ -122,29 +122,29 @@ export function MachinePicker({
         aria-expanded={open}
         aria-required={required}
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border rounded-xl bg-white dark:bg-[#11141A] flex items-center justify-between gap-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 ${
+        className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border rounded-xl bg-input flex items-center justify-between gap-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent ${
           open
-            ? 'border-teal-600 dark:border-teal-600 ring-2 ring-teal-600/20 dark:ring-teal-600/25'
-            : 'border-slate-300 dark:border-zinc-700/80 hover:border-slate-400 dark:hover:border-zinc-600'
+            ? 'border-accent ring-2 ring-accent/20'
+            : 'border-line-strong hover:border-ink-subtle'
         }`}
       >
         <span
           className={`truncate flex items-center gap-2 ${
             value
-              ? 'text-slate-900 dark:text-zinc-100 font-semibold'
-              : 'text-slate-400 dark:text-zinc-500 font-sans font-normal'
+              ? 'text-ink font-semibold'
+              : 'text-ink-subtle font-sans font-normal'
           }`}
         >
           {value && activeSet.has(value.toUpperCase()) && (
             <span
-              className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-500/80 shrink-0"
+              className="w-2 h-2 rounded-full bg-[#B7721B] dark:bg-[#E0A756] shrink-0"
               aria-hidden="true"
             />
           )}
           <span>{value || 'Pilih atau cari mesin...'}</span>
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-slate-500 dark:text-zinc-400 shrink-0 transition-transform ${
+          className={`w-4 h-4 text-ink-muted shrink-0 transition-transform ${
             open ? 'rotate-180' : ''
           }`}
         />
@@ -154,12 +154,12 @@ export function MachinePicker({
         <div
           role="listbox"
           aria-label="Daftar Pilihan Mesin"
-          className="absolute left-0 right-0 mt-1.5 z-40 bg-white dark:bg-[#181C24] rounded-xl border border-slate-200 dark:border-zinc-700/80 shadow-lg shadow-slate-900/10 dark:shadow-black/50 overflow-hidden"
+          className="absolute left-0 right-0 mt-1.5 z-40 bg-surface rounded-xl border border-line-strong shadow-lg shadow-[#0D1213]/15 dark:shadow-black/55 overflow-hidden"
         >
           {/* Search Input */}
-          <div className="p-2 border-b border-slate-100 dark:border-zinc-800 bg-slate-50/70 dark:bg-[#1D212A]">
+          <div className="p-2 border-b border-line bg-subtle">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 ref={searchInputRef}
                 type="text"
@@ -167,14 +167,14 @@ export function MachinePicker({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Cari mesin (misal: AST 25, APK 19, K1)..."
                 aria-label="Cari kode mesin"
-                className="w-full min-h-[36px] pl-8 pr-8 py-1.5 text-xs sm:text-sm border border-slate-200 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[36px] pl-8 pr-8 py-1.5 text-xs sm:text-sm border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
               {query && (
                 <button
                   type="button"
                   onClick={() => setQuery('')}
                   aria-label="Hapus pencarian mesin"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#252A35] flex items-center justify-center"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md text-ink-subtle hover:text-ink hover:bg-elevated flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -183,9 +183,9 @@ export function MachinePicker({
           </div>
 
           {/* Options List */}
-          <div className="max-h-64 overflow-y-auto overscroll-contain divide-y divide-slate-100 dark:divide-zinc-800/70">
+          <div className="max-h-64 overflow-y-auto overscroll-contain divide-y divide-line">
             {filteredGroups.length === 0 ? (
-              <div className="px-4 py-6 text-center text-xs text-slate-500 dark:text-zinc-400">
+              <div className="px-4 py-6 text-center text-xs text-ink-muted">
                 Mesin &ldquo;{query}&rdquo; tidak ditemukan.
               </div>
             ) : (
@@ -194,8 +194,8 @@ export function MachinePicker({
                   <div
                     className={`px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider ${
                       group.isActiveGroup
-                        ? 'text-amber-700 dark:text-amber-300/90 bg-amber-50/70 dark:bg-amber-900/20'
-                        : 'text-slate-500 dark:text-zinc-400 bg-slate-50/60 dark:bg-[#1D212A]'
+                        ? 'text-[#8A5311] dark:text-[#F0C67F] bg-[#FDF5E6] dark:bg-[#271F12]'
+                        : 'text-ink-muted bg-subtle'
                     }`}
                   >
                     {group.label}
@@ -213,21 +213,21 @@ export function MachinePicker({
                           onClick={() => handleSelect(item)}
                           className={`w-full px-3.5 py-2 text-left text-xs sm:text-sm font-mono flex items-center justify-between gap-2 transition-colors ${
                             selected
-                              ? 'bg-teal-50 dark:bg-teal-900/25 text-teal-800 dark:text-dark-accent font-bold'
-                              : 'text-slate-800 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-[#252A35]'
+                              ? 'bg-accent-soft text-accent-text font-bold'
+                              : 'text-ink hover:bg-hover'
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0 truncate">
                             {isActive && (
                               <span
-                                className="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-500/80 shrink-0"
+                                className="w-2 h-2 rounded-full bg-[#B7721B] dark:bg-[#E0A756] shrink-0"
                                 aria-hidden="true"
                               />
                             )}
                             <span className="truncate">{item}</span>
                           </span>
                           {selected && (
-                            <Check className="w-4 h-4 text-teal-700 dark:text-dark-accent shrink-0" />
+                            <Check className="w-4 h-4 text-accent-text shrink-0" />
                           )}
                         </button>
                       );

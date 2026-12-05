@@ -59,7 +59,7 @@ export function SettingsView({
   const initials = getInitials(currentUser.fullName, currentUser.email);
 
   return (
-    <div className="w-full bg-white dark:bg-[#161920] divide-y divide-slate-200 dark:divide-zinc-800/90">
+    <div className="w-full bg-surface divide-y divide-line">
       {/* Menu Profil Sederhana (Foto Google, Nama, Email) */}
       <section className="px-4 sm:px-5 py-5 flex items-center gap-4">
         {showGooglePhoto ? (
@@ -68,22 +68,22 @@ export function SettingsView({
             alt={`Foto profil ${currentUser.fullName}`}
             referrerPolicy="no-referrer"
             onError={() => setAvatarFailed(true)}
-            className="w-14 h-14 rounded-full object-cover border border-slate-200 dark:border-zinc-700 shrink-0"
+            className="w-14 h-14 rounded-full object-cover border border-line-strong shrink-0"
           />
         ) : (
           <div
             aria-hidden="true"
-            className="w-14 h-14 rounded-full bg-teal-700 dark:bg-teal-700 text-white font-bold text-base flex items-center justify-center shrink-0 tracking-wide"
+            className="w-14 h-14 rounded-full bg-accent text-white font-bold text-base flex items-center justify-center shrink-0 tracking-wide"
           >
             {initials}
           </div>
         )}
 
         <div className="min-w-0 flex-1">
-          <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100 truncate">
+          <h2 className="text-base font-bold text-ink truncate">
             {currentUser.fullName}
           </h2>
-          <p className="text-xs sm:text-sm font-mono text-slate-500 dark:text-zinc-400 break-all mt-0.5">
+          <p className="text-xs sm:text-sm font-mono text-ink-muted break-all mt-0.5">
             {currentUser.email}
           </p>
         </div>
@@ -91,39 +91,39 @@ export function SettingsView({
 
       {/* Detail Profil */}
       <section>
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex items-center justify-between gap-4 bg-slate-50/60 dark:bg-[#1D212A]">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-4 bg-subtle">
+          <h3 className="text-sm font-semibold text-ink">
             Detail Profil
           </h3>
-          <span className="text-xs font-semibold text-teal-700 dark:text-dark-accent">
+          <span className="text-xs font-semibold text-accent-text">
             {formatRoleLabel(currentUser.role)}
           </span>
         </div>
 
-        <dl className="divide-y divide-slate-100 dark:divide-zinc-800/70 text-sm">
+        <dl className="divide-y divide-line text-sm">
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">
+            <dt className="text-xs font-medium text-ink-muted">
               Nama Lengkap
             </dt>
-            <dd className="font-semibold text-slate-900 dark:text-zinc-100">
+            <dd className="font-semibold text-ink">
               {currentUser.fullName}
             </dd>
           </div>
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Email</dt>
-            <dd className="font-mono text-xs sm:text-sm text-slate-800 dark:text-zinc-200 break-all">
+            <dt className="text-xs font-medium text-ink-muted">Email</dt>
+            <dd className="font-mono text-xs sm:text-sm text-ink break-all">
               {currentUser.email}
             </dd>
           </div>
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Peran Akun</dt>
-            <dd className="font-semibold text-slate-900 dark:text-zinc-100">
+            <dt className="text-xs font-medium text-ink-muted">Peran Akun</dt>
+            <dd className="font-semibold text-ink">
               {formatRoleLabel(currentUser.role)}
             </dd>
           </div>
           <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <dt className="text-xs font-medium text-slate-500 dark:text-zinc-400">Hak Akses</dt>
-            <dd className="font-semibold text-slate-900 dark:text-zinc-100">
+            <dt className="text-xs font-medium text-ink-muted">Hak Akses</dt>
+            <dd className="font-semibold text-ink">
               {hasFullAccess ? 'Akses Penuh' : 'Akses Terbatas'}
             </dd>
           </div>
@@ -135,20 +135,20 @@ export function SettingsView({
         <button
           type="button"
           onClick={onOpenAdmin}
-          className="w-full bg-white dark:bg-[#161920] hover:bg-slate-50 dark:hover:bg-[#1D212A] px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
+          className="w-full bg-surface hover:bg-hover px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-teal-50 dark:bg-teal-900/25 text-teal-700 dark:text-dark-accent flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-lg bg-accent-soft border border-accent-border text-accent-text flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+              <p className="text-sm font-semibold text-ink">
                 Menu Admin
               </p>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
+              <p className="text-xs text-ink-muted mt-0.5 truncate">
                 Persetujuan akun &amp; peran pengguna
                 {pendingCount > 0 && (
-                  <span className="font-semibold text-amber-700 dark:text-amber-300/90 tabular-nums">
+                  <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
                     {' '}
                     · {pendingCount} menunggu
                   </span>
@@ -156,7 +156,7 @@ export function SettingsView({
               </p>
             </div>
           </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 dark:text-zinc-500 shrink-0" />
+          <ChevronRight className="w-4 h-4 text-ink-subtle shrink-0" />
         </button>
       )}
 
@@ -166,28 +166,28 @@ export function SettingsView({
           <button
             type="button"
             onClick={() => setConfirmingLogout(true)}
-            className="w-full min-h-[46px] px-5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 text-sm font-semibold active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-colors"
+            className="w-full min-h-[46px] px-5 py-2.5 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-colors"
           >
             <LogOut className="w-4 h-4" />
             <span>Keluar dari Akun</span>
           </button>
         ) : (
-          <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/70 dark:bg-rose-950/30 p-4 space-y-3">
-            <p className="text-xs sm:text-sm font-semibold text-rose-900 dark:text-rose-200 text-center">
+          <div className="rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] p-4 space-y-3">
+            <p className="text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0] text-center">
               Yakin ingin keluar dari akun {currentUser.fullName}?
             </p>
             <div className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => setConfirmingLogout(false)}
-                className="min-h-[42px] px-4 py-2 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs sm:text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-all"
+                className="min-h-[42px] px-4 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-xs sm:text-sm font-semibold text-ink transition-all"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={onLogout}
-                className="min-h-[42px] px-4 py-2 rounded-full bg-rose-700 hover:bg-rose-800 dark:bg-rose-700 dark:hover:bg-rose-600 text-white text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-1.5 transition-all"
+                className="min-h-[42px] px-4 py-2 rounded-full bg-[#B42334] hover:bg-[#961B29] text-white text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-1.5 transition-all"
               >
                 <LogOut className="w-4 h-4" />
                 <span>Ya, Keluar</span>

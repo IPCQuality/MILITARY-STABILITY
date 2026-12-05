@@ -183,22 +183,22 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
   }
 
   return (
-    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
+    <div className="w-full divide-y divide-line">
       {/* Filter & Download Section */}
-      <div className="bg-white dark:bg-[#161920] divide-y divide-slate-200 dark:divide-zinc-800/90">
+      <div className="bg-surface divide-y divide-line">
         <div className="px-4 sm:px-5 py-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+            <span className="text-sm font-semibold text-ink">
               Filter Data Ekspor
             </span>
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#11141A] border border-transparent dark:border-zinc-800/80">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-subtle border border-line">
               <button
                 type="button"
                 onClick={() => applyPreset('all')}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                   startDate === '' && endDate === ''
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Semua
@@ -208,8 +208,8 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 onClick={() => applyPreset('today')}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                   startDate === operationalToday && endDate === operationalToday
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Hari Ini
@@ -219,8 +219,8 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 onClick={() => applyPreset('7days')}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                   startDate === past7DateStr && endDate === operationalToday
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 7 Hari Terakhir
@@ -230,8 +230,8 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 onClick={() => applyPreset('month')}
                 className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                   startDate === monthStartStr && endDate === operationalToday
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Bulan Ini
@@ -243,7 +243,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             <div>
               <label
                 htmlFor="export-start-date"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Dari Tanggal
               </label>
@@ -252,14 +252,14 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
             </div>
 
             <div>
               <label
                 htmlFor="export-end-date"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Sampai Tanggal
               </label>
@@ -268,14 +268,14 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
             </div>
 
             <div>
               <label
                 htmlFor="export-shift"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Shift
               </label>
@@ -283,7 +283,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 id="export-shift"
                 value={exportShift}
                 onChange={(e) => setExportShift(e.target.value as ShiftType | 'ALL')}
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Shift</option>
                 {SHIFTS.map((s) => (
@@ -297,7 +297,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             <div>
               <label
                 htmlFor="export-category"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Kategori
               </label>
@@ -305,7 +305,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 id="export-category"
                 value={exportCategory}
                 onChange={(e) => setExportCategory(e.target.value as CategoryType | 'ALL')}
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Kategori</option>
                 {CATEGORIES.map((c) => (
@@ -319,7 +319,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             <div>
               <label
                 htmlFor="export-machine"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Mesin
               </label>
@@ -327,7 +327,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
                 id="export-machine"
                 value={exportMachine}
                 onChange={(e) => setExportMachine(e.target.value)}
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Mesin</option>
                 {activeMachines.length > 0 && (
@@ -358,8 +358,8 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
               role="status"
               className={`p-3.5 rounded-lg border text-sm ${
                 statusMsg.ok
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/60 dark:border-emerald-800/60 dark:text-emerald-200'
-                  : 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/60 dark:border-rose-800/60 dark:text-rose-200'
+                  ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                  : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
               }`}
             >
               {statusMsg.text}
@@ -368,37 +368,37 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         </div>
 
         {/* Summary Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800/90 bg-slate-50/60 dark:bg-[#1D212A]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-subtle">
           <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Baris Laporan</p>
-            <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-zinc-100 tabular-nums">
+            <p className="text-xs text-ink-muted">Baris Laporan</p>
+            <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
               {exportMetrics.totalReports}
             </p>
           </div>
           <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Total Case</p>
-            <p className="mt-0.5 text-lg font-bold text-slate-900 dark:text-zinc-100 tabular-nums">
+            <p className="text-xs text-ink-muted">Total Case</p>
+            <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
               {exportMetrics.totalCases}
             </p>
           </div>
           <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Total Military</p>
-            <p className="mt-0.5 text-lg font-bold text-teal-700 dark:text-dark-accent tabular-nums">
+            <p className="text-xs text-ink-muted">Total Military</p>
+            <p className="mt-0.5 text-lg font-bold text-accent-text tabular-nums">
               {exportMetrics.totalMilitary}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
+            <p className="text-[11px] text-ink-muted tabular-nums">
               Akumulasi {exportMetrics.totalCases} case
             </p>
           </div>
           <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-slate-500 dark:text-zinc-400">Total Stability</p>
-            <p className="mt-0.5 text-lg font-bold text-cyan-700 dark:text-dark-accent tabular-nums">
+            <p className="text-xs text-ink-muted">Total Stability</p>
+            <p className="mt-0.5 text-lg font-bold text-[#164A56] dark:text-[#96CCD9] tabular-nums">
               {exportMetrics.totalStabilityTests > exportMetrics.totalStability
                 ? `${exportMetrics.totalStability} Siklus`
                 : exportMetrics.totalStability}
             </p>
             {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
-              <p className="text-[11px] text-slate-500 dark:text-zinc-400 tabular-nums">
+              <p className="text-[11px] text-ink-muted tabular-nums">
                 ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} case)
               </p>
             )}
@@ -408,10 +408,10 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         {/* Download Footer */}
         <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="space-y-0.5">
-            <p className="text-xs font-medium text-slate-700 dark:text-zinc-300">
+            <p className="text-xs font-medium text-ink">
               Siap unduh {previewRows.length} baris laporan
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono truncate">
+            <p className="text-[11px] text-ink-muted font-mono truncate">
               File: {targetFilename}
             </p>
           </div>
@@ -420,7 +420,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             type="button"
             disabled={exporting || previewRows.length === 0}
             onClick={handleExportExcel}
-            className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-teal-700/25 dark:shadow-none hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/20 dark:shadow-none hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
           >
             {exporting ? (
               <RefreshCw className="w-4 h-4 animate-spin" />

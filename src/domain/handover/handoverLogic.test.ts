@@ -43,7 +43,11 @@ import {
   toggleOverhaulStabilityPhase,
   validateHandoverInput,
 } from './handoverLogic';
-import { buildHandoverFilename, buildHandoverWorkbook } from './excelExport';
+import {
+  buildHandoverFilename,
+  buildHandoverWorkbook,
+  serializeHandoverWorkbook,
+} from './excelExport';
 import {
   createHistoryEntry,
   isAppHistoryEntry,
@@ -2974,13 +2978,29 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
     assert.equal(hasMerge(2, 5, col), false);
   }
 
-  // Round-trip XLSX.write -> XLSX.read harus tetap menjaga sheet dan merges valid
-  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-  const parsed = XLSX.read(buffer, { type: 'buffer' });
+  // Round-trip serializeHandoverWorkbook (freeze pane XML + merges) -> XLSX.read harus tetap valid
+  const serialized = serializeHandoverWorkbook(wb);
+  const cfb = XLSX.CFB.read(serialized, { type: 'array' });
+  const sheetIdx = cfb.FullPaths.findIndex((p: string) =>
+    p.endsWith('xl/worksheets/sheet1.xml')
+  );
+  assert.ok(sheetIdx >= 0);
+  const sheetXml = new TextDecoder().decode(
+    new Uint8Array(cfb.FileIndex[sheetIdx].content)
+  );
+  assert.ok(
+    sheetXml.includes(
+      '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>'
+    ),
+    'Worksheet XML harus menyertakan freeze pane untuk 2 baris header teratas (No, Tanggal, Mesin, dst.)'
+  );
+
+  const parsed = XLSX.read(serialized, { type: 'array' });
   const parsedSheet = parsed.Sheets['DETAIL DATA'];
   assert.ok(parsedSheet);
   assert.ok((parsedSheet['!merges'] ?? []).length >= 16);
 });
+
 
 
 

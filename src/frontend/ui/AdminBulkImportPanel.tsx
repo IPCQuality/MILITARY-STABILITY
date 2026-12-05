@@ -548,15 +548,15 @@ export function AdminBulkImportPanel({
       </datalist>
 
       {/* Tahap 1: Tempel Laporan Harian */}
-      <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-4">
+      <section className="bg-surface px-4 sm:px-5 py-4 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-zinc-100">
+            <h2 className="text-sm sm:text-base font-bold text-ink">
               Input 1 Hari Full (Shift 1, Shift 2 &amp; Shift 3)
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+            <p className="mt-1 text-xs sm:text-sm text-ink-muted">
               Tempel rekap harian dari WhatsApp, klik{' '}
-              <span className="font-semibold text-slate-700 dark:text-zinc-200">
+              <span className="font-semibold text-ink">
                 Proses Laporan
               </span>
               , lalu perbaiki bagian yang ditandai sistem sebelum dirilis.
@@ -569,7 +569,7 @@ export function AdminBulkImportPanel({
                 setRawText(SAMPLE_DAILY_REPORT);
                 handleProcessText(SAMPLE_DAILY_REPORT);
               }}
-              className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-slate-200 dark:border-zinc-700/80 bg-slate-50 dark:bg-[#1D212A] hover:bg-slate-100 dark:hover:bg-[#252A35] text-xs font-semibold text-teal-700 dark:text-dark-accent inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-full border border-line-strong bg-subtle hover:bg-hover text-xs font-semibold text-accent-text inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Muat Contoh Format</span>
@@ -578,7 +578,7 @@ export function AdminBulkImportPanel({
               <button
                 type="button"
                 onClick={handleClearAll}
-                className="min-h-[36px] px-3 py-1.5 rounded-full border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs font-semibold text-slate-600 dark:text-zinc-300 inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+                className="min-h-[36px] px-3 py-1.5 rounded-full border border-line-strong bg-surface dark:bg-subtle hover:bg-hover text-xs font-semibold text-ink-muted inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Bersihkan</span>
@@ -590,7 +590,7 @@ export function AdminBulkImportPanel({
         <div>
           <label
             htmlFor="bulk-daily-textarea"
-            className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5"
+            className="block text-xs font-semibold text-ink-muted mb-1.5"
           >
             Teks Rekap Harian
           </label>
@@ -600,19 +600,19 @@ export function AdminBulkImportPanel({
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
             placeholder={`Contoh format:\nMILITARY & STABILITY\nSelasa , 24 November 2026\n\nOVERHAUL\n1. AST4S 50 16L\n*shift 1* : Mesin off\n*Shift 2*: Mesin off\n*Shift 3* off\n...`}
-            className="w-full px-3.5 py-3 text-xs sm:text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-xl bg-slate-50/50 dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 leading-relaxed"
+            className="w-full px-3.5 py-3 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent leading-relaxed"
           />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-slate-500 dark:text-zinc-400">
+          <span className="text-xs text-ink-subtle">
             Mendukung kategori OVERHAUL, STABILITY TINGGI, CASE PERBAIKAN PART, dan COMMISSIONING/TRIAL/CHANGE OVER (bagian Note diabaikan otomatis).
           </span>
           <button
             type="button"
             onClick={() => handleProcessText()}
             disabled={!rawText.trim()}
-            className="min-h-[44px] px-5 py-2 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-50 text-white text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
+            className="min-h-[44px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-sm inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
           >
             <ClipboardPaste className="w-4 h-4" />
             <span>{hasProcessed ? 'Proses Ulang Teks' : 'Proses Laporan'}</span>
@@ -623,7 +623,7 @@ export function AdminBulkImportPanel({
       {releaseError && (
         <div
           role="alert"
-          className="px-4 sm:px-5 py-3 bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 text-xs sm:text-sm"
+          className="px-4 sm:px-5 py-3 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm"
         >
           {releaseError}
         </div>
@@ -631,14 +631,14 @@ export function AdminBulkImportPanel({
 
       {/* Tahap 2: Review, Pengaturan Timpa & Gate Sebelum Rilis */}
       {hasProcessed && (
-        <div className="divide-y divide-slate-200 dark:divide-zinc-800/80">
+        <div className="divide-y divide-line">
           {/* Tanggal Batch & Aturan Timpa Laporan Lama (Opsi 3) */}
-          <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-4">
+          <section className="bg-surface px-4 sm:px-5 py-4 space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div>
                 <label
                   htmlFor="bulk-report-date"
-                  className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1.5"
+                  className="block text-xs font-semibold text-ink-muted mb-1.5"
                 >
                   Tanggal Laporan Operasional
                 </label>
@@ -647,9 +647,9 @@ export function AdminBulkImportPanel({
                   type="date"
                   value={batchDate}
                   onChange={(e) => handleDateChange(e.target.value)}
-                  className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-xl bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600"
+                  className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                 />
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-zinc-400">
+                <p className="mt-1 text-[11px] text-ink-subtle">
                   {detectedDateFromText
                     ? `Terdeteksi otomatis dari teks: ${formatDisplayDate(detectedDateFromText)}`
                     : 'Tanggal tidak terdeteksi di teks — menggunakan tanggal operasional hari ini.'}
@@ -657,7 +657,7 @@ export function AdminBulkImportPanel({
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                <span className="block text-xs font-semibold text-ink-muted">
                   Jika Sudah Ada Laporan Lama ({reportsOnBatchDateCount} data pada {formatDisplayDate(batchDate)})
                 </span>
                 <div
@@ -693,8 +693,8 @@ export function AdminBulkImportPanel({
                         onClick={() => setConflictMode(mode.id)}
                         className={`px-3 py-2 rounded-xl border text-left transition-all ${
                           active
-                            ? 'bg-teal-700 dark:bg-teal-700 text-white border-teal-700 dark:border-teal-600 shadow-xs'
-                            : 'bg-slate-50/70 dark:bg-[#1D212A] text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700/80 hover:bg-slate-100 dark:hover:bg-[#252A35]'
+                            ? 'bg-accent text-white border-accent shadow-xs'
+                            : 'bg-subtle text-ink border-line-strong hover:bg-hover'
                         }`}
                       >
                         <span className="block text-xs font-semibold leading-tight">
@@ -703,8 +703,8 @@ export function AdminBulkImportPanel({
                         <span
                           className={`block text-[10px] mt-0.5 leading-tight ${
                             active
-                              ? 'text-teal-100'
-                              : 'text-slate-500 dark:text-zinc-400'
+                              ? 'text-white/85'
+                              : 'text-ink-subtle'
                           }`}
                         >
                           {mode.desc}
@@ -714,7 +714,7 @@ export function AdminBulkImportPanel({
                   })}
                 </div>
                 {(batchPlan.updates.length > 0 || batchPlan.deletes.length > 0) && (
-                  <p className="text-[11px] font-medium text-teal-800 dark:text-dark-accent">
+                  <p className="text-[11px] font-medium text-accent-text">
                     Rencana simpan: {batchPlan.creates.length} dibuat baru ·{' '}
                     {batchPlan.updates.length} diperbarui · {batchPlan.deletes.length} laporan
                     lama diganti
@@ -724,22 +724,22 @@ export function AdminBulkImportPanel({
             </div>
 
             {emptyPalletCount > 0 && (
-              <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+              <div className="p-3 rounded-xl bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-[#8A5311] dark:text-[#F0C67F]">
                   {emptyPalletCount} item Military/Stability memiliki Lokasi Palet kosong
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => handleFillEmptyPallets('-')}
-                    className="min-h-[34px] px-3 py-1 rounded-full bg-white dark:bg-[#1D212A] border border-amber-300 dark:border-amber-700/70 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-[#252A35] transition-all"
+                    className="min-h-[34px] px-3 py-1 rounded-full bg-surface dark:bg-subtle border border-[#EED29F] dark:border-[#5D4927] text-xs font-semibold text-[#8A5311] dark:text-[#F0C67F] hover:bg-hover transition-all"
                   >
                     Isi &quot;-&quot; Otomatis
                   </button>
                   <button
                     type="button"
                     onClick={() => handleFillEmptyPallets('Area QC / Mesin')}
-                    className="min-h-[34px] px-3 py-1 rounded-full bg-white dark:bg-[#1D212A] border border-amber-300 dark:border-amber-700/70 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-[#252A35] transition-all"
+                    className="min-h-[34px] px-3 py-1 rounded-full bg-surface dark:bg-subtle border border-[#EED29F] dark:border-[#5D4927] text-xs font-semibold text-[#8A5311] dark:text-[#F0C67F] hover:bg-hover transition-all"
                   >
                     Isi &quot;Area QC / Mesin&quot;
                   </button>
@@ -748,14 +748,14 @@ export function AdminBulkImportPanel({
             )}
 
             {unrecognizedLines.length > 0 && unrecognizedConfirmed && (
-              <div className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#1D212A] border border-slate-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-zinc-300">
+              <div className="px-3.5 py-2 rounded-xl bg-subtle border border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                 <span>
                   {unrecognizedLines.length} baris teks tidak dikenali sudah dikonfirmasi untuk diabaikan.
                 </span>
                 <button
                   type="button"
                   onClick={() => setUnrecognizedConfirmed(false)}
-                  className="font-semibold text-teal-700 dark:text-dark-accent hover:underline"
+                  className="font-semibold text-accent-text hover:underline"
                 >
                   Tampilkan kembali di Perlu Konfirmasi
                 </button>
@@ -764,12 +764,12 @@ export function AdminBulkImportPanel({
           </section>
 
           {/* 2-Kolom Review: Daftar Terjemahan (Kiri) + Kolom Perlu Konfirmasi (Kanan) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-y lg:divide-y-0 divide-slate-200 dark:divide-zinc-800/80 items-start bg-white dark:bg-[#161920]">
+          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-y lg:divide-y-0 divide-line items-start bg-surface">
             {/* Kolom Utama: Daftar Item Terstruktur */}
-            <div className="lg:col-span-8 divide-y divide-slate-200 dark:divide-zinc-800/80 order-2 lg:order-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-slate-50/70 dark:bg-[#191D25]">
+            <div className="lg:col-span-8 divide-y divide-line order-2 lg:order-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-subtle">
                 <div className="space-y-1">
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-zinc-200">
+                  <h3 className="text-xs sm:text-sm font-bold text-ink">
                     Hasil Terjemahan Laporan ({readiness.includedCount} dari {items.length} baris dipilih)
                   </h3>
                   <div
@@ -784,8 +784,8 @@ export function AdminBulkImportPanel({
                       onClick={() => setListFilter('all')}
                       className={`min-h-[30px] px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
                         listFilter === 'all'
-                          ? 'bg-slate-800 dark:bg-zinc-200 text-white dark:text-slate-900 border-slate-800 dark:border-zinc-200'
-                          : 'bg-white dark:bg-[#1D212A] text-slate-600 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:bg-slate-50 dark:hover:bg-[#252A35]'
+                          ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256]'
+                          : 'bg-surface dark:bg-elevated text-ink-muted border-line-strong hover:bg-hover'
                       }`}
                     >
                       Semua ({items.length})
@@ -797,8 +797,8 @@ export function AdminBulkImportPanel({
                       onClick={() => setListFilter('confirm')}
                       className={`min-h-[30px] px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
                         listFilter === 'confirm'
-                          ? 'bg-amber-600 text-white border-amber-600'
-                          : 'bg-white dark:bg-[#1D212A] text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60 hover:bg-amber-50 dark:hover:bg-[#252A35]'
+                          ? 'bg-[#9A5B13] dark:bg-[#824D11] text-white border-[#9A5B13]'
+                          : 'bg-surface dark:bg-elevated text-[#8A5311] dark:text-[#F0C67F] border-[#EED29F] dark:border-[#4A3A20] hover:bg-hover'
                       }`}
                     >
                       Perlu Konfirmasi ({itemsNeedingReview.length})
@@ -810,8 +810,8 @@ export function AdminBulkImportPanel({
                       onClick={() => setListFilter('ready')}
                       className={`min-h-[30px] px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
                         listFilter === 'ready'
-                          ? 'bg-emerald-700 text-white border-emerald-700'
-                          : 'bg-white dark:bg-[#1D212A] text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60 hover:bg-emerald-50 dark:hover:bg-[#252A35]'
+                          ? 'bg-accent text-white border-accent'
+                          : 'bg-surface dark:bg-elevated text-[#115E46] dark:text-[#8CD9BC] border-[#B6DFCD] dark:border-[#224A3B] hover:bg-hover'
                       }`}
                     >
                       Siap Rilis ({readyItemsCount})
@@ -822,7 +822,7 @@ export function AdminBulkImportPanel({
                 <button
                   type="button"
                   onClick={handleAddBlankItem}
-                  className="min-h-[34px] px-3 py-1 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs font-semibold text-teal-700 dark:text-dark-accent inline-flex items-center gap-1 transition-all"
+                  className="min-h-[34px] px-3 py-1 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-xs font-semibold text-accent-text inline-flex items-center gap-1 transition-all"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah Baris</span>
@@ -830,7 +830,7 @@ export function AdminBulkImportPanel({
               </div>
 
               {visibleInspectedItems.length === 0 && (
-                <div className="px-4 sm:px-5 py-8 bg-white dark:bg-[#161920] text-center text-xs sm:text-sm text-slate-500 dark:text-zinc-400">
+                <div className="px-4 sm:px-5 py-8 bg-surface text-center text-xs sm:text-sm text-ink-muted">
                   {listFilter === 'confirm'
                     ? 'Tidak ada baris pada filter Perlu Konfirmasi.'
                     : 'Tidak ada baris pada filter ini.'}
@@ -866,41 +866,41 @@ export function AdminBulkImportPanel({
                     key={item.localId}
                     id={`bulk-card-${item.localId}`}
                     data-testid={`bulk-item-${idx}`}
-                    className={`bg-white dark:bg-[#161920] transition-colors ${
+                    className={`transition-colors ${
                       !item.included
-                        ? 'opacity-60'
+                        ? 'bg-surface opacity-60'
                         : isHighlighted
-                          ? 'bg-teal-50/40 dark:bg-teal-950/20'
+                          ? 'bg-accent-soft'
                           : unresolved.length > 0
-                            ? 'bg-amber-50/25 dark:bg-amber-950/10'
-                            : ''
+                            ? 'bg-[#FDF5E6]/55 dark:bg-[#1D1810]'
+                            : 'bg-surface'
                     }`}
                   >
                     {/* Card Header */}
-                    <div className="px-4 sm:px-5 py-3 border-b border-slate-100 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="px-4 sm:px-5 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <input
                           type="checkbox"
                           checked={item.included}
                           onChange={() => toggleItemIncluded(item.localId)}
                           aria-label={`Sertakan baris #${idx + 1} ${item.input.machine || ''}`}
-                          className="w-4 h-4 rounded border-slate-300 text-teal-700 focus:ring-teal-600"
+                          className="w-4 h-4 rounded border-line-strong accent-accent focus:ring-accent"
                         />
-                        <span className="text-xs font-mono text-slate-400 dark:text-zinc-500 tabular-nums">
+                        <span className="text-xs font-mono text-ink-subtle tabular-nums">
                           #{idx + 1}
                         </span>
-                        <span className="font-mono text-sm font-bold text-slate-900 dark:text-zinc-100 truncate">
+                        <span className="font-mono text-sm font-bold text-ink truncate">
                           {item.input.machine || 'Mesin belum diisi'}
                         </span>
-                        <span className="text-xs text-slate-400 dark:text-zinc-600">·</span>
-                        <span className="text-xs font-semibold text-teal-700 dark:text-dark-accent">
+                        <span className="text-xs text-ink-subtle">·</span>
+                        <span className="text-xs font-semibold text-accent-text">
                           {item.input.shift}
                         </span>
                       </div>
 
                       <div className="flex items-center gap-2.5 shrink-0">
                         {willOverwriteExisting && (
-                          <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                          <span className="text-[11px] font-semibold text-[#164A56] dark:text-[#8DC7D4]">
                             Menimpa data lama
                           </span>
                         )}
@@ -909,9 +909,9 @@ export function AdminBulkImportPanel({
                             className={`text-xs font-semibold inline-flex items-center gap-1 ${
                               unresolved.length > 0
                                 ? hasHardIssue
-                                  ? 'text-rose-700 dark:text-rose-300'
-                                  : 'text-amber-700 dark:text-amber-300'
-                                : 'text-emerald-700 dark:text-emerald-300'
+                                  ? 'text-[#B42334] dark:text-[#F2A6B0]'
+                                  : 'text-[#8A5311] dark:text-[#F0C67F]'
+                                : 'text-[#115E46] dark:text-[#8CD9BC]'
                             }`}
                           >
                             {unresolved.length > 0 ? (
@@ -933,7 +933,7 @@ export function AdminBulkImportPanel({
                           type="button"
                           onClick={() => removeItem(item.localId)}
                           aria-label={`Hapus baris #${idx + 1}`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                          className="p-1.5 rounded-lg text-ink-subtle hover:text-[#B42334] dark:hover:text-[#F2A6B0] hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -942,13 +942,13 @@ export function AdminBulkImportPanel({
 
                     {/* Card Body */}
                     <div className="px-4 sm:px-5 py-3.5 space-y-3">
-                      <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 bg-slate-50 dark:bg-[#11141A] px-2.5 py-1.5 rounded-lg border border-slate-200/70 dark:border-zinc-800/80 break-words">
+                      <p className="text-[11px] font-mono text-ink-muted bg-subtle px-2.5 py-1.5 rounded-lg border border-line break-words">
                         Sumber teks: {item.sourceSnippet}
                       </p>
 
                       {item.included && unresolved.length > 0 && (
-                        <div className="p-3 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-2">
-                          <ul className="text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                        <div className="p-3 rounded-lg bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] space-y-2">
+                          <ul className="text-xs text-[#8A5311] dark:text-[#F0C67F] space-y-1">
                             {unresolved.map((u) => (
                               <li key={u.code} className="flex items-start gap-1.5">
                                 <span aria-hidden="true">•</span>
@@ -965,7 +965,7 @@ export function AdminBulkImportPanel({
                                   softAmbiguities.map((a) => a.code)
                                 )
                               }
-                              className="min-h-[32px] px-3 py-1 rounded-full bg-white dark:bg-[#1D212A] border border-amber-300 dark:border-amber-700 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100/70 dark:hover:bg-[#252A35] transition-all"
+                              className="min-h-[32px] px-3 py-1 rounded-full bg-surface dark:bg-subtle border border-[#EED29F] dark:border-[#5D4927] text-xs font-semibold text-[#8A5311] dark:text-[#F0C67F] hover:bg-hover transition-all"
                             >
                               Konfirmasi Baris Ini Sudah Benar
                             </button>
@@ -976,7 +976,7 @@ export function AdminBulkImportPanel({
                       {/* Fields Grid */}
                       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Shift
                           </label>
                           <select
@@ -987,7 +987,7 @@ export function AdminBulkImportPanel({
                                 shift: e.target.value as ShiftType,
                               }))
                             }
-                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           >
                             {SHIFTS.map((s) => (
                               <option key={s} value={s}>
@@ -998,7 +998,7 @@ export function AdminBulkImportPanel({
                         </div>
 
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Kategori
                           </label>
                           <select
@@ -1023,7 +1023,7 @@ export function AdminBulkImportPanel({
                                 });
                               });
                             }}
-                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           >
                             {CATEGORIES.map((cat) => (
                               <option key={cat} value={cat}>
@@ -1034,7 +1034,7 @@ export function AdminBulkImportPanel({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Mesin
                           </label>
                           <input
@@ -1048,7 +1048,7 @@ export function AdminBulkImportPanel({
                               }))
                             }
                             placeholder="Contoh: AST 50-16L"
-                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           />
                         </div>
                       </div>
@@ -1064,7 +1064,7 @@ export function AdminBulkImportPanel({
                         }`}
                       >
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Tahap Pekerjaan
                           </label>
                           <select
@@ -1072,7 +1072,7 @@ export function AdminBulkImportPanel({
                             onChange={(e) =>
                               switchItemStage(item.localId, e.target.value as ActivityStage)
                             }
-                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           >
                             {ACTIVITY_STAGES.map((st) => (
                               <option key={st} value={st}>
@@ -1084,10 +1084,10 @@ export function AdminBulkImportPanel({
 
                         {stage === 'OH' && (
                           <div>
-                            <span className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                            <span className="block text-[11px] font-semibold text-ink-muted mb-1">
                               Hitungan Durasi Shift
                             </span>
-                            <div className="min-h-[38px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-zinc-800 bg-slate-50/80 dark:bg-[#11141A] text-slate-600 dark:text-zinc-400 flex items-center">
+                            <div className="min-h-[38px] px-3 py-2 text-xs rounded-lg border border-line bg-subtle text-ink-muted flex items-center">
                               Belum mulai perbaikan (0 Shift)
                             </div>
                           </div>
@@ -1096,7 +1096,7 @@ export function AdminBulkImportPanel({
                         {stage === 'REPAIR' && (
                           <>
                             <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                                 Status Perbaikan
                               </label>
                               <select
@@ -1116,7 +1116,7 @@ export function AdminBulkImportPanel({
                                     ['STAGE_UNCERTAIN']
                                   )
                                 }
-                                className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 disabled:opacity-60"
+                                className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                               >
                                 <option value="ONGOING">Masih Berlanjut</option>
                                 <option value="COMPLETED">
@@ -1128,7 +1128,7 @@ export function AdminBulkImportPanel({
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                                 Hitungan Durasi Shift
                               </label>
                               <select
@@ -1139,7 +1139,7 @@ export function AdminBulkImportPanel({
                                     isRepairStart: e.target.value === 'ACTIVE',
                                   }))
                                 }
-                                className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                                className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                               >
                                 <option value="ACTIVE">Aktif (Masuk Hitungan Shift)</option>
                                 <option value="OH">Belum Dihitung (0 Shift)</option>
@@ -1151,7 +1151,7 @@ export function AdminBulkImportPanel({
                       {stage === 'MILITARY' && (
                         <>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                               Military Ke-#
                             </label>
                             <input
@@ -1171,11 +1171,11 @@ export function AdminBulkImportPanel({
                                   })
                                 );
                               }}
-                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                             />
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                               Hasil Military
                             </label>
                             <select
@@ -1194,7 +1194,7 @@ export function AdminBulkImportPanel({
                                   })
                                 );
                               }}
-                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                             >
                               {MILITARY_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -1209,7 +1209,7 @@ export function AdminBulkImportPanel({
                           </div>
                           {item.input.militaryStatus === 'LEAK' && (
                             <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                                 Jumlah Bocor (Box)
                               </label>
                               <input
@@ -1224,12 +1224,12 @@ export function AdminBulkImportPanel({
                                     militaryLeakBoxes: Number.isNaN(num) ? undefined : num,
                                   }));
                                 }}
-                                className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 ${
+                                className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-input text-ink ${
                                   !item.input.militaryLeakBoxes ||
                                   item.input.militaryLeakBoxes < 1 ||
                                   item.input.militaryLeakBoxes > 500
-                                    ? 'border-rose-400 dark:border-rose-700'
-                                    : 'border-slate-300 dark:border-zinc-700/80'
+                                    ? 'border-[#C94858] dark:border-[#9E3542]'
+                                    : 'border-line-strong'
                                 }`}
                               />
                             </div>
@@ -1240,7 +1240,7 @@ export function AdminBulkImportPanel({
                       {stage === 'STABILITY' && (
                         <>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                               Durasi Stability
                             </label>
                             <select
@@ -1263,7 +1263,7 @@ export function AdminBulkImportPanel({
                                   })
                                 );
                               }}
-                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 disabled:opacity-60"
+                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                             >
                               {(isOverhaul ? STABILITY_PHASES : (['8_HOURS'] as const)).map(
                                 (ph) => (
@@ -1275,7 +1275,7 @@ export function AdminBulkImportPanel({
                             </select>
                           </div>
                           <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                            <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                               Hasil Stability
                             </label>
                             <select
@@ -1295,7 +1295,7 @@ export function AdminBulkImportPanel({
                                   })
                                 );
                               }}
-                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                              className="w-full min-h-[38px] px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                             >
                               {STABILITY_STATUSES.map((st) => (
                                 <option key={st} value={st}>
@@ -1313,8 +1313,8 @@ export function AdminBulkImportPanel({
 
                       {showPallet && (
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
-                            Lokasi Palet <span className="text-rose-600">*</span>
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                            Lokasi Palet <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
                           </label>
                           <input
                             type="text"
@@ -1326,10 +1326,10 @@ export function AdminBulkImportPanel({
                               }))
                             }
                             placeholder='Mis: A1 atau "-"'
-                            className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 ${
+                            className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-input text-ink ${
                               !(item.input.palletLocation ?? '').trim()
-                                ? 'border-rose-400 dark:border-rose-700'
-                                : 'border-slate-300 dark:border-zinc-700/80'
+                                ? 'border-[#C94858] dark:border-[#9E3542]'
+                                : 'border-line-strong'
                             }`}
                           />
                         </div>
@@ -1337,7 +1337,7 @@ export function AdminBulkImportPanel({
 
                       {showLeakLine && (
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Line / Nozzle Bocor
                           </label>
                           <input
@@ -1352,7 +1352,7 @@ export function AdminBulkImportPanel({
                               )
                             }
                             placeholder="Contoh: PH L6 / L3N6"
-                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle"
                           />
                         </div>
                       )}
@@ -1361,7 +1361,7 @@ export function AdminBulkImportPanel({
                       {/* Information & FollowUp */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Keterangan / Hasil Shift
                           </label>
                           <textarea
@@ -1373,11 +1373,11 @@ export function AdminBulkImportPanel({
                                 information: e.target.value,
                               }))
                             }
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-zinc-400 mb-1">
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
                             Tindak Lanjut
                           </label>
                           <textarea
@@ -1390,13 +1390,13 @@ export function AdminBulkImportPanel({
                               }))
                             }
                             placeholder="Kosongkan jika sama dengan keterangan..."
-                            className="w-full px-2.5 py-1.5 text-xs border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100"
+                            className="w-full px-2.5 py-1.5 text-xs border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           />
                           {areInfoAndFollowUpEquivalent(
                             item.input.information,
                             item.input.followUp
                           ) && (
-                            <p className="mt-1 text-[10px] text-amber-700 dark:text-amber-300">
+                            <p className="mt-1 text-[10px] text-[#8A5311] dark:text-[#F0C67F]">
                               Sama dengan keterangan — dikosongkan otomatis saat rilis.
                             </p>
                           )}
@@ -1410,8 +1410,8 @@ export function AdminBulkImportPanel({
                             <label
                               className={`inline-flex items-center gap-2 text-xs font-medium ${
                                 canCompleteThisItem
-                                  ? 'text-slate-700 dark:text-zinc-300 cursor-pointer'
-                                  : 'text-slate-400 dark:text-zinc-600 cursor-not-allowed'
+                                  ? 'text-ink-muted cursor-pointer'
+                                  : 'text-ink-subtle cursor-not-allowed opacity-60'
                               }`}
                             >
                               <input
@@ -1424,16 +1424,16 @@ export function AdminBulkImportPanel({
                                     isCompleted: e.target.checked,
                                   }))
                                 }
-                                className="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+                                className="w-4 h-4 rounded border-line-strong accent-accent focus:ring-accent"
                               />
                               <span>Tandai selesai (OK)</span>
                             </label>
                           ) : (
-                            <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <span className="text-[11px] text-ink-subtle">
                               Selesai ditandai saat Stability OK
                             </span>
                           )}
-                          <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                          <span className="text-[11px] text-ink-subtle">
                             {item.input.isRepairStart
                               ? 'Awal hitungan durasi shift'
                               : 'Lanjutan episode aktif'}
@@ -1457,26 +1457,26 @@ export function AdminBulkImportPanel({
               <div
                 className={`px-4 sm:px-5 py-4 space-y-3 ${
                   totalNeedsConfirmationCount > 0
-                    ? 'bg-amber-50/75 dark:bg-[#191612]'
-                    : 'bg-white dark:bg-[#161920]'
+                    ? 'bg-[#FBF3E4] dark:bg-[#1D1810]'
+                    : 'bg-surface'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     {totalNeedsConfirmationCount > 0 ? (
-                      <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-300 shrink-0" />
+                      <AlertTriangle className="w-4 h-4 text-[#8A5311] dark:text-[#F0C67F] shrink-0" />
                     ) : (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-[#115E46] dark:text-[#8CD9BC] shrink-0" />
                     )}
-                    <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100">
+                    <h3 className="text-xs sm:text-sm font-bold text-ink">
                       Perlu Konfirmasi
                     </h3>
                   </div>
                   <span
                     className={`px-2 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${
                       totalNeedsConfirmationCount > 0
-                        ? 'bg-amber-200/80 dark:bg-amber-900/60 text-amber-950 dark:text-amber-200'
-                        : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                        ? 'bg-[#EED29F] dark:bg-[#4A3A20] text-[#73430B] dark:text-[#F0C67F]'
+                        : 'bg-[#E9F6F0] dark:bg-[#122921] text-[#115E46] dark:text-[#8CD9BC]'
                     }`}
                   >
                     {totalNeedsConfirmationCount}
@@ -1484,7 +1484,7 @@ export function AdminBulkImportPanel({
                 </div>
 
                 {totalNeedsConfirmationCount === 0 ? (
-                  <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                  <p className="text-xs text-ink-muted leading-relaxed">
                     Semua baris perbaikan, shift mesin, dan detail wajib sudah sesuai dan siap dirilis.
                   </p>
                 ) : (
@@ -1493,32 +1493,32 @@ export function AdminBulkImportPanel({
                     {itemsNeedingReview.map(({ item, idx, unresolved, softAmbiguities }) => (
                       <div
                         key={`confirm-${item.localId}`}
-                        className="p-3 rounded-xl bg-white dark:bg-[#161920] border border-amber-200/90 dark:border-amber-800/50 space-y-2"
+                        className="p-3 rounded-xl bg-surface border border-[#EED29F] dark:border-[#4A3A20] space-y-2"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-900 dark:text-zinc-100 truncate">
+                            <p className="text-xs font-bold text-ink truncate">
                               #{idx + 1} · {item.input.machine || 'Mesin?'} · {item.input.shift}
                             </p>
-                            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                            <p className="text-[11px] text-ink-muted">
                               Tahap: {getStageLabel(item.input.activityStage)}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => focusCardFromConfirmColumn(item.localId)}
-                            className="text-[11px] font-semibold text-teal-700 dark:text-dark-accent hover:underline inline-flex items-center gap-0.5 shrink-0"
+                            className="text-[11px] font-semibold text-accent-text hover:underline inline-flex items-center gap-0.5 shrink-0"
                           >
                             <span>Edit</span>
                             <ArrowUpRight className="w-3 h-3" />
                           </button>
                         </div>
 
-                        <p className="text-[11px] font-mono text-slate-600 dark:text-zinc-400 bg-slate-50 dark:bg-[#11141A] px-2 py-1 rounded border border-slate-200/70 dark:border-zinc-800 break-words">
+                        <p className="text-[11px] font-mono text-ink-muted bg-subtle px-2 py-1 rounded border border-line break-words">
                           {item.sourceSnippet}
                         </p>
 
-                        <ul className="text-[11px] text-amber-900 dark:text-amber-200 space-y-0.5">
+                        <ul className="text-[11px] text-[#8A5311] dark:text-[#F0C67F] space-y-0.5">
                           {unresolved.map((u) => (
                             <li key={u.code} className="flex items-start gap-1">
                               <span aria-hidden="true">•</span>
@@ -1533,7 +1533,7 @@ export function AdminBulkImportPanel({
                               <button
                                 type="button"
                                 onClick={() => switchItemStage(item.localId, 'MILITARY')}
-                                className="px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1D212A] text-[10px] font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#252A35]"
+                                className="px-2 py-1 rounded-md border border-line-strong bg-subtle text-[10px] font-semibold text-ink hover:bg-hover"
                               >
                                 Ubah → Military
                               </button>
@@ -1542,7 +1542,7 @@ export function AdminBulkImportPanel({
                               <button
                                 type="button"
                                 onClick={() => switchItemStage(item.localId, 'STABILITY')}
-                                className="px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1D212A] text-[10px] font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#252A35]"
+                                className="px-2 py-1 rounded-md border border-line-strong bg-subtle text-[10px] font-semibold text-ink hover:bg-hover"
                               >
                                 Ubah → Stability
                               </button>
@@ -1551,7 +1551,7 @@ export function AdminBulkImportPanel({
                               <button
                                 type="button"
                                 onClick={() => switchItemStage(item.localId, 'OH')}
-                                className="px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1D212A] text-[10px] font-semibold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-[#252A35]"
+                                className="px-2 py-1 rounded-md border border-line-strong bg-subtle text-[10px] font-semibold text-ink hover:bg-hover"
                               >
                                 Ubah → OH
                               </button>
@@ -1568,7 +1568,7 @@ export function AdminBulkImportPanel({
                                 softAmbiguities.map((a) => a.code)
                               )
                             }
-                            className="w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-amber-100/80 dark:bg-amber-950/60 hover:bg-amber-200/80 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-950 dark:text-amber-200 transition-colors"
+                            className="w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FDF5E6] dark:bg-[#271F12] hover:bg-hover border border-[#EED29F] dark:border-[#5D4927] text-[11px] font-semibold text-[#8A5311] dark:text-[#F0C67F] transition-colors"
                           >
                             Konfirmasi Sesuai
                           </button>
@@ -1582,17 +1582,17 @@ export function AdminBulkImportPanel({
                       return (
                         <div
                           key={`cov-${covKey}`}
-                          className="p-3 rounded-xl bg-white dark:bg-[#161920] border border-amber-200/90 dark:border-amber-800/50 space-y-2"
+                          className="p-3 rounded-xl bg-surface border border-[#EED29F] dark:border-[#4A3A20] space-y-2"
                         >
                           <div>
-                            <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                            <p className="text-xs font-bold text-ink">
                               <span className="font-mono">{cov.machine}</span>
-                              <span className="text-slate-400 dark:text-zinc-600"> · </span>
-                              <span className="font-medium text-slate-600 dark:text-zinc-300">
+                              <span className="text-ink-subtle"> · </span>
+                              <span className="font-medium text-ink-muted">
                                 {cov.category}
                               </span>
                             </p>
-                            <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300 mt-0.5">
+                            <p className="text-[11px] font-semibold text-[#B42334] dark:text-[#F2A6B0] mt-0.5">
                               Shift belum lengkap: {cov.missingShifts.join(', ')}
                             </p>
                           </div>
@@ -1604,7 +1604,7 @@ export function AdminBulkImportPanel({
                                 onClick={() =>
                                   handleAddMissingShift(cov.category, cov.machine, ms, 'OFF')
                                 }
-                                className="min-h-[30px] px-2 py-1 rounded-lg border border-teal-200 dark:border-zinc-700 bg-teal-50/70 dark:bg-[#1D212A] text-[11px] font-semibold text-teal-800 dark:text-dark-accent hover:bg-teal-100/70 dark:hover:bg-[#252A35] transition-all"
+                                className="min-h-[30px] px-2 py-1 rounded-lg border border-accent-border bg-accent-soft text-[11px] font-semibold text-accent-text hover:bg-hover transition-all"
                               >
                                 + {ms} (Mesin off)
                               </button>
@@ -1616,7 +1616,7 @@ export function AdminBulkImportPanel({
                                   prev.includes(covKey) ? prev : [...prev, covKey]
                                 )
                               }
-                              className="min-h-[30px] px-2 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1D212A] text-[11px] font-semibold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-[#252A35] transition-all"
+                              className="min-h-[30px] px-2 py-1 rounded-lg border border-line-strong bg-subtle text-[11px] font-semibold text-ink-muted hover:bg-hover transition-all"
                             >
                               Konfirmasi Sesuai
                             </button>
@@ -1627,11 +1627,11 @@ export function AdminBulkImportPanel({
 
                     {/* 3. Baris Tidak Dikenali Sistem */}
                     {unrecognizedLines.length > 0 && !unrecognizedConfirmed && (
-                      <div className="p-3 rounded-xl bg-rose-50/80 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/60 space-y-2">
-                        <p className="text-xs font-bold text-rose-900 dark:text-rose-200">
+                      <div className="p-3 rounded-xl bg-[#FDF0F1] dark:bg-[#2B1519] border border-[#F0C2C8] dark:border-[#4D232A] space-y-2">
+                        <p className="text-xs font-bold text-[#9F2433] dark:text-[#F2A6B0]">
                           {unrecognizedLines.length} Baris Tidak Dikenali
                         </p>
-                        <ul className="text-[11px] font-mono text-rose-800 dark:text-rose-200/90 space-y-0.5 list-disc pl-4 break-words">
+                        <ul className="text-[11px] font-mono text-[#9F2433] dark:text-[#F2A6B0] space-y-0.5 list-disc pl-4 break-words">
                           {unrecognizedLines.map((line, i) => (
                             <li key={`${i}-${line}`}>{line}</li>
                           ))}
@@ -1639,7 +1639,7 @@ export function AdminBulkImportPanel({
                         <button
                           type="button"
                           onClick={() => setUnrecognizedConfirmed(true)}
-                          className="w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#1D212A] border border-rose-300 dark:border-rose-700 text-[11px] font-semibold text-rose-800 dark:text-rose-200 hover:bg-rose-100/70 dark:hover:bg-rose-950/50 transition-colors"
+                          className="w-full min-h-[32px] px-2.5 py-1 rounded-lg bg-surface dark:bg-subtle border border-[#F0C2C8] dark:border-[#5C2A32] text-[11px] font-semibold text-[#9F2433] dark:text-[#F2A6B0] hover:bg-hover transition-colors"
                         >
                           Konfirmasi Abaikan Baris Ini
                         </button>
@@ -1652,16 +1652,16 @@ export function AdminBulkImportPanel({
           </div>
 
           {/* Gate Rilis di Bawah */}
-          <section className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-4 space-y-3">
+          <section className="bg-surface px-4 sm:px-5 py-4 space-y-3">
             {!readiness.ready && readiness.reasons.length > 0 && (
               <div
                 role="status"
-                className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/60 space-y-1"
+                className="p-3.5 rounded-xl bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] space-y-1"
               >
-                <p className="text-xs font-bold text-amber-900 dark:text-amber-200">
+                <p className="text-xs font-bold text-[#8A5311] dark:text-[#F0C67F]">
                   Belum Dapat Dirilis — Perbaiki Hal Berikut Terlebih Dahulu:
                 </p>
-                <ul className="text-xs text-amber-800 dark:text-amber-200/90 list-disc pl-4 space-y-0.5">
+                <ul className="text-xs text-[#8A5311] dark:text-[#F0C67F] list-disc pl-4 space-y-0.5">
                   {readiness.reasons.map((r) => (
                     <li key={r}>{r}</li>
                   ))}
@@ -1673,7 +1673,7 @@ export function AdminBulkImportPanel({
               <button
                 type="button"
                 onClick={onCancel}
-                className="min-h-[44px] px-5 py-2.5 rounded-full border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-sm font-semibold text-slate-700 dark:text-zinc-200 transition-all"
+                className="min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-sm font-semibold text-ink transition-all"
               >
                 Batal
               </button>
@@ -1681,7 +1681,7 @@ export function AdminBulkImportPanel({
                 type="button"
                 disabled={!readiness.ready || releasing}
                 onClick={handleReleaseAll}
-                className="min-h-[44px] px-6 py-2.5 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                className="min-h-[44px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
                 <Send className="w-4 h-4" />
                 <span>

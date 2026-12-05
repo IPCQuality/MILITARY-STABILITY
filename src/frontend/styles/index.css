@@ -1,28 +1,77 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --ms-canvas: #F3F7F6;
+  --ms-surface: #FCFDFC;
+  --ms-subtle: #EDF3F1;
+  --ms-elevated: #E3ECE9;
+  --ms-hover: #F1F6F4;
+  --ms-input: #FFFFFF;
+  --ms-border: #D9E3E0;
+  --ms-border-strong: #BFCFCB;
+  --ms-ink: #132220;
+  --ms-ink-muted: #495E5A;
+  --ms-ink-subtle: #667C78;
+  --ms-accent: #0F766E;
+  --ms-accent-hover: #0C625B;
+  --ms-accent-soft: #E8F4F1;
+  --ms-accent-border: #B6DBD4;
+  --ms-accent-text: #0F766E;
+}
+
+html.dark {
+  color-scheme: dark;
+  --ms-canvas: #0D1213;
+  --ms-surface: #131A1C;
+  --ms-subtle: #192225;
+  --ms-elevated: #202B2E;
+  --ms-hover: #1C2629;
+  --ms-input: #0F1517;
+  --ms-border: #253135;
+  --ms-border-strong: #34444A;
+  --ms-ink: #E6EFED;
+  --ms-ink-muted: #9CB0AC;
+  --ms-ink-subtle: #788C88;
+  --ms-accent: #0F766E;
+  --ms-accent-hover: #138B81;
+  --ms-accent-soft: #132A28;
+  --ms-accent-border: #224B47;
+  --ms-accent-text: #7BB5AE;
+}
+
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-dark-accent: #7BB5AE;
 }
 
+@theme inline {
+  --color-canvas: var(--ms-canvas);
+  --color-surface: var(--ms-surface);
+  --color-subtle: var(--ms-subtle);
+  --color-elevated: var(--ms-elevated);
+  --color-hover: var(--ms-hover);
+  --color-input: var(--ms-input);
+  --color-line: var(--ms-border);
+  --color-line-strong: var(--ms-border-strong);
+  --color-ink: var(--ms-ink);
+  --color-ink-muted: var(--ms-ink-muted);
+  --color-ink-subtle: var(--ms-ink-subtle);
+  --color-accent: var(--ms-accent);
+  --color-accent-hover: var(--ms-accent-hover);
+  --color-accent-soft: var(--ms-accent-soft);
+  --color-accent-border: var(--ms-accent-border);
+  --color-accent-text: var(--ms-accent-text);
+}
+
 @layer base {
   html,
   body {
     font-family: var(--font-sans);
+    background-color: var(--ms-canvas);
+    color: var(--ms-ink);
     overflow-x: hidden;
-  }
-
-  html.dark {
-    color-scheme: dark;
-    background-color: #0f1115;
-    color: #e4e4e7;
-  }
-
-  html.dark body {
-    background-color: #0f1115;
-    color: #e4e4e7;
   }
 }
 

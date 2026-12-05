@@ -18,17 +18,17 @@ const APPROVAL_BADGE: Record<ApprovalStatus, { label: string; className: string 
   pending: {
     label: 'Menunggu',
     className:
-      'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+      'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]',
   },
   approved: {
     label: 'Disetujui',
     className:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60',
+      'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]',
   },
   rejected: {
     label: 'Ditolak',
     className:
-      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60',
+      'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]',
   },
 };
 
@@ -126,28 +126,28 @@ export function AdminView({ currentUser }: AdminViewProps) {
 
   if (!isAdmin) {
     return (
-      <div className="w-full bg-white dark:bg-[#161920] p-6 text-center text-sm text-slate-600 dark:text-zinc-400">
+      <div className="w-full bg-surface p-6 text-center text-sm text-ink-muted">
         Halaman ini hanya dapat diakses oleh Admin.
       </div>
     );
   }
 
   return (
-    <div className="w-full bg-white dark:bg-[#161920]">
+    <div className="w-full bg-surface">
       <section>
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-zinc-800/90 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm font-semibold text-ink">
             Persetujuan Pengguna
           </span>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#11141A] border border-transparent dark:border-zinc-800/80">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-subtle border border-line">
             <button
               type="button"
               onClick={() => setActiveTab('pending')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'pending'
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-sm'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Menunggu ({pendingUsers.length})
@@ -157,8 +157,8 @@ export function AdminView({ currentUser }: AdminViewProps) {
               onClick={() => setActiveTab('all')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'all'
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-sm'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Semua ({managedUsers.length})
@@ -172,8 +172,8 @@ export function AdminView({ currentUser }: AdminViewProps) {
               role="status"
               className={`px-4 sm:px-5 py-3 border-b text-xs sm:text-sm ${
                 actionMsg.ok
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900 dark:bg-emerald-950/60 dark:border-emerald-800/60 dark:text-emerald-200'
-                  : 'bg-rose-50 border-rose-200 text-rose-900 dark:bg-rose-950/60 dark:border-rose-800/60 dark:text-rose-200'
+                  ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                  : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
               }`}
             >
               {actionMsg.text}
@@ -183,27 +183,27 @@ export function AdminView({ currentUser }: AdminViewProps) {
           {usersError && (
             <div
               role="alert"
-              className="px-4 sm:px-5 py-3 border-b bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800/60 text-rose-900 dark:text-rose-200 text-xs sm:text-sm"
+              className="px-4 sm:px-5 py-3 border-b bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0] text-xs sm:text-sm"
             >
               {usersError}
             </div>
           )}
 
           {loadingUsers ? (
-            <p className="text-sm text-slate-500 dark:text-zinc-400 py-8 text-center">
+            <p className="text-sm text-ink-muted py-8 text-center">
               Memuat daftar pengguna...
             </p>
           ) : visibleUsers.length === 0 ? (
             <div className="py-10 text-center">
-              <Clock className="w-6 h-6 text-slate-400 dark:text-zinc-500 mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-700 dark:text-zinc-300">
+              <Clock className="w-6 h-6 text-ink-subtle mx-auto mb-2" />
+              <p className="text-sm font-medium text-ink-muted">
                 {activeTab === 'pending'
                   ? 'Tidak ada pendaftaran yang menunggu konfirmasi.'
                   : 'Belum ada pengguna terdaftar.'}
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-zinc-800/90">
+            <div className="divide-y divide-line">
               {visibleUsers.map((user) => {
                 const isPrimaryAdmin =
                   user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
@@ -217,11 +217,11 @@ export function AdminView({ currentUser }: AdminViewProps) {
                 return (
                   <div
                     key={user.id}
-                    className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-[#1D212A] transition-colors"
+                    className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-hover transition-colors"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                        <span className="text-sm font-semibold text-ink truncate">
                           {user.fullName}
                         </span>
                         <span
@@ -230,14 +230,14 @@ export function AdminView({ currentUser }: AdminViewProps) {
                           {badge.label}
                         </span>
                         {isPrimaryAdmin && (
-                          <span className="text-[11px] font-semibold text-teal-700 dark:text-dark-accent inline-flex items-center gap-1">
+                          <span className="text-[11px] font-semibold text-accent-text inline-flex items-center gap-1">
                             <ShieldCheck className="w-3.5 h-3.5" />
                             Admin Utama
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-zinc-400">
-                        <span className="font-mono text-slate-700 dark:text-zinc-300 break-all">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                        <span className="font-mono text-ink break-all">
                           {user.email}
                         </span>
                         <span aria-hidden="true">·</span>
@@ -261,7 +261,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                               [user.id]: e.target.value as UserRole,
                             }))
                           }
-                          className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                          className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                         >
                           <option value="pengawas">Pengawas</option>
                           <option value="supervisor">Supervisor</option>
@@ -274,7 +274,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                             onClick={() =>
                               handleUpdateApproval(user, 'approved', selectedRole)
                             }
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 dark:bg-emerald-700 dark:hover:bg-emerald-600 disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-emerald-700/20 dark:shadow-none hover:shadow-md active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
                           >
                             <Check className="w-3.5 h-3.5" />
                             Setujui
@@ -289,7 +289,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                               onClick={() =>
                                 handleUpdateApproval(user, 'approved', selectedRole)
                               }
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-teal-700/20 dark:shadow-none hover:shadow-md active:scale-[0.97] transition-all whitespace-nowrap"
+                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.97] transition-all whitespace-nowrap"
                             >
                               Simpan Role
                             </button>
@@ -302,7 +302,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                             onClick={() =>
                               handleUpdateApproval(user, 'rejected', selectedRole)
                             }
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/35 hover:bg-rose-100 dark:hover:bg-rose-950/60 disabled:opacity-50 text-rose-800 dark:text-rose-300 text-xs font-semibold shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-[#9F2433] dark:text-[#F2A6B0] text-xs font-semibold shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
                           >
                             <X className="w-3.5 h-3.5" />
                             Tolak

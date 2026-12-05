@@ -148,18 +148,18 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0F1115] text-slate-900 dark:text-zinc-100 flex flex-col justify-center py-8 px-4 sm:px-6">
+    <div className="min-h-screen bg-canvas text-ink flex flex-col justify-center py-8 px-4 sm:px-6">
       <div className="max-w-md w-full mx-auto space-y-4">
         {/* Compact Brand Banner */}
-        <div className="bg-white dark:bg-[#161920] text-slate-900 dark:text-white rounded-2xl px-5 py-5 sm:px-6 border border-slate-200/90 dark:border-zinc-800 shadow-xs">
+        <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-xs">
           <div className="flex items-start justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
               <BrandLogo size={46} />
               <div className="min-w-0">
-                <p className="text-[11px] font-mono font-semibold tracking-wider text-teal-700 dark:text-dark-accent uppercase leading-tight">
+                <p className="text-[11px] font-mono font-semibold tracking-wider text-accent-text uppercase leading-tight">
                   Shift Handover Log
                 </p>
-                <h1 className="mt-1 text-[17px] sm:text-xl font-bold tracking-tight text-slate-900 dark:text-zinc-100 leading-tight">
+                <h1 className="mt-1 text-[17px] sm:text-xl font-bold tracking-tight text-ink leading-tight">
                   MILITARY &amp; STABILITY
                 </h1>
               </div>
@@ -170,39 +170,39 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
               data-testid="theme-toggle-btn"
-              className="min-h-[36px] min-w-[36px] rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-[#1D212A] hover:bg-slate-100 dark:hover:bg-[#252A35] text-slate-700 dark:text-zinc-200 inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
+              className="min-h-[36px] min-w-[36px] rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-ink inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
             >
-              {isDark ? <Sun className="w-4 h-4 text-dark-accent" /> : <Moon className="w-4 h-4 text-teal-700" />}
+              {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
             </button>
           </div>
-          <p className="mt-2.5 text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+          <p className="mt-2.5 text-xs text-ink-muted leading-relaxed">
             Masuk menggunakan akun terdaftar untuk mencatat &amp; memantau handover antar-shift.
           </p>
         </div>
 
         {/* Auth Form Card */}
-        <div className="bg-white dark:bg-[#161920] rounded-2xl border border-slate-200/90 dark:border-zinc-800 p-6 space-y-5 shadow-xs">
+        <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-xs">
           {sessionNotice && (
             <div
               role="alert"
-              className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-900 dark:text-amber-200 text-sm"
+              className="p-3.5 rounded-lg bg-[#FDF5E6] border border-[#EED29F] text-[#8A5311] dark:bg-[#271F12] dark:border-[#4A3A20] dark:text-[#F0C67F] text-sm"
             >
               {sessionNotice}
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3 border-b border-slate-200/90 dark:border-zinc-800 pb-4">
+          <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
             <div>
-              <h2 className="text-base sm:text-lg font-semibold text-slate-900 dark:text-zinc-100">
+              <h2 className="text-base sm:text-lg font-semibold text-ink">
                 {tab === 'login' ? 'Masuk Akun' : 'Registrasi Akun'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-ink-muted mt-0.5">
                 {tab === 'login'
                   ? 'Gunakan akun Google atau email terdaftar.'
                   : 'Isi data akun baru untuk mulai mencatat.'}
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#11141A] border border-slate-200/70 dark:border-zinc-800 rounded-full shrink-0">
+            <div className="flex items-center gap-1 p-1 bg-subtle border border-line rounded-full shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -212,8 +212,8 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 }}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all whitespace-nowrap ${
                   tab === 'login'
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-zinc-100 shadow-sm'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Login
@@ -227,8 +227,8 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 }}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all whitespace-nowrap ${
                   tab === 'register'
-                    ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-zinc-100 shadow-sm'
-                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                    : 'text-ink-muted hover:text-ink'
                 }`}
               >
                 Registrasi
@@ -239,7 +239,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
           {errorMsg && (
             <div
               role="alert"
-              className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 text-sm"
+              className="p-3.5 rounded-lg bg-[#FDF0F1] border border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0] text-sm"
             >
               {errorMsg}
             </div>
@@ -248,7 +248,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
           {infoMsg && (
             <div
               role="status"
-              className="p-3.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-200 text-sm"
+              className="p-3.5 rounded-lg bg-[#E9F6F0] border border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC] text-sm"
             >
               {infoMsg}
             </div>
@@ -260,7 +260,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               type="button"
               onClick={handleGoogleAuth}
               disabled={googleLoading || loading}
-              className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] disabled:opacity-50 text-slate-800 dark:text-zinc-100 text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm hover:shadow-md active:scale-[0.98] transition-all"
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-subtle hover:bg-elevated disabled:opacity-50 text-ink text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm hover:shadow-md active:scale-[0.98] transition-all"
             >
               <GoogleIcon />
               <span>
@@ -273,11 +273,11 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
             </button>
 
             <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-slate-200 dark:border-zinc-800" />
-              <span className="shrink mx-3 text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+              <div className="flex-grow border-t border-line" />
+              <span className="shrink mx-3 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
                 atau dengan email
               </span>
-              <div className="flex-grow border-t border-slate-200 dark:border-zinc-800" />
+              <div className="flex-grow border-t border-line" />
             </div>
           </div>
 
@@ -286,7 +286,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               <div>
                 <label
                   htmlFor="auth-fullname"
-                  className="block text-sm font-medium text-slate-700 dark:text-zinc-300 mb-1.5"
+                  className="block text-sm font-medium text-ink-muted mb-1.5"
                 >
                   Nama Lengkap
                 </label>
@@ -296,7 +296,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Masukkan nama lengkap"
-                  className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-700/80 bg-slate-50/50 dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:bg-[#11141A] dark:focus:ring-teal-600/30 dark:focus:border-teal-600 transition-colors"
+                  className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
                 />
               </div>
             )}
@@ -304,7 +304,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
             <div>
               <label
                 htmlFor="auth-email"
-                className="block text-sm font-medium text-slate-700 dark:text-zinc-300 mb-1.5"
+                className="block text-sm font-medium text-ink-muted mb-1.5"
               >
                 Email Pengguna
               </label>
@@ -315,7 +315,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="nama@perusahaan.com"
-                className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-slate-200 dark:border-zinc-700/80 bg-slate-50/50 dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:bg-[#11141A] dark:focus:ring-teal-600/30 dark:focus:border-teal-600 transition-colors"
+                className="w-full min-h-[44px] px-3.5 py-2 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
               />
             </div>
 
@@ -323,7 +323,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <label
                   htmlFor="auth-password"
-                  className="block text-sm font-medium text-slate-700 dark:text-zinc-300"
+                  className="block text-sm font-medium text-ink-muted"
                 >
                   Kata Sandi
                 </label>
@@ -332,7 +332,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                     type="button"
                     disabled={resettingPassword || loading || googleLoading}
                     onClick={handleForgotPassword}
-                    className="text-xs font-semibold text-teal-700 dark:text-dark-accent hover:text-teal-800 dark:hover:text-teal-200 hover:underline disabled:opacity-50"
+                    className="text-xs font-semibold text-accent-text hover:underline disabled:opacity-50"
                   >
                     {resettingPassword ? 'Mengirim...' : 'Lupa kata sandi?'}
                   </button>
@@ -346,13 +346,13 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={tab === 'login' ? 'Masukkan kata sandi' : 'Minimal 6 karakter'}
-                  className="w-full min-h-[44px] pl-3.5 pr-11 py-2 text-sm border border-slate-200 dark:border-zinc-700/80 bg-slate-50/50 dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:bg-[#11141A] dark:focus:ring-teal-600/30 dark:focus:border-teal-600 transition-colors"
+                  className="w-full min-h-[44px] pl-3.5 pr-11 py-2 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[40px] min-h-[40px] flex items-center justify-center text-ink-muted hover:text-ink"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -362,7 +362,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 disabled:opacity-50 text-white text-sm font-semibold shadow-md shadow-teal-700/20 dark:shadow-none hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2 transition-all"
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-md shadow-accent/20 dark:shadow-none hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2 transition-all"
             >
               {tab === 'login' ? (
                 <LogIn className="w-4 h-4 shrink-0" />

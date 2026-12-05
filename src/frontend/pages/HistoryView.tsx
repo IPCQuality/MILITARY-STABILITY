@@ -130,12 +130,12 @@ export function HistoryView({
   }
 
   return (
-    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
+    <div className="w-full divide-y divide-line">
       {/* Filter Bar */}
-      <div className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-3.5 space-y-3">
+      <div className="bg-surface px-4 sm:px-5 py-3.5 space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-slate-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="filter-keyword"
               aria-label="Cari mesin, palet, atau PIC"
@@ -143,7 +143,7 @@ export function HistoryView({
               value={filters.keyword}
               onChange={(e) => onChangeFilters({ ...filters, keyword: e.target.value })}
               placeholder="Cari mesin, palet, keterangan, atau PIC..."
-              className="w-full min-h-[42px] pl-9 pr-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-xl bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+              className="w-full min-h-[42px] pl-9 pr-3 py-1.5 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
             />
           </div>
 
@@ -154,14 +154,14 @@ export function HistoryView({
               onClick={() => setShowAdvancedFilters((prev) => !prev)}
               className={`min-h-[42px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap ${
                 showAdvancedFilters || activeExtraFilterCount > 0
-                  ? 'border-teal-300 dark:border-teal-800/50 bg-teal-50 dark:bg-teal-900/25 text-teal-800 dark:text-dark-accent'
-                  : 'border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-slate-700 dark:text-zinc-200'
+                  ? 'border-accent-border bg-accent-soft text-accent-text'
+                  : 'border-line-strong bg-subtle hover:bg-elevated text-ink'
               }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Filter</span>
               {activeExtraFilterCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-teal-700 dark:bg-teal-700 text-white text-[10px] font-bold tabular-nums leading-none">
+                <span className="px-1.5 py-0.5 rounded-full bg-accent text-white text-[10px] font-bold tabular-nums leading-none">
                   {activeExtraFilterCount}
                 </span>
               )}
@@ -176,7 +176,7 @@ export function HistoryView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="min-h-[42px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs font-semibold text-slate-700 dark:text-zinc-200 active:scale-[0.97] inline-flex items-center gap-1.5 whitespace-nowrap transition-all"
+                className="min-h-[42px] px-3 py-1.5 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink active:scale-[0.97] inline-flex items-center gap-1.5 whitespace-nowrap transition-all"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -186,14 +186,14 @@ export function HistoryView({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-[#11141A] border border-transparent dark:border-zinc-800/80">
+          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-subtle border border-line">
             <button
               type="button"
               onClick={() => applyDatePreset('all')}
               className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                 !startDate && !endDate && !filters.date
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Semua
@@ -203,8 +203,8 @@ export function HistoryView({
               onClick={() => applyDatePreset('today')}
               className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                 startDate === operationalToday && endDate === operationalToday
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Hari Ini
@@ -214,8 +214,8 @@ export function HistoryView({
               onClick={() => applyDatePreset('7days')}
               className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                 startDate === past7DateStr && endDate === operationalToday
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               7 Hari
@@ -225,20 +225,20 @@ export function HistoryView({
               onClick={() => applyDatePreset('month')}
               className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-all ${
                 startDate === monthStartStr && endDate === operationalToday
-                  ? 'bg-white dark:bg-[#252A35] text-teal-700 dark:text-dark-accent shadow-xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+                  : 'text-ink-muted hover:text-ink'
               }`}
             >
               Bulan Ini
             </button>
           </div>
 
-          <p className="text-xs text-slate-500 dark:text-zinc-400 tabular-nums">
-            <span className="font-semibold text-slate-800 dark:text-zinc-100">
+          <p className="text-xs text-ink-muted tabular-nums">
+            <span className="font-semibold text-ink">
               {filteredReports.length}
             </span>{' '}
             dari{' '}
-            <span className="font-semibold text-slate-800 dark:text-zinc-100">
+            <span className="font-semibold text-ink">
               {reports.length}
             </span>{' '}
             laporan
@@ -246,11 +246,11 @@ export function HistoryView({
         </div>
 
         {showAdvancedFilters && (
-          <div className="pt-3 border-t border-slate-100 dark:border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="pt-3 border-t border-line grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <div>
               <label
                 htmlFor="filter-start-date"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Dari Tanggal
               </label>
@@ -261,14 +261,14 @@ export function HistoryView({
                 onChange={(e) =>
                   onChangeFilters({ ...filters, date: '', startDate: e.target.value })
                 }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
             </div>
 
             <div>
               <label
                 htmlFor="filter-end-date"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Sampai Tanggal
               </label>
@@ -279,14 +279,14 @@ export function HistoryView({
                 onChange={(e) =>
                   onChangeFilters({ ...filters, date: '', endDate: e.target.value })
                 }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
             </div>
 
             <div>
               <label
                 htmlFor="filter-shift"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Shift
               </label>
@@ -296,7 +296,7 @@ export function HistoryView({
                 onChange={(e) =>
                   onChangeFilters({ ...filters, shift: e.target.value as ShiftType | 'ALL' })
                 }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Shift</option>
                 {SHIFTS.map((s) => (
@@ -310,7 +310,7 @@ export function HistoryView({
             <div>
               <label
                 htmlFor="filter-category"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Kategori
               </label>
@@ -323,7 +323,7 @@ export function HistoryView({
                     category: e.target.value as CategoryType | 'ALL',
                   })
                 }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Kategori</option>
                 {CATEGORIES.map((c) => (
@@ -337,7 +337,7 @@ export function HistoryView({
             <div>
               <label
                 htmlFor="filter-status"
-                className="block text-xs font-semibold text-slate-600 dark:text-zinc-400 mb-1"
+                className="block text-xs font-semibold text-ink-muted mb-1"
               >
                 Status
               </label>
@@ -350,7 +350,7 @@ export function HistoryView({
                     status: e.target.value as 'ALL' | 'OPEN' | 'COMPLETED',
                   })
                 }
-                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-slate-300 dark:border-zinc-700/80 rounded-lg bg-white dark:bg-[#11141A] text-slate-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-teal-600/25 focus:border-teal-600 dark:focus:ring-teal-600/30 dark:focus:border-teal-600"
+                className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               >
                 <option value="ALL">Semua Status</option>
                 <option value="OPEN">Berlanjut</option>
@@ -362,21 +362,21 @@ export function HistoryView({
       </div>
 
       {/* Results */}
-      <div className="bg-white dark:bg-[#161920]">
+      <div className="bg-surface">
         {loading ? (
-          <div className="py-12 text-center text-sm text-slate-500 dark:text-zinc-400">
+          <div className="py-12 text-center text-sm text-ink-muted">
             Memuat data laporan...
           </div>
         ) : filteredReports.length === 0 ? (
           <div className="py-12 px-4 text-center">
-            <p className="text-sm text-slate-600 dark:text-zinc-400">
+            <p className="text-sm text-ink-muted">
               Tidak ada laporan yang cocok dengan filter saat ini.
             </p>
             {hasActiveFilters && (
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-3 min-h-[40px] px-4 py-2 rounded-lg border border-slate-200 dark:border-zinc-700/80 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs font-semibold text-slate-700 dark:text-zinc-200 shadow-xs hover:shadow-sm active:scale-[0.97] transition-all"
+                className="mt-3 min-h-[40px] px-4 py-2 rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] transition-all"
               >
                 Tampilkan Semua Laporan
               </button>
@@ -388,7 +388,7 @@ export function HistoryView({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full min-w-[780px] text-left border-collapse text-sm">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-[#1D212A] border-b border-slate-200 dark:border-zinc-800 text-xs font-semibold text-slate-600 dark:text-zinc-400">
+                  <tr className="bg-subtle border-b border-line text-xs font-semibold text-ink-muted">
                     <th className="py-3 px-4">Waktu &amp; Shift</th>
                     <th className="py-3 px-4">Mesin &amp; Kategori</th>
                     <th className="py-3 px-4">Tahap &amp; Keterangan</th>
@@ -397,7 +397,7 @@ export function HistoryView({
                     <th className="py-3 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/70">
+                <tbody className="divide-y divide-line">
                   {filteredReports.map((rep) => {
                     const editable = canEditReport(rep, currentUser);
                     const durationShifts = durationByReportId.get(rep.id);
@@ -405,28 +405,28 @@ export function HistoryView({
                     return (
                       <tr
                         key={rep.id}
-                        className="hover:bg-slate-50/70 dark:hover:bg-[#1D212A] align-top transition-colors"
+                        className="hover:bg-hover align-top transition-colors"
                       >
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <p className="font-mono text-xs font-semibold tabular-nums text-slate-900 dark:text-zinc-100">
+                          <p className="font-mono text-xs font-semibold tabular-nums text-ink">
                             {formatDisplayDate(rep.reportDate)}
                           </p>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                          <p className="text-xs text-ink-muted mt-0.5">
                             {rep.shift}
                           </p>
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <p className="font-mono text-xs font-semibold text-teal-700 dark:text-dark-accent whitespace-nowrap">
+                          <p className="font-mono text-xs font-semibold text-accent-text whitespace-nowrap">
                             {rep.machine || '—'}
                             {durationShifts !== undefined && (
-                              <span className="text-slate-500 dark:text-zinc-400 font-medium">
+                              <span className="text-ink-muted font-medium">
                                 {' '}
                                 · Total: {durationShifts} Shift
                               </span>
                             )}
                           </p>
-                          <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
+                          <p className="text-[11px] text-ink-muted mt-0.5">
                             {rep.category}
                           </p>
                         </td>
@@ -441,35 +441,35 @@ export function HistoryView({
                               </span>
                             )}
                             {rep.isCompleted && (
-                              <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300/90">
+                              <span className="text-[11px] font-semibold text-[#115E46] dark:text-[#8CD9BC]">
                                 · Selesai (OK)
                               </span>
                             )}
                           </div>
-                          <p className="text-xs sm:text-sm text-slate-900 dark:text-zinc-100 line-clamp-2 leading-snug">
+                          <p className="text-xs sm:text-sm text-ink line-clamp-2 leading-snug">
                             {formatReportInformationDisplay(rep.information)}
                           </p>
                           {rep.leakLine && (
-                            <p className="font-mono text-xs font-semibold text-rose-700 dark:text-rose-300">
+                            <p className="font-mono text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
                               Line Bocor: {rep.leakLine}
                             </p>
                           )}
                           {rep.followUp && (
-                            <p className="text-xs text-slate-500 dark:text-zinc-400 line-clamp-1">
+                            <p className="text-xs text-ink-muted line-clamp-1">
                               {rep.followUp}
                             </p>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 font-mono text-xs text-slate-700 dark:text-zinc-300 whitespace-nowrap">
+                        <td className="py-3.5 px-4 font-mono text-xs text-ink-muted whitespace-nowrap">
                           {rep.palletLocation || '—'}
                         </td>
 
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <p className="text-xs font-medium text-slate-800 dark:text-zinc-200">
+                          <p className="text-xs font-medium text-ink">
                             {rep.createdByName}
                           </p>
-                          <p className="font-mono text-[11px] tabular-nums text-slate-400 dark:text-zinc-500 mt-0.5">
+                          <p className="font-mono text-[11px] tabular-nums text-ink-subtle mt-0.5">
                             {formatDateTimeId(rep.updatedAt)}
                           </p>
                         </td>
@@ -480,7 +480,7 @@ export function HistoryView({
                               type="button"
                               onClick={() => onSelectReport(rep)}
                               aria-label={`Detail laporan ${rep.reportDate} ${rep.shift}`}
-                              className="min-h-[34px] px-3 py-1 rounded-full border border-slate-200 dark:border-zinc-700 bg-white dark:bg-[#1D212A] hover:bg-slate-50 dark:hover:bg-[#252A35] text-xs font-semibold text-slate-700 dark:text-zinc-200 shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                              className="min-h-[34px] px-3 py-1 rounded-full border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>Detail</span>
@@ -490,7 +490,7 @@ export function HistoryView({
                                 type="button"
                                 onClick={() => onEditReport(rep)}
                                 aria-label={`Edit laporan ${rep.reportDate} ${rep.shift}`}
-                                className="min-h-[34px] px-3 py-1 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 text-xs font-semibold text-white shadow-xs shadow-teal-700/20 dark:shadow-none hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                                className="min-h-[34px] px-3 py-1 rounded-full bg-accent hover:bg-accent-hover text-xs font-semibold text-white shadow-xs shadow-accent/20 dark:shadow-none hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
                               >
                                 <Pencil className="w-3.5 h-3.5" />
                                 <span>Edit</span>
@@ -506,7 +506,7 @@ export function HistoryView({
             </div>
 
             {/* Mobile List */}
-            <div className="md:hidden divide-y divide-slate-200 dark:divide-zinc-800/90">
+            <div className="md:hidden divide-y divide-line">
               {filteredReports.map((rep) => {
                 const editable = canEditReport(rep, currentUser);
                 const durationShifts = durationByReportId.get(rep.id);
@@ -517,11 +517,11 @@ export function HistoryView({
                       type="button"
                       onClick={() => onSelectReport(rep)}
                       aria-label={`Buka detail laporan ${rep.machine || 'Umum'} ${rep.shift} ${formatDisplayDate(rep.reportDate)}`}
-                      className="w-full text-left space-y-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                      className="w-full text-left space-y-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
-                      <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-zinc-400">
+                      <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                         <div className="min-w-0 truncate">
-                          <span className="font-semibold text-slate-900 dark:text-zinc-100">
+                          <span className="font-semibold text-ink">
                             {rep.shift}
                           </span>
                           <span aria-hidden="true"> · </span>
@@ -533,17 +533,17 @@ export function HistoryView({
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-mono text-sm font-bold text-teal-700 dark:text-dark-accent">
+                        <p className="font-mono text-sm font-bold text-accent-text">
                           {rep.machine || 'Umum / Non-Mesin'}
                           {durationShifts !== undefined && (
-                            <span className="text-slate-500 dark:text-zinc-400 font-medium text-xs">
+                            <span className="text-ink-muted font-medium text-xs">
                               {' '}
                               · Total: {durationShifts} Shift
                             </span>
                           )}
                         </p>
                         {rep.isCompleted && (
-                          <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300/90">
+                          <span className="text-xs font-semibold text-[#115E46] dark:text-[#8CD9BC]">
                             Selesai (OK)
                           </span>
                         )}
@@ -559,14 +559,14 @@ export function HistoryView({
                         </div>
                       )}
 
-                      <p className="text-sm text-slate-900 dark:text-zinc-100 leading-relaxed line-clamp-3">
+                      <p className="text-sm text-ink leading-relaxed line-clamp-3">
                         {formatReportInformationDisplay(rep.information)}
                       </p>
 
                       {(rep.leakLine || rep.followUp || rep.palletLocation) && (
-                        <div className="text-xs text-slate-500 dark:text-zinc-400 space-y-0.5">
+                        <div className="text-xs text-ink-muted space-y-0.5">
                           {rep.leakLine && (
-                            <p className="font-mono font-semibold text-rose-700 dark:text-rose-300">
+                            <p className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
                               Line Bocor: {rep.leakLine}
                             </p>
                           )}
@@ -578,9 +578,9 @@ export function HistoryView({
                       )}
                     </button>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800/70 text-xs text-slate-500 dark:text-zinc-400">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-line text-xs text-ink-muted">
                       <div className="min-w-0 truncate">
-                        <span className="font-medium text-slate-700 dark:text-zinc-300">
+                        <span className="font-medium text-ink">
                           {rep.createdByName}
                         </span>
                         <span aria-hidden="true"> · </span>
@@ -593,13 +593,13 @@ export function HistoryView({
                           <button
                             type="button"
                             onClick={() => onEditReport(rep)}
-                            className="min-h-[36px] px-3.5 py-1 rounded-full bg-teal-700 hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 text-white font-semibold shadow-sm shadow-teal-700/20 dark:shadow-none active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                            className="min-h-[36px] px-3.5 py-1 rounded-full bg-accent hover:bg-accent-hover text-white font-semibold shadow-sm shadow-accent/20 dark:shadow-none active:scale-[0.97] inline-flex items-center gap-1 transition-all"
                           >
                             <Pencil className="w-3 h-3" />
                             <span>Edit</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-teal-700 dark:text-dark-accent">
+                          <span className="text-[11px] font-medium text-accent-text">
                             Ketuk kartu →
                           </span>
                         )}

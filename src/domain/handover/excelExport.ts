@@ -534,12 +534,70 @@ export function buildHandoverWorkbook(
   return wb;
 }
 
+const FROZEN_TOP_TWO_ROWS_VIEW_XML =
+  '<sheetViews><sheetView workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A3" sqref="A3"/></sheetView></sheetViews>';
+
+function injectFreezePaneXml(rawBytes: Uint8Array): Uint8Array {
+  const cfb = XLSX.CFB.read(rawBytes, { type: 'array' });
+  const paths: string[] = Array.isArray(cfb?.FullPaths) ? cfb.FullPaths : [];
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+
+  for (let i = 0; i < paths.length; i += 1) {
+    const p = paths[i];
+    if (!p || !/xl\/worksheets\/sheet\d+\.xml$/i.test(p)) continue;
+    const entry = cfb.FileIndex?.[i];
+    if (!entry?.content) continue;
+    const contentArr = Array.isArray(entry.content)
+      ? new Uint8Array(entry.content)
+      : new Uint8Array(entry.content);
+    const xml = decoder.decode(contentArr);
+    const patchedXml = xml.replace(
+      /<sheetViews>[\s\S]*?<\/sheetViews>/,
+      FROZEN_TOP_TWO_ROWS_VIEW_XML
+    );
+    if (patchedXml !== xml) {
+      const encoded = encoder.encode(patchedXml);
+      entry.content = Array.from(encoded);
+      entry.size = encoded.length;
+    }
+  }
+
+  const out = XLSX.CFB.write(cfb, { type: 'array', fileType: 'zip' });
+  return out instanceof Uint8Array ? out : new Uint8Array(out);
+}
+
+export function serializeHandoverWorkbook(wb: WorkBook): Uint8Array {
+  const raw = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as number[] | Uint8Array;
+  const rawBytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  return injectFreezePaneXml(rawBytes);
+}
+
 export function downloadHandoverExcel(
   reports: HandoverReport[],
   filename: string = buildHandoverFilename(),
   allReportsForDuration?: HandoverReport[]
 ): { filename: string; rowCount: number } {
   const wb = buildHandoverWorkbook(reports, allReportsForDuration);
-  XLSX.writeFile(wb, filename);
+  const bytes = serializeHandoverWorkbook(wb);
+
+  if (typeof document !== 'undefined' && typeof URL !== 'undefined') {
+    const blob = new Blob([new Uint8Array(bytes)], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else {
+    XLSX.writeFile(wb, filename);
+  }
+
   return { filename, rowCount: reports.length };
 }
+

@@ -29,8 +29,8 @@ export function BrandLogo({
         rx="7.5"
         className={
           isLight
-            ? 'fill-white stroke-teal-200 dark:fill-[#1D222B] dark:stroke-zinc-700'
-            : 'fill-teal-700 stroke-transparent dark:fill-teal-700 dark:stroke-teal-600/40'
+            ? 'fill-surface stroke-accent-border'
+            : 'fill-accent stroke-accent-border/40'
         }
         strokeWidth="1"
       />
@@ -38,8 +38,8 @@ export function BrandLogo({
         d="M8 21V11L13.5 17L19 11V21"
         className={
           isLight
-            ? 'stroke-teal-700 dark:stroke-zinc-100'
-            : 'stroke-white dark:stroke-white'
+            ? 'stroke-accent-text'
+            : 'stroke-white'
         }
         strokeWidth="2.4"
         strokeLinecap="round"
@@ -49,8 +49,8 @@ export function BrandLogo({
         d="M21.5 21H24.5"
         className={
           isLight
-            ? 'stroke-teal-600 dark:stroke-dark-accent'
-            : 'stroke-teal-200 dark:stroke-teal-200'
+            ? 'stroke-accent-text'
+            : 'stroke-[#99F6E4]'
         }
         strokeWidth="2.6"
         strokeLinecap="round"

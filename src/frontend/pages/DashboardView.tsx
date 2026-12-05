@@ -37,32 +37,32 @@ const CATEGORY_HEADER_STYLES: Record<
   }
 > = {
   OVERHAUL: {
-    headerBg: 'bg-amber-800 dark:bg-amber-950/95 border-b border-amber-900 dark:border-amber-800/70',
-    titleText: 'text-white dark:text-amber-100',
-    countText: 'text-amber-100/90 dark:text-amber-200/80',
+    headerBg: 'bg-[#3E3022] dark:bg-[#2A2218] border-b border-[#2D2218] dark:border-[#493A28]',
+    titleText: 'text-[#FDF9F3] dark:text-[#F5DEC0]',
+    countText: 'text-[#EBD8BF] dark:text-[#DFC29B]',
     addBtn:
-      'bg-amber-900/60 hover:bg-amber-900 text-white border border-amber-600/70 dark:bg-amber-900/50 dark:hover:bg-amber-800/70 dark:text-amber-100 dark:border-amber-700/70',
+      'bg-[#2C2117]/75 hover:bg-[#231A12] text-[#FDF9F3] border border-[#725B42] dark:bg-[#3A2E21] dark:hover:bg-[#493A29] dark:text-[#F5DEC0] dark:border-[#5D4B34]',
   },
   'STABILITY TINGGI': {
-    headerBg: 'bg-sky-800 dark:bg-sky-950/95 border-b border-sky-900 dark:border-sky-800/70',
-    titleText: 'text-white dark:text-sky-100',
-    countText: 'text-sky-100/90 dark:text-sky-200/80',
+    headerBg: 'bg-[#164A56] dark:bg-[#142B33] border-b border-[#103841] dark:border-[#234855]',
+    titleText: 'text-[#F2FAFC] dark:text-[#BBE4EE]',
+    countText: 'text-[#C6E8F0] dark:text-[#96CCD9]',
     addBtn:
-      'bg-sky-900/60 hover:bg-sky-900 text-white border border-sky-600/70 dark:bg-sky-900/50 dark:hover:bg-sky-800/70 dark:text-sky-100 dark:border-sky-700/70',
+      'bg-[#103841]/75 hover:bg-[#0B2B32] text-[#F2FAFC] border border-[#2C7283] dark:bg-[#1C3B46] dark:hover:bg-[#244A58] dark:text-[#BBE4EE] dark:border-[#2F5E6F]',
   },
   'CASE PERBAIKAN PART': {
-    headerBg: 'bg-teal-800 dark:bg-teal-950/95 border-b border-teal-900 dark:border-teal-800/70',
-    titleText: 'text-white dark:text-teal-100',
-    countText: 'text-teal-100/90 dark:text-teal-200/80',
+    headerBg: 'bg-accent dark:bg-[#13322F] border-b border-[#0A5953] dark:border-[#22544E]',
+    titleText: 'text-white dark:text-[#A9DFD8]',
+    countText: 'text-[#D6F3EE] dark:text-[#86C7BE]',
     addBtn:
-      'bg-teal-900/60 hover:bg-teal-900 text-white border border-teal-600/70 dark:bg-teal-900/50 dark:hover:bg-teal-800/70 dark:text-teal-100 dark:border-teal-700/70',
+      'bg-[#0A5953]/75 hover:bg-[#084742] text-white border border-[#299389] dark:bg-[#1B4440] dark:hover:bg-[#235651] dark:text-[#A9DFD8] dark:border-[#2C6B63]',
   },
   'COMMISSIONING / TRIAL / CHANGE OVER': {
-    headerBg: 'bg-slate-800 dark:bg-zinc-900 border-b border-slate-900 dark:border-zinc-700/80',
-    titleText: 'text-white dark:text-zinc-100',
-    countText: 'text-slate-200 dark:text-zinc-300',
+    headerBg: 'bg-[#283B38] dark:bg-[#1D282A] border-b border-[#1C2B28] dark:border-[#304144]',
+    titleText: 'text-[#F2F7F6] dark:text-[#D5E2E0]',
+    countText: 'text-[#C8D9D6] dark:text-[#A4B8B5]',
     addBtn:
-      'bg-slate-700/80 hover:bg-slate-700 text-white border border-slate-500/70 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-100 dark:border-zinc-600',
+      'bg-[#1D2C29]/75 hover:bg-[#15211F] text-[#F2F7F6] border border-[#47635F] dark:bg-[#273639] dark:hover:bg-[#324548] dark:text-[#D5E2E0] dark:border-[#3E5458]',
   },
 };
 
@@ -109,7 +109,7 @@ export function DashboardView({
         key={category}
         aria-label={category}
         data-testid={`category-card-${category}`}
-        className="w-full bg-white dark:bg-[#14171D]"
+        className="w-full bg-surface"
       >
         {/* Level 1: High-Contrast Category Header Band */}
         <div
@@ -143,25 +143,23 @@ export function DashboardView({
         </div>
 
         {/* Machine Blocks */}
-        <div className="divide-y-2 divide-slate-300 dark:divide-zinc-700/80">
+        <div className="divide-y-2 divide-line-strong">
           {machineGroups.map((group) => (
             <div key={group.machineName}>
               {/* Level 2: Machine Identity Band (Clear Surface Contrast Over Shift Rows) */}
               <div
                 className={`px-4 sm:px-5 py-2.5 border-b flex items-center justify-between gap-3 ${
                   group.isCompleted
-                    ? 'bg-emerald-100/90 dark:bg-emerald-950/55 border-emerald-200 dark:border-emerald-800/70'
-                    : !group.hasStartedRepair
-                      ? 'bg-slate-200/85 dark:bg-[#222733] border-slate-300/90 dark:border-zinc-700/80'
-                      : 'bg-slate-200/75 dark:bg-[#1E232E] border-slate-300/80 dark:border-zinc-700/80'
+                    ? 'bg-[#E2F2EC] dark:bg-[#132922] border-[#BBDCD0] dark:border-[#234B3E]'
+                    : 'bg-elevated border-line-strong'
                 }`}
               >
                 <span
                   data-machine-status={group.isCompleted ? 'ok' : 'in-progress'}
                   className={`font-mono text-base font-extrabold tracking-tight truncate ${
                     group.isCompleted
-                      ? 'text-emerald-950 dark:text-emerald-200'
-                      : 'text-slate-950 dark:text-white'
+                      ? 'text-[#0E3A2D] dark:text-[#9CE0C8]'
+                      : 'text-ink'
                   }`}
                 >
                   {group.machineName}
@@ -169,10 +167,10 @@ export function DashboardView({
                 <span
                   className={`text-xs font-bold tabular-nums shrink-0 ${
                     group.isCompleted
-                      ? 'text-emerald-800 dark:text-emerald-300'
+                      ? 'text-[#115E46] dark:text-[#8CD9BC]'
                       : !group.hasStartedRepair
-                        ? 'text-slate-700 dark:text-zinc-300'
-                        : 'text-amber-800 dark:text-amber-300'
+                        ? 'text-ink-muted'
+                        : 'text-[#8A5311] dark:text-[#F0C67F]'
                   }`}
                 >
                   {group.isCompleted
@@ -185,24 +183,24 @@ export function DashboardView({
                 </span>
               </div>
 
-              {/* Level 3: Shift Rows (Compact Left Shift Rail + Clean White/Dark Content Panel) */}
-              <div className="divide-y divide-slate-200 dark:divide-zinc-800/90">
+              {/* Level 3: Shift Rows (Compact Left Shift Rail + Clean Surface Content Panel) */}
+              <div className="divide-y divide-line">
                 {group.rows.map((row) => {
                   const shiftRailBg = row.isOk
-                    ? 'bg-emerald-50 dark:bg-emerald-950/35'
+                    ? 'bg-[#EBF6F1] dark:bg-[#142720]'
                     : row.isRunningShift
-                      ? 'bg-teal-50/90 dark:bg-teal-950/40'
+                      ? 'bg-accent-soft'
                       : row.isCarryOver
-                        ? 'bg-amber-50/70 dark:bg-amber-950/25'
-                        : 'bg-slate-100/80 dark:bg-[#191D26]';
+                        ? 'bg-[#FBF3E4] dark:bg-[#272014]'
+                        : 'bg-subtle';
 
                   const contentBg = row.isOk
-                    ? 'bg-emerald-50/40 dark:bg-emerald-950/15'
-                    : 'bg-white dark:bg-[#14171D]';
+                    ? 'bg-[#F4FAF7] dark:bg-[#111F1B]'
+                    : 'bg-surface';
 
                   const reportHoverClass = row.isOk
-                    ? 'hover:bg-emerald-100/50 dark:hover:bg-emerald-950/35'
-                    : 'hover:bg-slate-50 dark:hover:bg-[#1C2029]';
+                    ? 'hover:bg-[#E7F4EE] dark:hover:bg-[#162B24]'
+                    : 'hover:bg-hover';
 
                   return (
                     <div
@@ -212,15 +210,15 @@ export function DashboardView({
                     >
                       {/* Compact Fixed-Width Shift Column */}
                       <div
-                        className={`w-24 sm:w-28 shrink-0 px-3.5 sm:px-4 py-3 border-r border-slate-200 dark:border-zinc-800/90 flex flex-col justify-center gap-0.5 ${shiftRailBg}`}
+                        className={`w-24 sm:w-28 shrink-0 px-3.5 sm:px-4 py-3 border-r border-line flex flex-col justify-center gap-0.5 ${shiftRailBg}`}
                       >
                         <span
                           className={`text-xs sm:text-sm font-bold whitespace-nowrap ${
                             row.isOk
-                              ? 'text-emerald-950 dark:text-emerald-200'
+                              ? 'text-[#0E3A2D] dark:text-[#9CE0C8]'
                               : row.isRunningShift
-                                ? 'text-teal-800 dark:text-teal-300'
-                                : 'text-slate-900 dark:text-zinc-100'
+                                ? 'text-accent-text'
+                                : 'text-ink'
                           }`}
                         >
                           {row.shift}
@@ -229,10 +227,10 @@ export function DashboardView({
                           <span
                             className={`text-[11px] font-semibold leading-tight ${
                               row.isOk
-                                ? 'text-emerald-700 dark:text-emerald-300'
+                                ? 'text-[#115E46] dark:text-[#8CD9BC]'
                                 : row.isRunningShift
-                                  ? 'text-teal-700 dark:text-dark-accent'
-                                  : 'text-amber-700 dark:text-amber-300'
+                                  ? 'text-accent-text'
+                                  : 'text-[#8A5311] dark:text-[#F0C67F]'
                             }`}
                           >
                             {row.isOk
@@ -247,7 +245,7 @@ export function DashboardView({
                       {/* Shift Report Content Column */}
                       <div className="flex-1 min-w-0 flex items-stretch">
                         {row.reports.length > 0 ? (
-                          <div className="flex-1 min-w-0 divide-y divide-slate-200/80 dark:divide-zinc-800/80">
+                          <div className="flex-1 min-w-0 divide-y divide-line">
                             {row.reports.map((rep) => {
                               const badge = formatWorkflowBadge(rep);
                               return (
@@ -267,14 +265,14 @@ export function DashboardView({
                                     </div>
                                   )}
 
-                                  <p className="text-sm font-medium text-slate-950 dark:text-zinc-100 leading-snug whitespace-pre-wrap break-words">
+                                  <p className="text-sm font-medium text-ink leading-snug whitespace-pre-wrap break-words">
                                     {formatReportInformationDisplay(rep.information)}
                                   </p>
 
                                   {(rep.leakLine || rep.followUp || rep.palletLocation) && (
-                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 dark:text-zinc-400">
+                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
                                       {rep.leakLine && (
-                                        <span className="font-mono font-semibold text-rose-700 dark:text-rose-300">
+                                        <span className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
                                           Line Bocor: {rep.leakLine}
                                         </span>
                                       )}
@@ -282,7 +280,7 @@ export function DashboardView({
                                         <span aria-hidden="true">·</span>
                                       )}
                                       {rep.followUp && (
-                                        <span className="text-teal-800 dark:text-dark-accent font-medium break-words">
+                                        <span className="text-accent-text font-medium break-words">
                                           {rep.followUp}
                                         </span>
                                       )}
@@ -290,7 +288,7 @@ export function DashboardView({
                                         <span aria-hidden="true">·</span>
                                       )}
                                       {rep.palletLocation && (
-                                        <span className="font-mono text-slate-700 dark:text-zinc-300">
+                                        <span className="font-mono text-ink-muted">
                                           Palet: {rep.palletLocation}
                                         </span>
                                       )}
@@ -310,7 +308,7 @@ export function DashboardView({
                                     machine: group.rawMachine ?? '',
                                   })
                                 }
-                                className="w-full min-h-[38px] px-4 sm:px-5 py-2 text-left text-xs text-teal-800 dark:text-dark-accent font-semibold hover:bg-teal-50/70 dark:hover:bg-teal-900/25 transition-colors flex items-center gap-1.5"
+                                className="w-full min-h-[38px] px-4 sm:px-5 py-2 text-left text-xs text-accent-text font-semibold hover:bg-accent-soft transition-colors flex items-center gap-1.5"
                               >
                                 <Plus className="w-3.5 h-3.5" />
                                 <span>Update baru</span>
@@ -328,13 +326,13 @@ export function DashboardView({
                                 machine: group.rawMachine ?? '',
                               })
                             }
-                            className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs sm:text-sm text-teal-800 dark:text-dark-accent font-semibold hover:bg-teal-50/60 dark:hover:bg-teal-900/25 transition-colors flex items-center gap-1.5"
+                            className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs sm:text-sm text-accent-text font-semibold hover:bg-accent-soft transition-colors flex items-center gap-1.5"
                           >
                             <Plus className="w-3.5 h-3.5 shrink-0" />
                             <span>Isi {row.shift}</span>
                           </button>
                         ) : (
-                          <div className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs text-slate-500 dark:text-zinc-500 flex items-center">
+                          <div className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs text-ink-subtle flex items-center">
                             <span>Belum ada update</span>
                           </div>
                         )}
@@ -351,21 +349,21 @@ export function DashboardView({
   }
 
   return (
-    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
+    <div className="w-full divide-y divide-line">
       {loading ? (
-        <div className="bg-white dark:bg-[#161920] py-12 px-4 text-center text-sm text-slate-500 dark:text-zinc-400">
+        <div className="bg-surface py-12 px-4 text-center text-sm text-ink-muted">
           Memuat catatan handover hari ini...
         </div>
       ) : totalActiveMachines === 0 ? (
-        <div className="bg-white dark:bg-[#161920] p-6 sm:p-10 text-center space-y-4">
-          <div className="w-11 h-11 rounded-lg bg-teal-50 dark:bg-teal-900/25 text-teal-700 dark:text-dark-accent flex items-center justify-center mx-auto">
+        <div className="bg-surface p-6 sm:p-10 text-center space-y-4">
+          <div className="w-11 h-11 rounded-lg bg-accent-soft text-accent-text border border-accent-border flex items-center justify-center mx-auto">
             <ClipboardList className="w-5 h-5" />
           </div>
           <div className="max-w-md mx-auto space-y-1">
-            <h2 className="text-base font-bold text-slate-900 dark:text-zinc-100">
+            <h2 className="text-base font-bold text-ink">
               Belum Ada Mesin Aktif Hari Ini
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 leading-relaxed">
+            <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
               Semua kasus sebelumnya sudah selesai atau belum ada laporan untuk shift berjalan.
               Pilih kategori di bawah untuk mulai mencatat.
             </p>
@@ -382,7 +380,7 @@ export function DashboardView({
                     category,
                   })
                 }
-                className="min-h-[40px] px-4 py-2 rounded-lg border border-teal-200 dark:border-zinc-700 bg-teal-50/70 dark:bg-[#1D212A] hover:bg-teal-100/80 dark:hover:bg-[#252A35] text-xs font-semibold text-teal-800 dark:text-dark-accent inline-flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                className="min-h-[40px] px-4 py-2 rounded-lg border border-accent-border bg-accent-soft hover:bg-elevated text-xs font-semibold text-accent-text inline-flex items-center gap-1.5 transition-colors active:scale-[0.98]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{category}</span>
@@ -391,15 +389,15 @@ export function DashboardView({
           </div>
         </div>
       ) : (
-        <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/90">
+        <div className="w-full divide-y divide-line">
           {/* Active Category Sections — Full-Width Edge-to-Edge */}
           {hasOverhaulActive && (
-            <div data-testid="dashboard-col-overhaul" className="divide-y divide-slate-200 dark:divide-zinc-800/90">
+            <div data-testid="dashboard-col-overhaul" className="divide-y divide-line">
               {renderCategoryCard('OVERHAUL')}
             </div>
           )}
           {activeOtherCategories.length > 0 && (
-            <div data-testid="dashboard-col-others" className="divide-y divide-slate-200 dark:divide-zinc-800/90">
+            <div data-testid="dashboard-col-others" className="divide-y divide-line">
               {activeOtherCategories.map((category) => renderCategoryCard(category))}
             </div>
           )}
@@ -408,9 +406,9 @@ export function DashboardView({
           {emptyCategories.length > 0 && (
             <section
               aria-label="Tambah ke kategori lain"
-              className="bg-white dark:bg-[#161920] px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
+              className="bg-surface px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2.5"
             >
-              <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+              <span className="text-xs font-semibold text-ink-muted">
                 Kategori kosong — tambah cepat:
               </span>
               <div className="flex flex-wrap items-center gap-2">
@@ -426,9 +424,9 @@ export function DashboardView({
                         category,
                       })
                     }
-                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700/80 bg-slate-50/70 dark:bg-[#1D212A] hover:border-teal-300 dark:hover:border-teal-700/80 hover:bg-teal-50/60 dark:hover:bg-[#252A35] text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:text-teal-800 dark:hover:text-dark-accent inline-flex items-center gap-1 transition-colors active:scale-[0.97] whitespace-nowrap"
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg border border-line-strong bg-subtle hover:border-accent-border hover:bg-accent-soft text-xs font-semibold text-ink-muted hover:text-accent-text inline-flex items-center gap-1 transition-colors active:scale-[0.97] whitespace-nowrap"
                   >
-                    <Plus className="w-3.5 h-3.5 text-teal-700 dark:text-dark-accent shrink-0" />
+                    <Plus className="w-3.5 h-3.5 text-accent-text shrink-0" />
                     <span>{category}</span>
                   </button>
                 ))}
