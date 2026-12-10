@@ -104,6 +104,10 @@ export const APK_MACHINES = [
   'APK 63',
 ] as const;
 
+export const APLS_MACHINES = [
+  'APLS 45-8L',
+] as const;
+
 export const OTHER_MACHINES = [
   'C1',
   'C2',
@@ -123,6 +127,7 @@ export const OTHER_MACHINES = [
 export const MACHINE_OPTIONS = [
   ...AST_MACHINES,
   ...APK_MACHINES,
+  ...APLS_MACHINES,
   ...OTHER_MACHINES,
 ] as const;
 

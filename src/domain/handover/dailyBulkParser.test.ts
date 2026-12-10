@@ -636,5 +636,30 @@ stability 4&8 jam OK.`;
   assert.equal(durations[0].totalStability, 2);
 });
 
+test('Jenis mesin APLS dan mesin APLS 45-8L terdaftar serta terparsir standar', async () => {
+  const { APLS_MACHINES, MACHINE_OPTIONS } = await import('../../shared/types/handover');
 
+  assert.equal(APLS_MACHINES.includes('APLS 45-8L'), true);
+  assert.equal(MACHINE_OPTIONS.includes('APLS 45-8L'), true);
 
+  const exact = normalizeMachineName('APLS 45-8L');
+  assert.equal(exact?.machine, 'APLS 45-8L');
+  assert.equal(exact?.matchedStandard, true);
+
+  const spaced = normalizeMachineName('apls 45 8l');
+  assert.equal(spaced?.machine, 'APLS 45-8L');
+  assert.equal(spaced?.matchedStandard, true);
+
+  const dashedWithNote = normalizeMachineName('1. APLS-45-8L (trial running)');
+  assert.equal(dashedWithNote?.machine, 'APLS 45-8L');
+  assert.equal(dashedWithNote?.matchedStandard, true);
+  assert.equal(dashedWithNote?.contextNote, 'trial running');
+
+  const bulkText = `OVERHAUL
+1. APLS 45 8L
+Shift 1 : setting heater OK`;
+  const parsed = parseDailyBulkReport(bulkText, [], '2026-12-10');
+  assert.equal(parsed.items.length, 1);
+  assert.equal(parsed.items[0].input.machine, 'APLS 45-8L');
+  assert.equal(parsed.items[0].machineKnown, true);
+});

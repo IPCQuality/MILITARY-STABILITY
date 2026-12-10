@@ -1,6 +1,7 @@
 import {
   AST_MACHINES,
   APK_MACHINES,
+  APLS_MACHINES,
   CATEGORIES,
   MACHINE_OPTIONS,
   OTHER_MACHINES,
@@ -320,6 +321,33 @@ export function normalizeMachineName(rawText: string): NormalizedMachineResult |
     return {
       machine: found ?? candidate,
       matchedStandard: Boolean(found),
+      contextNote,
+      trailingText: rest,
+    };
+  }
+
+  // APLS: contoh "APLS 45-8L", "APLS 45 8L", "APLS-45-8L"
+  const aplsMatch = stripped.match(
+    /^(APLS)\s*[-]?\s*(\d+)\s*[-,\s]\s*(\d+\s*L)\b(.*)$/i
+  );
+  if (aplsMatch) {
+    const num = aplsMatch[2];
+    const lane = aplsMatch[3].replace(/\s+/g, '').toUpperCase();
+    const candidateStandard = `APLS ${num}-${lane}`;
+    const foundStandard = APLS_MACHINES.find(
+      (m) => m.toUpperCase() === candidateStandard.toUpperCase()
+    );
+    const machine = foundStandard ?? candidateStandard;
+    let rest = aplsMatch[4].trim();
+    let contextNote = '';
+    const parenMatch = rest.match(/^\(([^)]+)\)\s*(.*)$/);
+    if (parenMatch) {
+      contextNote = parenMatch[1].trim();
+      rest = parenMatch[2].trim();
+    }
+    return {
+      machine,
+      matchedStandard: Boolean(foundStandard),
       contextNote,
       trailingText: rest,
     };
@@ -1525,8 +1553,8 @@ export function parseDailyBulkReport(
       // Cek baris Mesin baru (hanya jika bukan di dalam isi shift atau memang diawali kode mesin / nomor urut)
       const looksLikeShiftDetailBullet =
         currentShift !== null &&
-        /^[-•*]\s*(?!\d+[.,)]*\s*(?:AST|APK|C\d|K\d|M\d|X\d))/i.test(trimmed) &&
-        !/^(?:[-•*]\s*)?\d+\s*[,.)]*\s*(?:AST|APK)\b/i.test(trimmed);
+        /^[-•*]\s*(?!\d+[.,)]*\s*(?:AST|APK|APLS|C\d|K\d|M\d|X\d))/i.test(trimmed) &&
+        !/^(?:[-•*]\s*)?\d+\s*[,.)]*\s*(?:AST|APK|APLS)\b/i.test(trimmed);
 
       if (!looksLikeShiftDetailBullet) {
         const machineMatch = normalizeMachineName(trimmed);

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import {
   APK_MACHINES,
+  APLS_MACHINES,
   AST_MACHINES,
   MACHINE_OPTIONS,
   OTHER_MACHINES,
@@ -99,6 +100,11 @@ export function MachinePicker({
       groups.push({ label: `Seri APK (${apk.length})`, items: [...apk] });
     }
 
+    const apls = APLS_MACHINES.filter((m) => match(m));
+    if (apls.length > 0) {
+      groups.push({ label: `Seri APLS (${apls.length})`, items: [...apls] });
+    }
+
     const other = OTHER_MACHINES.filter((m) => match(m));
     if (other.length > 0) {
       groups.push({ label: `Lainnya (${other.length})`, items: [...other] });
@@ -165,7 +171,7 @@ export function MachinePicker({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari mesin (misal: AST 25, APK 19, K1)..."
+                placeholder="Cari mesin (misal: AST 25, APK 19, APLS 45, K1)..."
                 aria-label="Cari kode mesin"
                 className="w-full min-h-[36px] pl-8 pr-8 py-1.5 text-xs sm:text-sm border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
