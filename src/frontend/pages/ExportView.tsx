@@ -162,7 +162,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
           <div className="px-4 sm:px-5 py-3">
             <div
               role="status"
-              className={`animate-toast-enter p-3.5 rounded-xl border text-sm ${
+              className={`animate-toast-enter p-3.5 rounded-xl border shadow-sm text-sm ${
                 statusMsg.ok
                   ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                   : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -174,7 +174,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         )}
 
         {/* Summary Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-subtle">
+        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-subtle shadow-xs dark:shadow-black/25">
           <div className="px-4 sm:px-5 py-3.5">
             <p className="text-xs text-ink-muted">Baris Laporan</p>
             <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
@@ -182,7 +182,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             </p>
           </div>
           <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-ink-muted">Total Case</p>
+            <p className="text-xs text-ink-muted">Total Kasus</p>
             <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
               {exportMetrics.totalCases}
             </p>
@@ -193,7 +193,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
               {exportMetrics.totalMilitary}
             </p>
             <p className="text-[11px] text-ink-muted tabular-nums">
-              Akumulasi {exportMetrics.totalCases} case
+              Akumulasi {exportMetrics.totalCases} kasus
             </p>
           </div>
           <div className="px-4 sm:px-5 py-3.5">
@@ -205,7 +205,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             </p>
             {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
               <p className="text-[11px] text-ink-muted tabular-nums">
-                ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} case)
+                ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} kasus)
               </p>
             )}
           </div>
@@ -226,7 +226,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
             type="button"
             disabled={exporting || previewRows.length === 0}
             onClick={handleExportExcel}
-            className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/20 dark:shadow-none hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
           >
             {exporting ? (
               <RefreshCw className="w-4 h-4 animate-spin" />

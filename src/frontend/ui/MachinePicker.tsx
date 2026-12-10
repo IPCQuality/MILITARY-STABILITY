@@ -128,7 +128,7 @@ export function MachinePicker({
         aria-expanded={open}
         aria-required={required}
         onClick={() => setOpen((prev) => !prev)}
-        className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border rounded-xl bg-input flex items-center justify-between gap-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent ${
+        className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border rounded-xl bg-input shadow-xs dark:shadow-black/25 flex items-center justify-between gap-2 text-left transition-all focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent ${
           open
             ? 'border-accent ring-2 ring-accent/20'
             : 'border-line-strong hover:border-ink-subtle'
@@ -160,7 +160,7 @@ export function MachinePicker({
         <div
           role="listbox"
           aria-label="Daftar Pilihan Mesin"
-          className="absolute left-0 right-0 mt-1.5 z-40 bg-surface rounded-xl border border-line-strong shadow-lg shadow-[#0D1213]/15 dark:shadow-black/55 overflow-hidden"
+          className="absolute left-0 right-0 mt-1.5 z-40 bg-surface rounded-xl border border-line-strong shadow-xl shadow-[#0D1213]/15 dark:shadow-black/60 overflow-hidden"
         >
           {/* Search Input */}
           <div className="p-2 border-b border-line bg-subtle">

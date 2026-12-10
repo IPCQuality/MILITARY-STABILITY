@@ -74,7 +74,7 @@ export function ReportDetailModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-xl border border-line shadow-xl dark:shadow-black/50 max-h-[90vh] flex flex-col overflow-hidden"
+        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-xl border border-line shadow-2xl dark:shadow-black/70 max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -106,7 +106,7 @@ export function ReportDetailModal({
                     : 'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]'
                 }`}
               >
-                {report.isCompleted ? 'Selesai (OK)' : 'Berlanjut'}
+                {report.isCompleted ? 'Selesai (OK)' : 'Berjalan'}
               </span>
             </div>
           </div>
@@ -124,7 +124,7 @@ export function ReportDetailModal({
         {/* Body */}
         <div className="p-5 overflow-y-auto overscroll-contain text-sm space-y-4">
           {caseMetrics && (
-            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-subtle border border-line text-center">
+            <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 text-center">
               <div>
                 <span className="text-[10px] sm:text-xs text-ink-muted block">
                   Total Durasi Kasus
@@ -179,7 +179,7 @@ export function ReportDetailModal({
 
             <div className="py-4 first:pt-0 space-y-1.5">
               <h3 className="text-xs font-semibold text-ink-muted">
-                Update Shift / Keterangan
+                Keterangan
               </h3>
               <p className="text-ink whitespace-pre-wrap leading-relaxed">
                 {formatReportInformationDisplay(report.information)}
@@ -189,7 +189,7 @@ export function ReportDetailModal({
             {report.leakLine && (
               <div className="py-4 space-y-1.5">
                 <h3 className="text-xs font-semibold text-ink-muted">
-                  Line / Nozzle Yang Bocor
+                  Line / Nozzle Bocor
                 </h3>
                 <p className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0] whitespace-pre-wrap">
                   {report.leakLine}
@@ -251,7 +251,7 @@ export function ReportDetailModal({
                         key={item.id}
                         className={`p-3 rounded-xl border text-xs transition-colors ${
                           isCurrent
-                            ? 'bg-accent-soft border-accent-border'
+                            ? 'bg-accent-soft border-accent-border shadow-xs dark:shadow-black/25'
                             : 'bg-subtle border-line'
                         }`}
                       >
@@ -301,23 +301,23 @@ export function ReportDetailModal({
               : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
           </p>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs hover:shadow-sm active:scale-[0.97] transition-all"
-            >
-              Tutup
-            </button>
-            {editable && (
               <button
                 type="button"
-                onClick={() => onEdit(report)}
-                className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.97] inline-flex items-center gap-2 transition-all"
+                onClick={onClose}
+                className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] transition-all"
               >
-                <Pencil className="w-4 h-4" />
-                Edit
+                Tutup
               </button>
-            )}
+              {editable && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(report)}
+                  className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.97] inline-flex items-center gap-2 transition-all"
+                >
+                  <Pencil className="w-4 h-4" />
+                  Edit
+                </button>
+              )}
           </div>
         </div>
       </div>

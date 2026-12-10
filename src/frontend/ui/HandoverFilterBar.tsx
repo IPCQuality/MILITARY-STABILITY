@@ -99,7 +99,7 @@ export function HandoverFilterBar({
             value={keyword}
             onChange={(e) => onChange({ keyword: e.target.value })}
             placeholder="Cari mesin, palet, PIC..."
-            className="w-full min-h-[40px] pl-9 pr-8 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+            className="w-full min-h-[40px] pl-9 pr-8 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
           />
           {keyword && (
             <button
@@ -116,11 +116,11 @@ export function HandoverFilterBar({
         <div
           role="group"
           aria-label="Preset rentang tanggal cepat"
-          className="relative grid grid-cols-2 p-1 rounded-xl bg-subtle border border-line w-[124px] sm:w-[164px] shrink-0"
+          className="relative grid grid-cols-2 p-1 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 w-[124px] sm:w-[164px] shrink-0"
         >
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-surface dark:bg-elevated shadow-xs transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+            className={`pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-surface dark:bg-elevated shadow-sm dark:shadow-black/40 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
               isTodayActive || isAllActive ? 'opacity-100' : 'opacity-0'
             }`}
             style={{
@@ -176,7 +176,7 @@ export function HandoverFilterBar({
             type="date"
             value={startDate}
             onChange={(e) => onChange({ date: '', startDate: e.target.value })}
-            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
           />
         </div>
 
@@ -192,7 +192,7 @@ export function HandoverFilterBar({
             type="date"
             value={endDate}
             onChange={(e) => onChange({ date: '', endDate: e.target.value })}
-            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
           />
         </div>
       </div>
@@ -210,7 +210,7 @@ export function HandoverFilterBar({
             id={`${idPrefix}-machine`}
             value={machine || 'ALL'}
             onChange={(e) => onChange({ machine: e.target.value })}
-            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
           >
             <option value="ALL">Semua Mesin</option>
             {activeMachines.length > 0 && (
@@ -250,7 +250,7 @@ export function HandoverFilterBar({
             onChange={(e) =>
               onChange({ category: e.target.value as CategoryType | 'ALL' })
             }
-            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+            className="w-full min-h-[40px] px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
           >
             <option value="ALL">Semua Kategori</option>
             {CATEGORIES.map((c) => (
@@ -270,10 +270,11 @@ export function HandoverFilterBar({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline whitespace-nowrap shrink-0"
+              aria-label="Reset Filter"
+              title="Reset Filter"
+              className="min-w-[34px] min-h-[34px] rounded-full border border-line-strong bg-subtle hover:bg-hover text-ink-muted hover:text-accent-text shadow-xs hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
             >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset Filter</span>
+              <RotateCcw className="w-4 h-4" />
             </button>
           )}
         </div>

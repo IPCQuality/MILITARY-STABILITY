@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Sun,
   User,
+  X,
 } from 'lucide-react';
 import type {
   HandoverFormInput,
@@ -757,14 +758,14 @@ export default function App() {
     return (
       <div className="min-h-screen bg-canvas text-ink flex flex-col justify-center py-8 px-4 sm:px-6">
         <div className="max-w-md w-full mx-auto space-y-4">
-          <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-xs flex items-center justify-between gap-2.5 sm:gap-3">
+          <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45 flex items-center justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
               <BrandLogo size={46} />
               <div className="min-w-0">
                 <p className="text-[11px] font-mono font-semibold tracking-wider text-accent-text uppercase leading-tight">
                   Shift Handover Log
                 </p>
-                <h1 className="mt-1 text-[17px] sm:text-xl font-bold tracking-tight text-ink leading-tight">
+                <h1 className="mt-1 text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
                   MILITARY &amp; STABILITY
                 </h1>
               </div>
@@ -775,13 +776,13 @@ export default function App() {
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
               data-testid="theme-toggle-btn"
-              className="min-h-[36px] min-w-[36px] rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-ink inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
             >
               {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
             </button>
           </div>
 
-          <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-xs">
+          <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45">
             <div className="flex items-start gap-3">
               <div
                 className={`p-2.5 rounded-lg border shrink-0 ${
@@ -855,7 +856,7 @@ export default function App() {
                 type="button"
                 disabled={checkingApproval}
                 onClick={handleRefreshApprovalStatus}
-                className="flex-1 min-h-[44px] px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+                className="flex-1 min-h-[44px] px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
               >
                 <RefreshCw
                   className={`w-4 h-4 ${checkingApproval ? 'animate-spin' : ''}`}
@@ -865,7 +866,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+                className="min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
               >
                 <LogOut className="w-4 h-4" />
                 Keluar
@@ -883,8 +884,8 @@ export default function App() {
       ? 'Menu Admin'
       : activeNav === 'input'
         ? editingReport
-          ? 'Edit Handover'
-          : 'Input Handover'
+          ? 'Edit Laporan'
+          : 'Input Laporan'
         : PRIMARY_TABS.find((t) => t.id === activeNav)?.label ?? 'Beranda';
 
   const isSubPage = activeNav === 'input' || activeNav === 'admin';
@@ -911,14 +912,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 bg-surface border-r border-line z-40">
+      <aside className="hidden md:flex md:w-60 md:flex-col md:fixed md:inset-y-0 bg-surface border-r border-line shadow-[2px_0_16px_rgba(13,18,19,0.04)] dark:shadow-[2px_0_24px_rgba(0,0,0,0.35)] z-40">
         <div className="h-[60px] px-4 border-b border-line flex items-center gap-3 shrink-0">
           <BrandLogo size={36} />
           <div className="min-w-0 leading-tight">
             <p className="text-[10px] font-mono tracking-wider text-ink-muted uppercase truncate">
               Shift Handover
             </p>
-            <span className="block text-sm font-bold tracking-tight text-ink truncate">
+            <span className="font-display block text-sm font-bold tracking-tight text-ink truncate">
               MILITARY &amp; STABILITY
             </span>
           </div>
@@ -928,7 +929,7 @@ export default function App() {
           <div className="relative flex flex-col gap-1.5">
             <div
               aria-hidden="true"
-              className={`pointer-events-none absolute inset-x-0 top-0 h-[44px] rounded-xl bg-accent shadow-sm shadow-accent/20 dark:shadow-none transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+              className={`pointer-events-none absolute inset-x-0 top-0 h-[44px] rounded-xl bg-accent shadow-md shadow-accent/25 dark:shadow-black/45 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                 hasPrimaryActive ? 'opacity-100' : 'opacity-0'
               }`}
               style={{ transform: `translateY(${activePrimaryIndex * 50}px)` }}
@@ -962,7 +963,7 @@ export default function App() {
           </div>
         </nav>
 
-        <div className="p-4 border-t border-line space-y-3">
+        <div className="px-3.5 py-3.5 border-t border-line flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <UserAvatar
               photoURL={currentUser.photoURL}
@@ -982,10 +983,11 @@ export default function App() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full min-h-[40px] px-4 py-2 rounded-full border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            aria-label="Keluar dari akun"
+            title="Keluar dari akun"
+            className="min-w-[38px] min-h-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] hover:border-[#F0C2C8] dark:hover:border-[#4D232A] text-ink-muted hover:text-[#9F2433] dark:hover:text-[#F2A6B0] shadow-xs dark:shadow-black/30 active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Keluar</span>
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </aside>
@@ -993,14 +995,15 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 md:pl-60 flex flex-col min-w-0">
         {/* Fixed Uniform Top Header (Never Scrolls) */}
-        <header className="fixed top-0 left-0 right-0 md:left-60 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-2.5">
+        <header className="fixed top-0 left-0 right-0 md:left-60 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line shadow-sm shadow-[#0D1213]/[0.05] dark:shadow-black/35 px-4 sm:px-6 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
             {isSubPage ? (
               <button
                 type="button"
                 onClick={handleHeaderBack}
                 aria-label="Kembali"
-                className="w-9 h-9 -ml-1.5 rounded-lg hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
+                title="Kembali"
+                className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -1037,7 +1040,7 @@ export default function App() {
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
               data-testid="theme-toggle-btn"
-              className="min-h-[38px] min-w-[38px] px-2.5 py-1.5 rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
             >
               {isDark ? (
                 <Sun className="w-4 h-4 text-accent-text" />
@@ -1054,7 +1057,7 @@ export default function App() {
           {toast && (
             <div
               role="status"
-              className={`animate-toast-enter px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
+              className={`animate-toast-enter px-4 sm:px-5 py-3 border-b shadow-sm text-sm flex items-center justify-between gap-3 ${
                 toast.ok
                   ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                   : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -1064,9 +1067,11 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-xs font-semibold underline shrink-0"
+                aria-label="Tutup notifikasi"
+                title="Tutup"
+                className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center shrink-0 transition-colors"
               >
-                Tutup
+                <X className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -1092,7 +1097,7 @@ export default function App() {
                 {toast && (
                   <div
                     role="status"
-                    className={`animate-toast-enter px-4 sm:px-5 py-3 border-b text-sm flex items-center justify-between gap-3 ${
+                    className={`animate-toast-enter px-4 sm:px-5 py-3 border-b shadow-sm text-sm flex items-center justify-between gap-3 ${
                       toast.ok
                         ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                         : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -1102,9 +1107,11 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setToast(null)}
-                      className="text-xs font-semibold underline shrink-0"
+                      aria-label="Tutup notifikasi"
+                      title="Tutup"
+                      className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-black/5 dark:hover:bg-white/10 inline-flex items-center justify-center shrink-0 transition-colors"
                     >
-                      Tutup
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -1177,8 +1184,9 @@ export default function App() {
         <button
           type="button"
           onClick={openFloatingInput}
-          aria-label="Input Handover Baru"
-          className="animate-modal-up fixed bottom-[72px] right-4 md:bottom-6 md:right-6 z-30 w-13 h-13 rounded-full bg-accent hover:bg-accent-hover hover:scale-[1.04] active:scale-[0.95] text-white shadow-lg shadow-accent/25 dark:shadow-black/45 flex items-center justify-center transition-transform duration-200"
+          aria-label="Input Laporan Baru"
+          title="Input Laporan Baru"
+          className="animate-modal-up fixed bottom-[72px] right-4 md:bottom-6 md:right-6 z-30 w-13 h-13 rounded-full bg-accent hover:bg-accent-hover hover:scale-[1.04] active:scale-[0.95] text-white shadow-lg shadow-accent/30 dark:shadow-black/60 flex items-center justify-center transition-transform duration-200"
         >
           <Plus className="w-6 h-6 stroke-[2.5]" />
         </button>
@@ -1187,7 +1195,7 @@ export default function App() {
       {/* Mobile Full-Width Docked Bottom Navigation Bar with Sliding Dock Indicator */}
       <nav
         aria-label="Navigasi Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line grid grid-cols-4 items-center overflow-hidden"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-4px_16px_rgba(13,18,19,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] grid grid-cols-4 items-center overflow-hidden"
       >
         <div
           aria-hidden="true"

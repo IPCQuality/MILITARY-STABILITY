@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  Check,
   CheckCircle2,
   ClipboardPaste,
   Clock,
@@ -11,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Save,
+  WandSparkles,
   Wrench,
   XCircle,
 } from 'lucide-react';
@@ -619,7 +621,7 @@ export function HandoverFormView({
         >
           Sudah ada <span className="font-semibold">{sameSlotReports.length} laporan</span> untuk{' '}
           <span className="font-mono font-semibold">{machine}</span> pada {shift} ({reportDate}).
-          Jika hanya ingin merevisi, gunakan tombol Edit di Dashboard/History agar data tidak ganda.
+          Jika hanya ingin merevisi, gunakan tombol Edit di Beranda atau Riwayat agar data tidak ganda.
         </div>
       )}
 
@@ -631,7 +633,7 @@ export function HandoverFormView({
         <section className="px-4 sm:px-5 py-4 space-y-4">
           {/* Ringkasan Jadwal (Tanggal & Shift) - Bisa Dibuka Bila Perlu Ubah */}
           <div className="space-y-3">
-            <div className="px-3.5 py-2.5 rounded-xl bg-subtle border border-line flex items-center justify-between gap-3">
+            <div className="px-3.5 py-2.5 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <span className="block text-[11px] font-medium text-ink-muted">
                   Jadwal Laporan
@@ -646,10 +648,16 @@ export function HandoverFormView({
                 <button
                   type="button"
                   aria-expanded={showSchedulePicker}
+                  aria-label={showSchedulePicker ? 'Selesai ubah jadwal' : 'Ubah jadwal laporan'}
+                  title={showSchedulePicker ? 'Selesai' : 'Ubah Jadwal'}
                   onClick={() => setShowSchedulePicker((prev) => !prev)}
-                  className="min-h-[34px] px-3 py-1 rounded-full border border-line-strong bg-surface hover:bg-hover text-xs font-semibold text-accent-text transition-all shrink-0"
+                  className="min-w-[36px] min-h-[36px] rounded-full border border-line-strong bg-surface hover:bg-hover text-accent-text shadow-xs hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
                 >
-                  {showSchedulePicker ? 'Selesai' : 'Ubah'}
+                  {showSchedulePicker ? (
+                    <Check className="w-4 h-4" />
+                  ) : (
+                    <Pencil className="w-4 h-4" />
+                  )}
                 </button>
               )}
             </div>
@@ -694,7 +702,7 @@ export function HandoverFormView({
                         }
                       }
                     }}
-                    className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent ${
+                    className={`w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong rounded-xl shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent ${
                       lockDateAndShiftOnEdit
                         ? 'bg-subtle text-ink-subtle cursor-not-allowed'
                         : 'bg-input text-ink'
@@ -743,10 +751,10 @@ export function HandoverFormView({
                           aria-pressed={active}
                           className={`min-h-[48px] px-2 py-2 rounded-xl border transition-all active:scale-[0.98] text-center ${
                             active
-                              ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
+                              ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
                               : disabled
                                 ? 'bg-canvas text-ink-subtle border-line cursor-not-allowed opacity-70'
-                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                           }`}
                         >
                           <span className="block text-xs sm:text-sm font-semibold">{s}</span>
@@ -786,7 +794,7 @@ export function HandoverFormView({
               id="input-category"
               value={category}
               onChange={(e) => setCategory(e.target.value as CategoryType)}
-              className="w-full min-h-[42px] px-3.5 py-2 text-sm border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+              className="w-full min-h-[42px] px-3.5 py-2 text-sm border border-line-strong rounded-xl bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
             >
               {CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -823,16 +831,16 @@ export function HandoverFormView({
               }}
             />
             {machine && wfContext.lastReport && (
-              <div className="mt-2.5 px-3.5 py-2 rounded-xl bg-subtle border border-line text-xs text-ink-muted flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-semibold text-ink">
+              <div className="mt-2.5 px-3.5 py-2.5 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 text-xs text-ink-muted flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                  <span className="font-semibold text-ink whitespace-nowrap">
                     Riwayat Terakhir:
                   </span>
-                  <span className="font-mono text-ink-muted">
+                  <span className="font-mono text-ink-muted whitespace-nowrap">
                     {wfContext.lastReport.shift} ({formatDisplayDate(wfContext.lastReport.reportDate)})
                   </span>
                   {formatWorkflowBadge(wfContext.lastReport) && (
-                    <span className="font-medium text-accent-text">
+                    <span className="font-medium text-accent-text whitespace-nowrap">
                       · {formatWorkflowBadge(wfContext.lastReport)?.badgeLabel}
                     </span>
                   )}
@@ -890,8 +898,8 @@ export function HandoverFormView({
               aria-pressed={activityStage === 'OH'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
                 activityStage === 'OH'
-                  ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-xs dark:shadow-none'
-                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                  ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-sm shadow-[#283B38]/20 dark:shadow-black/40'
+                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
               }`}
             >
               <PauseCircle className="w-4 h-4 shrink-0" />
@@ -914,8 +922,8 @@ export function HandoverFormView({
               aria-pressed={activityStage === 'REPAIR'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
                 activityStage === 'REPAIR'
-                  ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
-                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                  ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
               }`}
             >
               <Wrench className="w-4 h-4 shrink-0" />
@@ -934,8 +942,8 @@ export function HandoverFormView({
               aria-pressed={activityStage === 'MILITARY'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
                 activityStage === 'MILITARY'
-                  ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
-                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                  ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
               }`}
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
@@ -964,8 +972,8 @@ export function HandoverFormView({
               aria-pressed={activityStage === 'STABILITY'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
                 activityStage === 'STABILITY'
-                  ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
-                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                  ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                  : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
               }`}
             >
               <Clock className="w-4 h-4 shrink-0" />
@@ -1049,8 +1057,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'PENDING'
-                        ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-sm shadow-[#283B38]/20 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <Hourglass className="w-3.5 h-3.5 shrink-0" />
@@ -1067,8 +1075,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'OK'
-                        ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1088,8 +1096,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'LEAK'
-                        ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-sm shadow-[#B42334]/25 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <XCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1162,7 +1170,7 @@ export function HandoverFormView({
                         htmlFor="input-military-leak-line"
                         className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
                       >
-                        Line / Nozzle Yang Bocor
+                        Line / Nozzle Bocor
                       </label>
                       <input
                         id="input-military-leak-line"
@@ -1242,8 +1250,8 @@ export function HandoverFormView({
                             }}
                             className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                               is4hActive
-                                ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
-                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                                ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                             }`}
                           >
                             <Clock className="w-4 h-4 shrink-0" />
@@ -1271,8 +1279,8 @@ export function HandoverFormView({
                             }}
                             className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                               is8hActive
-                                ? 'bg-accent text-white border-accent shadow-xs dark:shadow-none'
-                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                                ? 'bg-accent text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                                : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                             }`}
                           >
                             <Clock className="w-4 h-4 shrink-0" />
@@ -1309,8 +1317,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'PENDING'
-                        ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-sm shadow-[#283B38]/20 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <Hourglass className="w-3.5 h-3.5 shrink-0" />
@@ -1336,8 +1344,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'OK'
-                        ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
@@ -1359,8 +1367,8 @@ export function HandoverFormView({
                     }}
                     className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'LEAK'
-                        ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-xs dark:shadow-none'
-                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs hover:shadow-sm hover:bg-hover'
+                        ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-sm shadow-[#B42334]/25 dark:shadow-black/40'
+                        : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
                     }`}
                   >
                     <XCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1376,7 +1384,7 @@ export function HandoverFormView({
                       htmlFor="input-stability-leak-line"
                       className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
                     >
-                      Line / Nozzle Yang Bocor
+                      Line / Nozzle Bocor
                     </label>
                     <input
                       id="input-stability-leak-line"
@@ -1414,7 +1422,7 @@ export function HandoverFormView({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-ink-muted">
-                  Keterangan Laporan{' '}
+                  Keterangan{' '}
                   <span className="text-accent-text font-medium">
                     (Terisi Otomatis)
                   </span>
@@ -1422,13 +1430,14 @@ export function HandoverFormView({
                 <button
                   type="button"
                   onClick={() => setManualInfoEdit(true)}
-                  className="text-xs font-semibold text-accent-text hover:underline inline-flex items-center gap-1"
+                  aria-label="Ubah teks keterangan"
+                  title="Ubah Teks"
+                  className="w-8 h-8 rounded-full border border-line bg-subtle hover:bg-hover text-accent-text shadow-xs hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all"
                 >
-                  <Pencil className="w-3 h-3" />
-                  <span>Ubah Teks</span>
+                  <Pencil className="w-3.5 h-3.5" />
                 </button>
               </div>
-              <div className="px-3.5 py-3 rounded-xl bg-accent-soft border border-accent-border text-sm font-medium text-ink">
+              <div className="px-3.5 py-3 rounded-xl bg-accent-soft border border-accent-border shadow-xs dark:shadow-black/25 text-sm font-medium text-ink">
                 {information}
               </div>
             </div>
@@ -1462,9 +1471,11 @@ export function HandoverFormView({
                         );
                       }
                     }}
-                    className="text-xs font-semibold text-accent-text hover:underline"
+                    aria-label="Pakai teks otomatis"
+                    title="Pakai Teks Otomatis"
+                    className="w-8 h-8 rounded-full border border-line bg-subtle hover:bg-hover text-accent-text shadow-xs hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all"
                   >
-                    Pakai Teks Otomatis
+                    <WandSparkles className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
@@ -1476,7 +1487,7 @@ export function HandoverFormView({
                 value={information}
                 onChange={(e) => setInformation(e.target.value)}
                 placeholder={infoPlaceholder}
-                className="w-full px-3.5 py-2.5 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                className="w-full px-3.5 py-2.5 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl shadow-xs dark:shadow-black/25 resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
               {fieldErrors.information && (
                 <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
@@ -1503,7 +1514,7 @@ export function HandoverFormView({
                   className="text-xs font-semibold text-accent-text hover:underline inline-flex items-center gap-1 shrink-0"
                 >
                   <Copy className="w-3 h-3" />
-                  <span>Salin dari Shift Sebelumnya</span>
+                  <span>Salin Sebelumnya</span>
                 </button>
               )}
             </div>
@@ -1515,7 +1526,7 @@ export function HandoverFormView({
               value={followUp}
               onChange={(e) => setFollowUp(e.target.value)}
               placeholder="Rencana untuk shift berikutnya..."
-              className="w-full px-3.5 py-2.5 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+              className="w-full px-3.5 py-2.5 text-sm border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl shadow-xs dark:shadow-black/25 resize-none overflow-hidden focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
             />
             {areInfoAndFollowUpEquivalent(information, followUp) && (
               <p className="mt-1 text-[11px] text-[#8A5311] dark:text-[#F0C67F]">
@@ -1547,7 +1558,7 @@ export function HandoverFormView({
                   setPalletLocation(e.target.value);
                 }}
                 placeholder="Contoh: Staging Line A/B/C"
-                className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong bg-input text-ink placeholder:text-ink-subtle rounded-xl shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
               />
               {fieldErrors.palletLocation && (
                 <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
@@ -1562,8 +1573,8 @@ export function HandoverFormView({
               <label
                 className={`flex items-center gap-3 p-3.5 rounded-xl border transition-all cursor-pointer ${
                   isCompleted
-                    ? 'bg-[#E9F6F0] dark:bg-[#122921] border-[#B6DFCD] dark:border-[#224A3B] text-[#115E46] dark:text-[#8CD9BC] shadow-xs'
-                    : 'bg-subtle border-line text-ink hover:bg-hover'
+                    ? 'bg-[#E9F6F0] dark:bg-[#122921] border-[#B6DFCD] dark:border-[#224A3B] text-[#115E46] dark:text-[#8CD9BC] shadow-xs dark:shadow-black/25'
+                    : 'bg-subtle border-line text-ink hover:bg-hover shadow-xs dark:shadow-black/20'
                 }`}
               >
                 <input
@@ -1573,7 +1584,7 @@ export function HandoverFormView({
                   className="h-4 w-4 rounded border-line-strong accent-accent focus:ring-accent"
                 />
                 <span className="text-xs sm:text-sm font-semibold">
-                  Tandai Mesin Selesai (OK / Siap Produksi)
+                  Tandai Selesai (OK)
                 </span>
               </label>
               {fieldErrors.isCompleted && (
@@ -1590,14 +1601,14 @@ export function HandoverFormView({
           <button
             type="button"
             onClick={onCancel}
-            className="min-h-[44px] px-6 py-2.5 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-ink text-sm font-semibold shadow-xs hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            className="min-h-[44px] px-6 py-2.5 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
           >
             <span>Batal</span>
           </button>
           <button
             type="submit"
             disabled={submitting || operatorClosedNow}
-            className="min-h-[44px] px-7 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-none hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            className="min-h-[44px] px-7 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
           >
             {editingReport ? (
               <Pencil className="w-4 h-4" />

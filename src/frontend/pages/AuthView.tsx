@@ -151,7 +151,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
     <div className="min-h-screen bg-canvas text-ink flex flex-col justify-center py-8 px-4 sm:px-6">
       <div className="max-w-md w-full mx-auto space-y-4">
         {/* Compact Brand Banner */}
-        <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-xs">
+        <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45">
           <div className="flex items-start justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
               <BrandLogo size={46} />
@@ -159,7 +159,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 <p className="text-[11px] font-mono font-semibold tracking-wider text-accent-text uppercase leading-tight">
                   Shift Handover Log
                 </p>
-                <h1 className="mt-1 text-[17px] sm:text-xl font-bold tracking-tight text-ink leading-tight">
+                <h1 className="mt-1 text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
                   MILITARY &amp; STABILITY
                 </h1>
               </div>
@@ -170,7 +170,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
               data-testid="theme-toggle-btn"
-              className="min-h-[36px] min-w-[36px] rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-ink inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
             >
               {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
             </button>
@@ -181,7 +181,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
         </div>
 
         {/* Auth Form Card */}
-        <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-xs">
+        <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45">
           {sessionNotice && (
             <div
               role="alert"
@@ -202,7 +202,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                   : 'Isi data akun baru untuk mulai mencatat.'}
               </p>
             </div>
-            <div className="flex items-center gap-1 p-1 bg-subtle border border-line rounded-full shrink-0">
+            <div className="flex items-center gap-1 p-1 bg-subtle border border-line rounded-full shadow-xs shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -212,11 +212,11 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 }}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all whitespace-nowrap ${
                   tab === 'login'
-                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
-                Login
+                Masuk
               </button>
               <button
                 type="button"
@@ -227,7 +227,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 }}
                 className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all whitespace-nowrap ${
                   tab === 'register'
-                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                    ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                     : 'text-ink-muted hover:text-ink'
                 }`}
               >
@@ -260,7 +260,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
               type="button"
               onClick={handleGoogleAuth}
               disabled={googleLoading || loading}
-              className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-subtle hover:bg-elevated disabled:opacity-50 text-ink text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm hover:shadow-md active:scale-[0.98] transition-all"
+              className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-line-strong bg-subtle hover:bg-elevated disabled:opacity-50 text-ink text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm dark:shadow-black/35 hover:shadow-md active:scale-[0.98] transition-all"
             >
               <GoogleIcon />
               <span>
@@ -362,7 +362,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
             <button
               type="submit"
               disabled={loading || googleLoading}
-              className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-md shadow-accent/20 dark:shadow-none hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2 transition-all"
+              className="w-full min-h-[46px] px-5 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] flex items-center justify-center gap-2 transition-all"
             >
               {tab === 'login' ? (
                 <LogIn className="w-4 h-4 shrink-0" />

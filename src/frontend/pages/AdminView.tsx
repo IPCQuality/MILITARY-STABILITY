@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, ShieldCheck, X } from 'lucide-react';
+import { Check, Clock, Save, ShieldCheck, X } from 'lucide-react';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import {
   PRIMARY_ADMIN_EMAIL,
@@ -140,13 +140,13 @@ export function AdminView({ currentUser }: AdminViewProps) {
             Persetujuan Pengguna
           </span>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-subtle border border-line">
+          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-subtle border border-line shadow-xs dark:shadow-black/25">
             <button
               type="button"
               onClick={() => setActiveTab('pending')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'pending'
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                   : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -157,7 +157,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
               onClick={() => setActiveTab('all')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'all'
-                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm'
+                  ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                   : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -252,7 +252,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                     {!isPrimaryAdmin && (
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <select
-                          aria-label={`Pilih role untuk ${user.fullName}`}
+                          aria-label={`Pilih peran untuk ${user.fullName}`}
                           value={selectedRole}
                           disabled={isSaving}
                           onChange={(e) =>
@@ -261,7 +261,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
                               [user.id]: e.target.value as UserRole,
                             }))
                           }
-                          className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                          className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                         >
                           <option value="pengawas">Pengawas</option>
                           <option value="supervisor">Supervisor</option>
@@ -274,10 +274,11 @@ export function AdminView({ currentUser }: AdminViewProps) {
                             onClick={() =>
                               handleUpdateApproval(user, 'approved', selectedRole)
                             }
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+                            aria-label={`Setujui akun ${user.fullName}`}
+                            title="Setujui"
+                            className="min-w-[38px] min-h-[38px] rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-50 text-white shadow-sm shadow-accent/25 dark:shadow-black/40 hover:shadow-md active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
                           >
-                            <Check className="w-3.5 h-3.5" />
-                            Setujui
+                            <Check className="w-4 h-4" />
                           </button>
                         )}
 
@@ -289,9 +290,11 @@ export function AdminView({ currentUser }: AdminViewProps) {
                               onClick={() =>
                                 handleUpdateApproval(user, 'approved', selectedRole)
                               }
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-sm shadow-accent/20 dark:shadow-none hover:shadow-md active:scale-[0.97] transition-all whitespace-nowrap"
+                              aria-label={`Simpan peran untuk ${user.fullName}`}
+                              title="Simpan Peran"
+                              className="min-w-[38px] min-h-[38px] rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-50 text-white shadow-sm shadow-accent/25 dark:shadow-black/40 hover:shadow-md active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
                             >
-                              Simpan Role
+                              <Save className="w-4 h-4" />
                             </button>
                           )}
 
@@ -302,10 +305,11 @@ export function AdminView({ currentUser }: AdminViewProps) {
                             onClick={() =>
                               handleUpdateApproval(user, 'rejected', selectedRole)
                             }
-                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-[#9F2433] dark:text-[#F2A6B0] text-xs font-semibold shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+                            aria-label={`Tolak akun ${user.fullName}`}
+                            title="Tolak"
+                            className="min-w-[38px] min-h-[38px] rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-[#9F2433] dark:text-[#F2A6B0] shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
                           >
-                            <X className="w-3.5 h-3.5" />
-                            Tolak
+                            <X className="w-4 h-4" />
                           </button>
                         )}
                       </div>

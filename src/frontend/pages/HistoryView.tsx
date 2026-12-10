@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Eye, Pencil } from 'lucide-react';
+import { ChevronRight, Eye, Pencil } from 'lucide-react';
 import type {
   HandoverReport,
   HistoryFilters,
@@ -164,12 +164,12 @@ export function HistoryView({
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <p className="font-mono text-xs font-semibold text-accent-text whitespace-nowrap">
+                          <p className="font-mono text-xs font-bold text-accent-text whitespace-nowrap">
                             {rep.machine || '—'}
                             {durationShifts !== undefined && (
                               <span className="text-ink-muted font-medium">
                                 {' '}
-                                · Total: {durationShifts} Shift
+                                · Durasi: {durationShifts} Shift
                               </span>
                             )}
                           </p>
@@ -222,25 +222,25 @@ export function HistoryView({
                         </td>
 
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => onSelectReport(rep)}
                               aria-label={`Detail laporan ${rep.reportDate} ${rep.shift}`}
-                              className="min-h-[34px] px-3 py-1 rounded-full border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                              title="Lihat Detail"
+                              className="min-w-[36px] min-h-[36px] rounded-full border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.95] inline-flex items-center justify-center transition-all"
                             >
-                              <Eye className="w-3.5 h-3.5" />
-                              <span>Detail</span>
+                              <Eye className="w-4 h-4" />
                             </button>
                             {editable && (
                               <button
                                 type="button"
                                 onClick={() => onEditReport(rep)}
                                 aria-label={`Edit laporan ${rep.reportDate} ${rep.shift}`}
-                                className="min-h-[34px] px-3 py-1 rounded-full bg-accent hover:bg-accent-hover text-xs font-semibold text-white shadow-xs shadow-accent/20 dark:shadow-none hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                                title="Edit Laporan"
+                                className="min-w-[36px] min-h-[36px] rounded-full bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/25 dark:shadow-black/40 hover:shadow-md active:scale-[0.95] inline-flex items-center justify-center transition-all"
                               >
-                                <Pencil className="w-3.5 h-3.5" />
-                                <span>Edit</span>
+                                <Pencil className="w-4 h-4" />
                               </button>
                             )}
                           </div>
@@ -285,7 +285,7 @@ export function HistoryView({
                           {durationShifts !== undefined && (
                             <span className="text-ink-muted font-medium text-xs">
                               {' '}
-                              · Total: {durationShifts} Shift
+                              · Durasi: {durationShifts} Shift
                             </span>
                           )}
                         </p>
@@ -340,15 +340,14 @@ export function HistoryView({
                           <button
                             type="button"
                             onClick={() => onEditReport(rep)}
-                            className="min-h-[36px] px-3.5 py-1 rounded-full bg-accent hover:bg-accent-hover text-white font-semibold shadow-sm shadow-accent/20 dark:shadow-none active:scale-[0.97] inline-flex items-center gap-1 transition-all"
+                            aria-label={`Edit laporan ${rep.machine || 'Umum'} ${rep.shift}`}
+                            title="Edit Laporan"
+                            className="min-w-[38px] min-h-[38px] rounded-full bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/25 dark:shadow-black/40 active:scale-[0.95] inline-flex items-center justify-center transition-all"
                           >
-                            <Pencil className="w-3 h-3" />
-                            <span>Edit</span>
+                            <Pencil className="w-4 h-4" />
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-accent-text">
-                            Ketuk kartu →
-                          </span>
+                          <ChevronRight className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
                         )}
                       </div>
                     </div>

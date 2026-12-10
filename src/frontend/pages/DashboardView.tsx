@@ -109,7 +109,7 @@ export function DashboardView({
         key={category}
         aria-label={category}
         data-testid={`category-card-${category}`}
-        className="w-full bg-surface"
+        className="w-full bg-surface shadow-sm shadow-[#0D1213]/[0.05] dark:shadow-black/30"
       >
         {/* Level 1: High-Contrast Category Header Band */}
         <div
@@ -117,7 +117,7 @@ export function DashboardView({
         >
           <div className="flex items-baseline gap-2 min-w-0">
             <h3
-              className={`text-sm sm:text-base font-extrabold tracking-wide truncate ${catStyle.titleText}`}
+              className={`text-sm sm:text-base font-bold tracking-wide truncate ${catStyle.titleText}`}
             >
               {category}
             </h3>
@@ -134,11 +134,11 @@ export function DashboardView({
                 category,
               })
             }
-            aria-label={`Tambah mesin di ${category}`}
-            className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold active:scale-[0.97] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${catStyle.addBtn}`}
+            aria-label={`Tambah laporan di ${category}`}
+            title={`Tambah di ${category}`}
+            className={`min-w-[34px] min-h-[34px] rounded-xl shadow-xs active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all ${catStyle.addBtn}`}
           >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Tambah</span>
+            <Plus className="w-4 h-4" />
           </button>
         </div>
 
@@ -156,7 +156,7 @@ export function DashboardView({
               >
                 <span
                   data-machine-status={group.isCompleted ? 'ok' : 'in-progress'}
-                  className={`font-mono text-base font-extrabold tracking-tight truncate ${
+                  className={`font-mono text-base font-bold tracking-tight truncate ${
                     group.isCompleted
                       ? 'text-[#0E3A2D] dark:text-[#9CE0C8]'
                       : 'text-ink'
@@ -308,10 +308,11 @@ export function DashboardView({
                                     machine: group.rawMachine ?? '',
                                   })
                                 }
-                                className="w-full min-h-[38px] px-4 sm:px-5 py-2 text-left text-xs text-accent-text font-semibold hover:bg-accent-soft transition-colors flex items-center gap-1.5"
+                                aria-label={`Tambah update ${row.shift} untuk ${group.machineName}`}
+                                title={`Tambah update ${row.shift}`}
+                                className="w-full min-h-[38px] px-4 sm:px-5 py-1.5 text-accent-text hover:bg-accent-soft transition-colors flex items-center justify-center"
                               >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>Update baru</span>
+                                <Plus className="w-4 h-4" />
                               </button>
                             )}
                           </div>
@@ -386,7 +387,7 @@ export function DashboardView({
                     category,
                   })
                 }
-                className="min-h-[40px] px-4 py-2 rounded-lg border border-accent-border bg-accent-soft hover:bg-elevated text-xs font-semibold text-accent-text inline-flex items-center gap-1.5 transition-colors active:scale-[0.98]"
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-accent-border bg-accent-soft hover:bg-elevated text-xs font-semibold text-accent-text shadow-xs dark:shadow-black/25 hover:shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>{category}</span>
@@ -426,7 +427,7 @@ export function DashboardView({
                       category,
                     })
                   }
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-line-strong bg-subtle hover:border-accent-border hover:bg-accent-soft text-xs font-semibold text-ink-muted hover:text-accent-text inline-flex items-center gap-1 transition-colors active:scale-[0.97] whitespace-nowrap"
+                  className="min-h-[36px] px-3 py-1.5 rounded-xl border border-line-strong bg-subtle hover:border-accent-border hover:bg-accent-soft text-xs font-semibold text-ink-muted hover:text-accent-text shadow-xs dark:shadow-black/25 hover:shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-[0.97] whitespace-nowrap"
                 >
                   <Plus className="w-3.5 h-3.5 text-accent-text shrink-0" />
                   <span>{category}</span>
