@@ -28,6 +28,7 @@ import {
   clearLegacyDemoStorage,
   createBatchReportsFirebase,
   createReportFirebase,
+  deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
   normalizeApprovalStatus,
@@ -599,6 +600,20 @@ export default function App() {
     navigateBack('dashboard');
     showToast(true, 'Laporan handover berhasil disimpan.');
     return { ok: true };
+  }
+
+  async function handleDeleteReport(reportId: string) {
+    if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'supervisor')) {
+      showToast(false, 'Hanya Admin atau Supervisor yang dapat menghapus laporan.');
+      return;
+    }
+    const res = await deleteReportFirebase(reportId, currentUser);
+    if (!res.ok) {
+      showToast(false, res.error || 'Gagal menghapus laporan.');
+      return;
+    }
+    setSelectedReport(null);
+    showToast(true, 'Laporan berhasil dihapus.');
   }
 
   async function handleSubmitBulkReports(
@@ -1244,6 +1259,7 @@ export default function App() {
         reports={reports}
         onClose={handleCloseReportDetail}
         onEdit={handleStartEdit}
+        onDelete={handleDeleteReport}
       />
 
       <OfflineIndicator />

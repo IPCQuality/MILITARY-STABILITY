@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import { X, Pencil } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { X, Pencil, Trash2 } from 'lucide-react';
 import type { HandoverReport, UserProfile } from '../../shared/types/handover';
 import {
   canEditReport,
@@ -18,6 +18,7 @@ interface ReportDetailModalProps {
   reports?: HandoverReport[];
   onClose: () => void;
   onEdit: (report: HandoverReport) => void;
+  onDelete?: (reportId: string) => void;
 }
 
 export function ReportDetailModal({
@@ -26,8 +27,14 @@ export function ReportDetailModal({
   reports = [],
   onClose,
   onEdit,
+  onDelete,
 }: ReportDetailModalProps) {
   useBodyScrollLock(Boolean(report));
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  useEffect(() => {
+    setShowDeleteConfirm(false);
+  }, [report?.id]);
 
   useEffect(() => {
     if (!report) return;
@@ -295,30 +302,69 @@ export function ReportDetailModal({
 
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-line flex items-center justify-between gap-3 bg-subtle">
-          <p className="text-xs text-ink-muted">
-            {editable
-              ? 'Anda dapat mengedit laporan ini.'
-              : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
-          </p>
-          <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] transition-all"
-              >
-                Tutup
-              </button>
-              {editable && (
+          {showDeleteConfirm ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 w-full bg-[#FDF0F1] dark:bg-[#2B1519] p-3 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A]">
+              <p className="text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
+                Yakin ingin menghapus laporan ini?
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => onEdit(report)}
-                  className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.97] inline-flex items-center gap-2 transition-all"
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-line bg-surface text-ink text-xs sm:text-sm font-semibold hover:bg-hover active:scale-[0.97] transition-all"
                 >
-                  <Pencil className="w-4 h-4" />
-                  Edit
+                  Batal
                 </button>
-              )}
-          </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowDeleteConfirm(false);
+                    if (onDelete) onDelete(report.id);
+                  }}
+                  className="min-h-[38px] px-5 py-1.5 rounded-full bg-[#B42334] hover:bg-[#961B29] text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.97] transition-all"
+                >
+                  Ya, Hapus
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <p className="text-xs text-ink-muted">
+                {editable
+                  ? 'Anda dapat mengedit laporan ini.'
+                  : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
+              </p>
+              <div className="flex items-center gap-2 shrink-0">
+                  {(currentUser.role === 'admin' || currentUser.role === 'supervisor') && onDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteConfirm(true)}
+                      className="min-h-[40px] px-4 py-2 rounded-full border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#F8D5D8] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Hapus</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] transition-all"
+                  >
+                    Tutup
+                  </button>
+                  {editable && (
+                    <button
+                      type="button"
+                      onClick={() => onEdit(report)}
+                      className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.97] inline-flex items-center gap-2 transition-all"
+                    >
+                      <Pencil className="w-4 h-4" />
+                      Edit
+                    </button>
+                  )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

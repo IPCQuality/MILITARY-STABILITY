@@ -476,7 +476,8 @@ export function HandoverFormView({
       militaryRound: activityStage === 'MILITARY' ? militaryRound : undefined,
       militaryStatus: activityStage === 'MILITARY' ? militaryStatus : undefined,
       militaryLeakBoxes:
-        activityStage === 'MILITARY' && militaryStatus === 'LEAK'
+        ((activityStage === 'MILITARY' && militaryStatus === 'LEAK') ||
+         (activityStage === 'STABILITY' && stabilityStatus === 'LEAK'))
           ? parseInt(militaryLeakBoxes, 10) || 0
           : undefined,
       leakLine: hasLeakLine ? leakLine.trim() : undefined,
@@ -1361,6 +1362,9 @@ export function HandoverFormView({
                         : '8_HOURS';
                       setStabilityStatus('LEAK');
                       setIsCompleted(false);
+                      if (!parseInt(militaryLeakBoxes, 10)) {
+                        setMilitaryLeakBoxes('1');
+                      }
                       setInformation(
                         buildStabilityAutoInfo(effectivePhase, 'LEAK', leakLine)
                       );
@@ -1379,30 +1383,93 @@ export function HandoverFormView({
 
               {stabilityStatus === 'LEAK' && (
                 <div className="space-y-1.5">
-                  <div className="p-3.5 rounded-xl bg-[#FDF0F1] dark:bg-[#2B1519] border border-[#F0C2C8] dark:border-[#4D232A] space-y-1.5">
-                    <label
-                      htmlFor="input-stability-leak-line"
-                      className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
-                    >
-                      Line / Nozzle Bocor
-                    </label>
-                    <input
-                      id="input-stability-leak-line"
-                      type="text"
-                      maxLength={200}
-                      value={leakLine}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        const effectivePhase: StabilityPhase = isOverhaul
-                          ? stabilityPhase
-                          : '8_HOURS';
-                        setLeakLine(val);
-                        setInformation(buildStabilityAutoInfo(effectivePhase, 'LEAK', val));
-                      }}
-                      placeholder="PH L1 / PV L1N2"
-                      className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-[#7E1A26] dark:text-[#F8D0D5] placeholder:text-[#C56C76] dark:placeholder:text-[#F2A6B0]/45 focus:outline-none focus:ring-2 focus:ring-[#B42334]/35"
-                    />
+                  <div className="p-3.5 rounded-xl bg-[#FDF0F1] dark:bg-[#2B1519] border border-[#F0C2C8] dark:border-[#4D232A] space-y-3 text-xs sm:text-sm">
+                    <div className="flex items-center justify-between gap-3">
+                      <label
+                        htmlFor="input-stability-leak-boxes"
+                        className="text-[#9F2433] dark:text-[#F2A6B0] font-medium"
+                      >
+                        Jumlah Bocor <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label="Kurangi jumlah box bocor"
+                          onClick={() => {
+                            const curr = parseInt(militaryLeakBoxes, 10) || 1;
+                            setMilitaryLeakBoxes(String(Math.max(1, curr - 1)));
+                          }}
+                          className="w-9 h-9 rounded-xl border border-[#F0C2C8] dark:border-[#5C2A32] bg-surface dark:bg-subtle hover:bg-hover active:scale-[0.95] flex items-center justify-center text-[#9F2433] dark:text-[#F2A6B0] transition-all"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <input
+                          id="input-stability-leak-boxes"
+                          type="number"
+                          min={1}
+                          max={500}
+                          value={militaryLeakBoxes}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === '') {
+                              setMilitaryLeakBoxes('');
+                              return;
+                            }
+                            const parsed = parseInt(raw, 10);
+                            if (!Number.isNaN(parsed)) {
+                              setMilitaryLeakBoxes(String(Math.min(500, Math.max(1, parsed))));
+                            }
+                          }}
+                          placeholder="1"
+                          className="w-16 h-9 px-2 text-sm font-mono font-bold text-center border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-[#9F2433] dark:text-[#F2A6B0] focus:outline-none focus:ring-2 focus:ring-[#B42334]/35"
+                        />
+                        <button
+                          type="button"
+                          aria-label="Tambah jumlah box bocor"
+                          onClick={() => {
+                            const curr = parseInt(militaryLeakBoxes, 10) || 0;
+                            setMilitaryLeakBoxes(String(Math.min(500, curr + 1)));
+                          }}
+                          className="w-9 h-9 rounded-xl border border-[#F0C2C8] dark:border-[#5C2A32] bg-surface dark:bg-subtle hover:bg-hover active:scale-[0.95] flex items-center justify-center text-[#9F2433] dark:text-[#F2A6B0] transition-all"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="text-[#9F2433] dark:text-[#F2A6B0] text-xs font-medium ml-0.5">
+                          Box
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-[#F0C2C8] dark:border-[#4D232A] space-y-1.5">
+                      <label
+                        htmlFor="input-stability-leak-line"
+                        className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
+                      >
+                        Line / Nozzle Bocor
+                      </label>
+                      <input
+                        id="input-stability-leak-line"
+                        type="text"
+                        maxLength={200}
+                        value={leakLine}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const effectivePhase: StabilityPhase = isOverhaul
+                            ? stabilityPhase
+                            : '8_HOURS';
+                          setLeakLine(val);
+                          setInformation(buildStabilityAutoInfo(effectivePhase, 'LEAK', val));
+                        }}
+                        placeholder="PH L1 / PV L1N2"
+                        className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-[#7E1A26] dark:text-[#F8D0D5] placeholder:text-[#C56C76] dark:placeholder:text-[#F2A6B0]/45 focus:outline-none focus:ring-2 focus:ring-[#B42334]/35"
+                      />
+                    </div>
                   </div>
+                  {fieldErrors.militaryLeakBoxes && (
+                    <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                      {fieldErrors.militaryLeakBoxes}
+                    </p>
+                  )}
                   {fieldErrors.leakLine && (
                     <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
                       {fieldErrors.leakLine}

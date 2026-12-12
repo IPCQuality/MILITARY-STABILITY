@@ -247,7 +247,7 @@ service cloud.firestore {
       allow delete: if isValidId(reportId)
         && isVerifiedUser()
         && existing().workspaceId == 'military-stability'
-        && isAdmin();
+        && isSupervisorOrAdmin();
     }
   }
 }

@@ -179,6 +179,17 @@ export function validateHandoverInput(input: HandoverFormInput): ValidationResul
     ) {
       errors.stabilityStatus = 'Status Stability tidak valid.';
     }
+    if (input.stabilityStatus === 'LEAK') {
+      if (
+        typeof input.militaryLeakBoxes !== 'number' ||
+        !Number.isInteger(input.militaryLeakBoxes) ||
+        input.militaryLeakBoxes < 1 ||
+        input.militaryLeakBoxes > 500
+      ) {
+        errors.militaryLeakBoxes =
+          'Jumlah bocor wajib diisi antara 1 sampai 500 box.';
+      }
+    }
     if (
       input.category !== 'OVERHAUL' &&
       (input.stabilityPhase === '4_HOURS' || input.stabilityPhase === '4_AND_8_HOURS')

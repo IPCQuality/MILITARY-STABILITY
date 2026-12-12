@@ -38,3 +38,6 @@ export {
   subscribeReportsFirebase,
   updateReportFirebase,
 } from './reportService';
+
+export { deleteReportFirebase } from './deleteReportService';
+
