@@ -1,0 +1,210 @@
+import type {
+  HandoverFormInput,
+  HandoverReport,
+  UserProfile,
+} from '../../shared/types/handover';
+import {
+  dedupeInfoAndFollowUp,
+  validateHandoverInput,
+} from './handoverLogic';
+
+export const WORKSPACE_ID = 'military-stability';
+
+export function isReportLeakStage(
+  input: Pick<HandoverFormInput, 'activityStage' | 'militaryStatus' | 'stabilityStatus'>
+): boolean {
+  return (
+    (input.activityStage === 'MILITARY' && input.militaryStatus === 'LEAK') ||
+    (input.activityStage === 'STABILITY' && input.stabilityStatus === 'LEAK')
+  );
+}
+
+export function buildCreateReportPayload<TStamp>(params: {
+  id: string;
+  input: HandoverFormInput;
+  user: Pick<UserProfile, 'id' | 'fullName'>;
+  timestampSentinel: TStamp;
+  nowIso?: string;
+}): {
+  documentData: Record<string, unknown>;
+  optimisticReport: HandoverReport;
+} {
+  const { id, input, user, timestampSentinel, nowIso = new Date().toISOString() } = params;
+  const validation = validateHandoverInput(input);
+  const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
+  const sanitizedMachine = (validation.sanitizedMachine || '').trim().slice(0, 64);
+  const leakStage = isReportLeakStage(input);
+  const sanitizedLeakLine = leakStage ? (input.leakLine ?? '').trim().slice(0, 200) : '';
+  const leakBoxes =
+    leakStage && typeof input.militaryLeakBoxes === 'number'
+      ? input.militaryLeakBoxes
+      : undefined;
+  const cleanTexts = dedupeInfoAndFollowUp(input.information, input.followUp);
+  const cleanInfo = cleanTexts.information.slice(0, 2000);
+  const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
+  const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
+
+  const documentData: Record<string, unknown> = {
+    id,
+    workspaceId: WORKSPACE_ID,
+    reportDate: input.reportDate,
+    shift: input.shift,
+    category: input.category,
+    machine: sanitizedMachine,
+    information: cleanInfo,
+    followUp: cleanFollowUp,
+    palletLocation: cleanPallet,
+    isCompleted: Boolean(input.isCompleted),
+    isRepairStart: Boolean(input.isRepairStart),
+    ...(input.activityStage ? { activityStage: input.activityStage } : {}),
+    ...(input.activityStage === 'MILITARY' && typeof input.militaryRound === 'number'
+      ? { militaryRound: input.militaryRound }
+      : {}),
+    ...(input.activityStage === 'MILITARY' && input.militaryStatus
+      ? { militaryStatus: input.militaryStatus }
+      : {}),
+    ...(typeof leakBoxes === 'number' ? { militaryLeakBoxes: leakBoxes } : {}),
+    ...(input.activityStage === 'STABILITY' && input.stabilityPhase
+      ? { stabilityPhase: input.stabilityPhase }
+      : {}),
+    ...(input.activityStage === 'STABILITY' && input.stabilityStatus
+      ? { stabilityStatus: input.stabilityStatus }
+      : {}),
+    ...(sanitizedLeakLine ? { leakLine: sanitizedLeakLine } : {}),
+    createdBy: user.id,
+    createdByName: actorName,
+    updatedBy: user.id,
+    updatedByName: actorName,
+    createdAt: timestampSentinel,
+    updatedAt: timestampSentinel,
+  };
+
+  const optimisticReport: HandoverReport = {
+    id,
+    reportDate: input.reportDate,
+    shift: input.shift,
+    category: input.category,
+    machine: sanitizedMachine,
+    information: cleanInfo,
+    followUp: cleanFollowUp,
+    palletLocation: cleanPallet,
+    isCompleted: Boolean(input.isCompleted),
+    isRepairStart: Boolean(input.isRepairStart),
+    activityStage: input.activityStage,
+    militaryRound: input.activityStage === 'MILITARY' ? input.militaryRound : undefined,
+    militaryStatus: input.activityStage === 'MILITARY' ? input.militaryStatus : undefined,
+    militaryLeakBoxes: leakBoxes,
+    stabilityPhase: input.activityStage === 'STABILITY' ? input.stabilityPhase : undefined,
+    stabilityStatus: input.activityStage === 'STABILITY' ? input.stabilityStatus : undefined,
+    leakLine: sanitizedLeakLine || undefined,
+    createdBy: user.id,
+    createdByName: actorName,
+    updatedBy: user.id,
+    updatedByName: actorName,
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  return { documentData, optimisticReport };
+}
+
+export function buildUpdateReportPayload<TStamp, TDelete>(params: {
+  reportId: string;
+  input: HandoverFormInput;
+  user: Pick<UserProfile, 'id' | 'fullName'>;
+  existingReport?: HandoverReport;
+  timestampSentinel: TStamp;
+  deleteSentinel: TDelete;
+  nowIso?: string;
+}): {
+  documentUpdates: Record<string, unknown>;
+  optimisticReport: HandoverReport;
+} {
+  const {
+    reportId,
+    input,
+    user,
+    existingReport,
+    timestampSentinel,
+    deleteSentinel,
+    nowIso = new Date().toISOString(),
+  } = params;
+
+  const validation = validateHandoverInput(input);
+  const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
+  const sanitizedMachine = (validation.sanitizedMachine || '').trim().slice(0, 64);
+  const leakStage = isReportLeakStage(input);
+  const sanitizedLeakLine = leakStage ? (input.leakLine ?? '').trim().slice(0, 200) : '';
+  const leakBoxes =
+    leakStage && typeof input.militaryLeakBoxes === 'number'
+      ? input.militaryLeakBoxes
+      : undefined;
+  const cleanTexts = dedupeInfoAndFollowUp(input.information, input.followUp);
+  const cleanInfo = cleanTexts.information.slice(0, 2000);
+  const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
+  const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
+
+  const documentUpdates: Record<string, unknown> = {
+    reportDate: input.reportDate,
+    shift: input.shift,
+    category: input.category,
+    machine: sanitizedMachine,
+    information: cleanInfo,
+    issue: deleteSentinel,
+    followUp: cleanFollowUp,
+    palletLocation: cleanPallet,
+    isCompleted: Boolean(input.isCompleted),
+    isRepairStart: Boolean(input.isRepairStart),
+    activityStage: input.activityStage ? input.activityStage : deleteSentinel,
+    militaryRound:
+      input.activityStage === 'MILITARY' && typeof input.militaryRound === 'number'
+        ? input.militaryRound
+        : deleteSentinel,
+    militaryStatus:
+      input.activityStage === 'MILITARY' && input.militaryStatus
+        ? input.militaryStatus
+        : deleteSentinel,
+    militaryLeakBoxes:
+      typeof leakBoxes === 'number' ? leakBoxes : deleteSentinel,
+    stabilityPhase:
+      input.activityStage === 'STABILITY' && input.stabilityPhase
+        ? input.stabilityPhase
+        : deleteSentinel,
+    stabilityStatus:
+      input.activityStage === 'STABILITY' && input.stabilityStatus
+        ? input.stabilityStatus
+        : deleteSentinel,
+    leakLine: sanitizedLeakLine ? sanitizedLeakLine : deleteSentinel,
+    updatedBy: user.id,
+    updatedByName: actorName,
+    updatedAt: timestampSentinel,
+  };
+
+  const optimisticReport: HandoverReport = {
+    id: reportId,
+    reportDate: input.reportDate,
+    shift: input.shift,
+    category: input.category,
+    machine: sanitizedMachine,
+    information: cleanInfo,
+    followUp: cleanFollowUp,
+    palletLocation: cleanPallet,
+    isCompleted: Boolean(input.isCompleted),
+    isRepairStart: Boolean(input.isRepairStart),
+    activityStage: input.activityStage,
+    militaryRound: input.activityStage === 'MILITARY' ? input.militaryRound : undefined,
+    militaryStatus: input.activityStage === 'MILITARY' ? input.militaryStatus : undefined,
+    militaryLeakBoxes: leakBoxes,
+    stabilityPhase: input.activityStage === 'STABILITY' ? input.stabilityPhase : undefined,
+    stabilityStatus: input.activityStage === 'STABILITY' ? input.stabilityStatus : undefined,
+    leakLine: sanitizedLeakLine || undefined,
+    createdBy: existingReport?.createdBy ?? user.id,
+    createdByName: existingReport?.createdByName ?? actorName,
+    updatedBy: user.id,
+    updatedByName: actorName,
+    createdAt: existingReport?.createdAt ?? nowIso,
+    updatedAt: nowIso,
+  };
+
+  return { documentUpdates, optimisticReport };
+}

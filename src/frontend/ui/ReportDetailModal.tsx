@@ -19,7 +19,7 @@ interface ReportDetailModalProps {
   reports?: HandoverReport[];
   onClose: () => void;
   onEdit: (report: HandoverReport) => void;
-  onDelete?: (reportId: string) => void;
+  onDelete?: (reportId: string) => Promise<void> | void;
 }
 
 export function ReportDetailModal({
@@ -32,9 +32,11 @@ export function ReportDetailModal({
 }: ReportDetailModalProps) {
   useBodyScrollLock(Boolean(report));
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     setShowDeleteConfirm(false);
+    setDeleting(false);
   }, [report?.id]);
 
   useEffect(() => {
@@ -325,20 +327,28 @@ export function ReportDetailModal({
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
+                  disabled={deleting}
                   onClick={() => setShowDeleteConfirm(false)}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-line bg-surface text-ink text-xs sm:text-sm font-semibold hover:bg-hover active:scale-[0.97] transition-all"
+                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-line bg-surface text-ink text-xs sm:text-sm font-semibold hover:bg-hover disabled:opacity-50 active:scale-[0.97] transition-all"
                 >
                   Batal
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowDeleteConfirm(false);
-                    if (onDelete) onDelete(report.id);
+                  disabled={deleting}
+                  onClick={async () => {
+                    if (!onDelete || deleting) return;
+                    setDeleting(true);
+                    try {
+                      await onDelete(report.id);
+                    } finally {
+                      setDeleting(false);
+                      setShowDeleteConfirm(false);
+                    }
                   }}
-                  className="min-h-[38px] px-5 py-1.5 rounded-full bg-[#B42334] hover:bg-[#961B29] text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.97] transition-all"
+                  className="min-h-[38px] px-5 py-1.5 rounded-full bg-[#B42334] hover:bg-[#961B29] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.97] transition-all"
                 >
-                  Ya, Hapus
+                  {deleting ? 'Menghapus...' : 'Ya, Hapus'}
                 </button>
               </div>
             </div>

@@ -1125,7 +1125,7 @@ export default function App() {
           {activeNav === 'input' && (
             <div
               ref={inputScrollRef}
-              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-canvas overflow-y-auto overscroll-contain px-0 pt-0 pb-16 md:pb-6"
+              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-canvas overflow-y-auto overscroll-contain px-0 pt-0 pb-24 md:pb-8"
             >
               <div className="w-full animate-view-enter">
                 {toast && (

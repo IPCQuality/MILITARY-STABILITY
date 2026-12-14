@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type {
+  HandoverFormInput,
+  HandoverReport,
+  UserProfile,
+} from '../../shared/types/handover';
+import {
+  buildCreateReportPayload,
+  buildUpdateReportPayload,
+  WORKSPACE_ID,
+} from './reportPayload';
+
+const TIMESTAMP_SENTINEL = { __type: 'serverTimestamp' } as const;
+const DELETE_SENTINEL = { __type: 'deleteField' } as const;
+
+const ALLOWED_UPDATE_KEYS = new Set([
+  'reportDate',
+  'shift',
+  'category',
+  'machine',
+  'information',
+  'issue',
+  'followUp',
+  'palletLocation',
+  'isCompleted',
+  'isRepairStart',
+  'activityStage',
+  'militaryRound',
+  'militaryStatus',
+  'militaryLeakBoxes',
+  'stabilityPhase',
+  'stabilityStatus',
+  'leakLine',
+  'updatedBy',
+  'updatedByName',
+  'updatedAt',
+]);
+
+const adminUser: UserProfile = {
+  id: 'admin-uid-1',
+  email: 'admin@example.com',
+  fullName: 'Suryadi Admin',
+  role: 'admin',
+  canEditAll: true,
+  approvalStatus: 'approved',
+};
+
+test('buildUpdateReportPayload mempertahankan militaryLeakBoxes saat mengedit laporan Stability LEAK', () => {
+  const existingStabLeak: HandoverReport = {
+    id: 'rep-stab-leak-1',
+    reportDate: '2026-12-14',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 50-16L',
+    information: 'Uji Stability 8 Jam: Gagal, bocor PH L1',
+    followUp: 'Perbaikan ulang line 1',
+    palletLocation: 'Staging Line B',
+    isCompleted: false,
+    isRepairStart: false,
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'LEAK',
+    militaryLeakBoxes: 4,
+    leakLine: 'PH L1',
+    createdBy: 'op-1',
+    createdByName: 'Operator A',
+    updatedBy: 'op-1',
+    updatedByName: 'Operator A',
+    createdAt: '2026-12-14T02:00:00.000Z',
+    updatedAt: '2026-12-14T02:00:00.000Z',
+  };
+
+  const editedInput: HandoverFormInput = {
+    reportDate: '2026-12-14',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 50-16L',
+    information: 'Uji Stability 8 Jam: Gagal, bocor PH L1, PV L2',
+    followUp: 'Bongkar nozzle line 1 & 2',
+    palletLocation: 'Staging Line B',
+    isCompleted: false,
+    isRepairStart: false,
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'LEAK',
+    militaryLeakBoxes: 6,
+    leakLine: 'PH L1, PV L2',
+  };
+
+  const { documentUpdates, optimisticReport } = buildUpdateReportPayload({
+    reportId: existingStabLeak.id,
+    input: editedInput,
+    user: adminUser,
+    existingReport: existingStabLeak,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+    nowIso: '2026-12-14T03:00:00.000Z',
+  });
+
+  assert.equal(documentUpdates.militaryLeakBoxes, 6);
+  assert.equal(documentUpdates.leakLine, 'PH L1, PV L2');
+  assert.equal(documentUpdates.stabilityPhase, '8_HOURS');
+  assert.equal(documentUpdates.stabilityStatus, 'LEAK');
+  assert.equal(documentUpdates.militaryRound, DELETE_SENTINEL);
+  assert.equal(documentUpdates.militaryStatus, DELETE_SENTINEL);
+  assert.equal(optimisticReport.militaryLeakBoxes, 6);
+  assert.equal(optimisticReport.leakLine, 'PH L1, PV L2');
+  assert.equal(optimisticReport.createdBy, 'op-1');
+  assert.equal(optimisticReport.createdByName, 'Operator A');
+
+  for (const key of Object.keys(documentUpdates)) {
+    assert.ok(
+      ALLOWED_UPDATE_KEYS.has(key),
+      `Key update "${key}" harus diizinkan oleh firestore.rules`
+    );
+  }
+});
+
+test('buildUpdateReportPayload menghapus militaryLeakBoxes dan leakLine saat laporan LEAK diedit menjadi OK', () => {
+  const editedOkInput: HandoverFormInput = {
+    reportDate: '2026-12-14',
+    shift: 'Shift 2',
+    category: 'CASE PERBAIKAN PART',
+    machine: 'AST 51-16L',
+    information: 'Ambil Military Ke-9: Nihil 0% (OK).',
+    followUp: '',
+    palletLocation: 'Staging Line A',
+    isCompleted: false,
+    isRepairStart: false,
+    activityStage: 'MILITARY',
+    militaryRound: 9,
+    militaryStatus: 'OK',
+  };
+
+  const { documentUpdates, optimisticReport } = buildUpdateReportPayload({
+    reportId: 'rep-mil-1',
+    input: editedOkInput,
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+  });
+
+  assert.equal(documentUpdates.militaryRound, 9);
+  assert.equal(documentUpdates.militaryStatus, 'OK');
+  assert.equal(documentUpdates.militaryLeakBoxes, DELETE_SENTINEL);
+  assert.equal(documentUpdates.leakLine, DELETE_SENTINEL);
+  assert.equal(optimisticReport.militaryLeakBoxes, undefined);
+  assert.equal(optimisticReport.leakLine, undefined);
+});
+
+test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes dan leakLine pada status LEAK dan memenuhi schema Firestore', () => {
+  const stabLeakInput: HandoverFormInput = {
+    reportDate: '2026-12-14',
+    shift: 'Shift 1',
+    category: 'STABILITY TINGGI',
+    machine: 'AST 54-16L',
+    information: 'Uji Stability 8 Jam: Gagal, bocor PH L3',
+    followUp: 'Uji Stability 8 Jam: Gagal, bocor PH L3',
+    palletLocation: 'Staging Line C',
+    isCompleted: false,
+    isRepairStart: true,
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'LEAK',
+    militaryLeakBoxes: 3,
+    leakLine: '  PH L3  ',
+  };
+
+  const created = buildCreateReportPayload({
+    id: 'new-doc-1',
+    input: stabLeakInput,
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    nowIso: '2026-12-14T04:00:00.000Z',
+  });
+
+  assert.equal(created.documentData.workspaceId, WORKSPACE_ID);
+  assert.equal(created.documentData.militaryLeakBoxes, 3);
+  assert.equal(created.documentData.leakLine, 'PH L3');
+  assert.equal(created.documentData.followUp, '');
+  assert.equal(created.optimisticReport.militaryLeakBoxes, 3);
+  assert.equal(created.optimisticReport.followUp, '');
+
+  const nonLeakWithStaleBoxes: HandoverFormInput = {
+    reportDate: '2026-12-14',
+    shift: 'Shift 2',
+    category: 'OVERHAUL',
+    machine: 'AST 54-16L',
+    information: 'Perbaikan press 10T OK',
+    followUp: 'Lanjut ambil military',
+    palletLocation: '',
+    isCompleted: false,
+    isRepairStart: false,
+    activityStage: 'REPAIR',
+    militaryLeakBoxes: 2,
+    leakLine: 'PH L9',
+  };
+
+  const createdRepair = buildCreateReportPayload({
+    id: 'new-doc-2',
+    input: nonLeakWithStaleBoxes,
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal('militaryLeakBoxes' in createdRepair.documentData, false);
+  assert.equal('leakLine' in createdRepair.documentData, false);
+  assert.equal(createdRepair.optimisticReport.militaryLeakBoxes, undefined);
+  assert.equal(createdRepair.optimisticReport.leakLine, undefined);
+});

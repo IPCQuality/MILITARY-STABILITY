@@ -504,16 +504,19 @@ export function HandoverFormView({
     }
 
     const validation = validateHandoverInput(payload);
-    if (!validation.valid) {
-      setFieldErrors(validation.errors);
-      return;
-    }
-
+    const nextErrors: Partial<Record<keyof HandoverFormInput, string>> = {
+      ...validation.errors,
+    };
     if (showPalletLocationField && !effectivePalletLocation) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        palletLocation: 'Lokasi palet wajib diisi saat mengambil military atau stability.',
-      }));
+      nextErrors.palletLocation =
+        'Lokasi palet wajib diisi saat mengambil military atau stability.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      const firstErr = Object.values(nextErrors)[0];
+      if (firstErr) {
+        setSubmitError(firstErr);
+      }
       return;
     }
 
@@ -631,8 +634,8 @@ export function HandoverFormView({
         className="space-y-4"
       >
         {/* 1. JADWAL, KATEGORI & MESIN */}
-        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
-          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 text-xs">
+        <section className="relative z-20 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line rounded-t-2xl flex items-center justify-between gap-2 text-xs">
             <span className="font-bold text-ink text-sm">
               Jadwal, Kategori &amp; Mesin
             </span>
@@ -658,12 +661,18 @@ export function HandoverFormView({
                   aria-label={showSchedulePicker ? 'Selesai ubah jadwal' : 'Ubah jadwal laporan'}
                   title={showSchedulePicker ? 'Selesai' : 'Ubah Jadwal'}
                   onClick={() => setShowSchedulePicker((prev) => !prev)}
-                  className="min-w-[36px] min-h-[36px] rounded-full border border-line-strong bg-surface hover:bg-hover text-accent-text shadow-xs hover:shadow-sm active:scale-[0.95] flex items-center justify-center transition-all shrink-0"
+                  className="min-h-[34px] px-3 py-1.5 rounded-full border border-line-strong bg-surface hover:bg-hover text-accent-text text-xs font-semibold shadow-xs hover:shadow-sm active:scale-[0.95] inline-flex items-center gap-1.5 transition-all shrink-0"
                 >
                   {showSchedulePicker ? (
-                    <Check className="w-4 h-4" />
+                    <>
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Tutup</span>
+                    </>
                   ) : (
-                    <Pencil className="w-4 h-4" />
+                    <>
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Ubah</span>
+                    </>
                   )}
                 </button>
               )}
@@ -867,8 +876,8 @@ export function HandoverFormView({
         </section>
 
         {/* 2. TAHAP & HASIL */}
-        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
-          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
+        <section className="relative z-10 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line rounded-t-2xl flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-bold text-ink">
               Tahap Kerja
             </span>
@@ -1054,7 +1063,7 @@ export function HandoverFormView({
                     Palet <strong>Military #{militaryRound}</strong> dari shift sebelumnya belum diuji. Klik <strong>OK (0%)</strong> jika lulus, atau <strong>Gagal, bocor</strong> jika ada kebocoran.
                   </div>
                 )}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1064,7 +1073,7 @@ export function HandoverFormView({
                       setIsCompleted(false);
                       setInformation(buildMilitaryAutoInfo(militaryRound, 'PENDING', ''));
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'PENDING'
                         ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-sm shadow-[#283B38]/20 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1082,7 +1091,7 @@ export function HandoverFormView({
                       setLeakLine('');
                       setInformation(buildMilitaryAutoInfo(militaryRound, 'OK', ''));
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'OK'
                         ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1103,7 +1112,7 @@ export function HandoverFormView({
                       }
                       setInformation(buildMilitaryAutoInfo(militaryRound, 'LEAK', leakLine));
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       militaryStatus === 'LEAK'
                         ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-sm shadow-[#B42334]/25 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1118,7 +1127,7 @@ export function HandoverFormView({
               {militaryStatus === 'LEAK' && (
                 <div className="space-y-1.5">
                   <div className="p-3.5 rounded-xl bg-[#FDF0F1] dark:bg-[#2B1519] border border-[#F0C2C8] dark:border-[#4D232A] space-y-3 text-xs sm:text-sm">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <label
                         htmlFor="input-leak-boxes"
                         className="text-[#9F2433] dark:text-[#F2A6B0] font-medium"
@@ -1311,7 +1320,7 @@ export function HandoverFormView({
                     Uji <strong>Stability {formatStabilityPhaseLabel(isOverhaul ? stabilityPhase : '8_HOURS')}</strong> dari shift sebelumnya belum diuji. Klik <strong>OK (0%)</strong> jika nihil bocor, atau <strong>Gagal, bocor</strong> jika ada kebocoran.
                   </div>
                 )}
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1324,7 +1333,7 @@ export function HandoverFormView({
                       setIsCompleted(false);
                       setInformation(buildStabilityAutoInfo(effectivePhase, 'PENDING', ''));
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'PENDING'
                         ? 'bg-[#283B38] dark:bg-[#304144] text-white border-[#283B38] dark:border-[#3D5256] shadow-sm shadow-[#283B38]/20 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1351,7 +1360,7 @@ export function HandoverFormView({
                       }
                       setInformation(buildStabilityAutoInfo(effectivePhase, 'OK', ''));
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'OK'
                         ? 'bg-accent hover:bg-accent-hover text-white border-accent shadow-sm shadow-accent/20 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1377,7 +1386,7 @@ export function HandoverFormView({
                         buildStabilityAutoInfo(effectivePhase, 'LEAK', leakLine)
                       );
                     }}
-                    className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] ${
+                    className={`min-h-[42px] px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-sm font-semibold inline-flex items-center justify-center gap-1 sm:gap-1.5 transition-all active:scale-[0.98] ${
                       stabilityStatus === 'LEAK'
                         ? 'bg-[#B42334] hover:bg-[#961B29] border-[#B42334] text-white shadow-sm shadow-[#B42334]/25 dark:shadow-black/40'
                         : 'bg-surface dark:bg-subtle text-ink border-line-strong shadow-xs dark:shadow-black/25 hover:shadow-sm hover:bg-hover'
@@ -1392,7 +1401,7 @@ export function HandoverFormView({
               {stabilityStatus === 'LEAK' && (
                 <div className="space-y-1.5">
                   <div className="p-3.5 rounded-xl bg-[#FDF0F1] dark:bg-[#2B1519] border border-[#F0C2C8] dark:border-[#4D232A] space-y-3 text-xs sm:text-sm">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
                       <label
                         htmlFor="input-stability-leak-boxes"
                         className="text-[#9F2433] dark:text-[#F2A6B0] font-medium"
@@ -1677,6 +1686,17 @@ export function HandoverFormView({
             </div>
           )}
           </div>
+
+          {submitError && (
+            <div className="px-4 pb-3">
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] px-3.5 py-2.5 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm"
+              >
+                {submitError}
+              </div>
+            </div>
+          )}
 
           {/* Footer Actions */}
           <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
