@@ -72,9 +72,9 @@ export function SettingsView({
   }
 
   return (
-    <div className="w-full bg-surface divide-y divide-line">
+    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-4">
       {/* Menu Profil Sederhana (Foto Google, Nama, Email) */}
-      <section className="px-4 sm:px-5 py-5 space-y-3">
+      <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden px-4 py-4 space-y-3">
         <div className="flex items-center gap-4">
           <div className="rounded-full shadow-sm dark:shadow-black/35 shrink-0">
             <UserAvatar
@@ -86,10 +86,10 @@ export function SettingsView({
           </div>
 
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-bold text-ink truncate">
+            <h2 className="text-sm sm:text-base font-bold text-ink truncate">
               {currentUser.fullName}
             </h2>
-            <p className="text-xs sm:text-sm font-mono text-ink-muted break-all mt-0.5">
+            <p className="text-xs font-mono text-ink-muted break-all mt-0.5">
               {currentUser.email}
             </p>
             {!currentUser.photoURL && (
@@ -123,9 +123,9 @@ export function SettingsView({
       </section>
 
       {/* Detail Profil */}
-      <section>
-        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-4 bg-subtle">
-          <h3 className="text-sm font-semibold text-ink">
+      <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+        <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-4 bg-subtle">
+          <h3 className="text-sm font-bold text-ink">
             Detail Profil
           </h3>
           <span className="text-xs font-semibold text-accent-text">
@@ -134,7 +134,7 @@ export function SettingsView({
         </div>
 
         <dl className="divide-y divide-line text-sm">
-          <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
             <dt className="text-xs font-medium text-ink-muted">
               Nama Lengkap
             </dt>
@@ -142,19 +142,19 @@ export function SettingsView({
               {currentUser.fullName}
             </dd>
           </div>
-          <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
             <dt className="text-xs font-medium text-ink-muted">Email</dt>
             <dd className="font-mono text-xs sm:text-sm text-ink break-all">
               {currentUser.email}
             </dd>
           </div>
-          <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
             <dt className="text-xs font-medium text-ink-muted">Peran Akun</dt>
             <dd className="font-semibold text-ink">
               {formatRoleLabel(currentUser.role)}
             </dd>
           </div>
-          <div className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
             <dt className="text-xs font-medium text-ink-muted">Hak Akses</dt>
             <dd className="font-semibold text-ink">
               {hasFullAccess ? 'Akses Penuh' : 'Akses Terbatas'}
@@ -168,14 +168,14 @@ export function SettingsView({
         <button
           type="button"
           onClick={onOpenAdmin}
-          className="w-full bg-surface hover:bg-hover px-4 sm:px-5 py-4 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
+          className="w-full rounded-2xl border border-line bg-surface hover:bg-hover shadow-xs dark:shadow-black/25 hover:border-line-strong px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
         >
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-lg bg-accent-soft border border-accent-border shadow-xs dark:shadow-black/25 text-accent-text flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-accent-soft border border-accent-border shadow-xs dark:shadow-black/25 text-accent-text flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-ink">
+              <p className="text-sm font-bold text-ink">
                 Menu Admin
               </p>
               <p className="text-xs text-ink-muted mt-0.5 truncate">
@@ -194,12 +194,12 @@ export function SettingsView({
       )}
 
       {/* Tombol Keluar dengan Konfirmasi Inline */}
-      <div className="px-4 sm:px-5 py-4">
+      <div className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden px-4 py-3.5">
         {!confirmingLogout ? (
           <button
             type="button"
             onClick={() => setConfirmingLogout(true)}
-            className="w-full min-h-[46px] px-5 py-2.5 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            className="w-full min-h-[44px] px-5 py-2.5 rounded-full border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
           >
             <LogOut className="w-4 h-4" />
             <span>Keluar dari Akun</span>

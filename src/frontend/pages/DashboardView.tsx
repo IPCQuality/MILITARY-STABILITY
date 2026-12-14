@@ -8,8 +8,9 @@ import {
   type UserProfile,
 } from '../../shared/types/handover';
 import {
+  formatCompactWorkflowBadge,
+  formatLeakLineDisplay,
   formatReportInformationDisplay,
-  formatWorkflowBadge,
   getCurrentShiftStatus,
   getOperationalDateString,
   groupActiveDashboardCases,
@@ -37,34 +38,41 @@ const CATEGORY_HEADER_STYLES: Record<
   }
 > = {
   OVERHAUL: {
-    headerBg: 'bg-[#3E3022] dark:bg-[#2A2218] border-b border-[#2D2218] dark:border-[#493A28]',
+    headerBg: 'bg-[#3E3022] dark:bg-[#2A2218] border border-[#2D2218] dark:border-[#493A28]',
     titleText: 'text-[#FDF9F3] dark:text-[#F5DEC0]',
     countText: 'text-[#EBD8BF] dark:text-[#DFC29B]',
     addBtn:
       'bg-[#2C2117]/75 hover:bg-[#231A12] text-[#FDF9F3] border border-[#725B42] dark:bg-[#3A2E21] dark:hover:bg-[#493A29] dark:text-[#F5DEC0] dark:border-[#5D4B34]',
   },
   'STABILITY TINGGI': {
-    headerBg: 'bg-[#164A56] dark:bg-[#142B33] border-b border-[#103841] dark:border-[#234855]',
+    headerBg: 'bg-[#164A56] dark:bg-[#142B33] border border-[#103841] dark:border-[#234855]',
     titleText: 'text-[#F2FAFC] dark:text-[#BBE4EE]',
     countText: 'text-[#C6E8F0] dark:text-[#96CCD9]',
     addBtn:
       'bg-[#103841]/75 hover:bg-[#0B2B32] text-[#F2FAFC] border border-[#2C7283] dark:bg-[#1C3B46] dark:hover:bg-[#244A58] dark:text-[#BBE4EE] dark:border-[#2F5E6F]',
   },
   'CASE PERBAIKAN PART': {
-    headerBg: 'bg-accent dark:bg-[#13322F] border-b border-[#0A5953] dark:border-[#22544E]',
+    headerBg: 'bg-accent dark:bg-[#13322F] border border-[#0A5953] dark:border-[#22544E]',
     titleText: 'text-white dark:text-[#A9DFD8]',
     countText: 'text-[#D6F3EE] dark:text-[#86C7BE]',
     addBtn:
       'bg-[#0A5953]/75 hover:bg-[#084742] text-white border border-[#299389] dark:bg-[#1B4440] dark:hover:bg-[#235651] dark:text-[#A9DFD8] dark:border-[#2C6B63]',
   },
   'COMMISSIONING / TRIAL / CHANGE OVER': {
-    headerBg: 'bg-[#283B38] dark:bg-[#1D282A] border-b border-[#1C2B28] dark:border-[#304144]',
+    headerBg: 'bg-[#283B38] dark:bg-[#1D282A] border border-[#1C2B28] dark:border-[#304144]',
     titleText: 'text-[#F2F7F6] dark:text-[#D5E2E0]',
     countText: 'text-[#C8D9D6] dark:text-[#A4B8B5]',
     addBtn:
       'bg-[#1D2C29]/75 hover:bg-[#15211F] text-[#F2F7F6] border border-[#47635F] dark:bg-[#273639] dark:hover:bg-[#324548] dark:text-[#D5E2E0] dark:border-[#3E5458]',
   },
 };
+
+function formatDateDmy(dateStr: string): string {
+  if (!dateStr) return '-';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
 
 export function DashboardView({
   reports,
@@ -109,11 +117,11 @@ export function DashboardView({
         key={category}
         aria-label={category}
         data-testid={`category-card-${category}`}
-        className="w-full bg-surface shadow-sm shadow-[#0D1213]/[0.05] dark:shadow-black/30"
+        className="w-full space-y-2.5 sm:space-y-3"
       >
-        {/* Level 1: High-Contrast Category Header Band */}
+        {/* Banner Judul Kategori (Terpisah dengan Laporan) */}
         <div
-          className={`px-4 sm:px-5 py-3 flex items-center justify-between gap-2 ${catStyle.headerBg}`}
+          className={`w-full rounded-2xl shadow-xs dark:shadow-black/25 px-4 py-2.5 sm:py-3 flex items-center justify-between gap-2 ${catStyle.headerBg}`}
         >
           <div className="flex items-baseline gap-2 min-w-0">
             <h3
@@ -142,13 +150,16 @@ export function DashboardView({
           </button>
         </div>
 
-        {/* Machine Blocks */}
-        <div className="divide-y-2 divide-line-strong">
+        {/* Kartu Laporan Per Mesin (Terpisah dari Banner Kategori) */}
+        <div className="space-y-3">
           {machineGroups.map((group) => (
-            <div key={group.machineName}>
-              {/* Level 2: Machine Identity Band (Clear Surface Contrast Over Shift Rows) */}
+            <div
+              key={group.machineName}
+              className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden"
+            >
+              {/* Header Identitas Mesin */}
               <div
-                className={`px-4 sm:px-5 py-2.5 border-b flex items-center justify-between gap-3 ${
+                className={`px-3.5 sm:px-4 py-2.5 border-b flex items-center justify-between gap-3 ${
                   group.isCompleted
                     ? 'bg-[#E2F2EC] dark:bg-[#132922] border-[#BBDCD0] dark:border-[#234B3E]'
                     : 'bg-elevated border-line-strong'
@@ -156,7 +167,7 @@ export function DashboardView({
               >
                 <span
                   data-machine-status={group.isCompleted ? 'ok' : 'in-progress'}
-                  className={`font-mono text-base font-bold tracking-tight truncate ${
+                  className={`font-mono text-sm sm:text-[15px] font-bold tracking-tight truncate ${
                     group.isCompleted
                       ? 'text-[#0E3A2D] dark:text-[#9CE0C8]'
                       : 'text-ink'
@@ -183,7 +194,7 @@ export function DashboardView({
                 </span>
               </div>
 
-              {/* Level 3: Shift Rows (Compact Left Shift Rail + Clean Surface Content Panel) */}
+              {/* Baris Shift (Kolom Shift di kiri, Laporan di kanan) */}
               <div className="divide-y divide-line">
                 {group.rows.map((row) => {
                   const shiftRailBg = row.isOk
@@ -208,9 +219,9 @@ export function DashboardView({
                       data-shift-ok={row.isOk ? 'true' : 'false'}
                       className={`flex items-stretch min-w-0 ${contentBg}`}
                     >
-                      {/* Compact Fixed-Width Shift Column */}
+                      {/* Kolom Shift di Kiri */}
                       <div
-                        className={`w-24 sm:w-28 shrink-0 px-3.5 sm:px-4 py-3 border-r border-line flex flex-col justify-center gap-0.5 ${shiftRailBg}`}
+                        className={`w-[74px] sm:w-28 shrink-0 px-2 sm:px-3.5 py-3 border-r border-line flex flex-col justify-center gap-0.5 ${shiftRailBg}`}
                       >
                         <span
                           className={`text-xs sm:text-sm font-bold whitespace-nowrap ${
@@ -242,55 +253,96 @@ export function DashboardView({
                         )}
                       </div>
 
-                      {/* Shift Report Content Column */}
+                      {/* Kolom Isi Laporan di Kanan */}
                       <div className="flex-1 min-w-0 flex items-stretch">
                         {row.reports.length > 0 ? (
                           <div className="flex-1 min-w-0 divide-y divide-line">
                             {row.reports.map((rep) => {
-                              const badge = formatWorkflowBadge(rep);
+                              const badge = formatCompactWorkflowBadge(rep);
+                              const isLeakReport =
+                                (rep.activityStage === 'MILITARY' &&
+                                  rep.militaryStatus === 'LEAK') ||
+                                (rep.activityStage === 'STABILITY' &&
+                                  rep.stabilityStatus === 'LEAK');
+                              const cleanLeakLine = formatLeakLineDisplay(rep.leakLine);
+                              const followUpText = (rep.followUp ?? '').trim();
+                              const palletText = (rep.palletLocation ?? '').trim();
+                              const hasDetailRows = Boolean(
+                                isLeakReport ||
+                                  cleanLeakLine ||
+                                  followUpText ||
+                                  palletText
+                              );
+
                               return (
                                 <button
                                   key={rep.id}
                                   type="button"
                                   onClick={() => onSelectReport(rep)}
-                                  className={`w-full min-h-[46px] px-4 sm:px-5 py-3 text-left transition-colors block ${reportHoverClass}`}
+                                  className={`w-full min-h-[46px] px-3.5 sm:px-4 py-3 text-left transition-colors block space-y-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${reportHoverClass}`}
                                 >
-                                  {badge && (
-                                    <div className="mb-1">
-                                      <span
-                                        className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.badgeClass}`}
-                                      >
-                                        {badge.badgeLabel}
-                                      </span>
-                                    </div>
-                                  )}
+                                  {/* Baris Header: Tanggal (DD-MM-YYYY) di kiri · Tahap Uji di kanan */}
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-line/60">
+                                    <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
+                                      {formatDateDmy(rep.reportDate)}
+                                    </span>
 
-                                  <p className="text-sm font-medium text-ink leading-snug whitespace-pre-wrap break-words">
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      {badge ? (
+                                        <span
+                                          className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${badge.badgeClass}`}
+                                        >
+                                          {badge.badgeLabel}
+                                        </span>
+                                      ) : rep.isCompleted ? (
+                                        <span className="inline-block px-2.5 py-0.5 rounded-lg border bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B] text-[11px] font-semibold whitespace-nowrap">
+                                          Selesai
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </div>
+
+                                  {/* Keterangan */}
+                                  <p className="text-sm sm:text-[15px] font-medium text-ink leading-snug whitespace-pre-wrap break-words">
                                     {formatReportInformationDisplay(rep.information)}
                                   </p>
 
-                                  {(rep.leakLine || rep.followUp || rep.palletLocation) && (
-                                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
-                                      {rep.leakLine && (
-                                        <span className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
-                                          Line Bocor: {rep.leakLine}
-                                        </span>
+                                  {/* Detail Bocor, Line bocor, Tindak lanjut, Lokasi Palet (sejajar dengan keterangan, tanpa kotak merah) */}
+                                  {hasDetailRows && (
+                                    <div className="pt-2 border-t border-line/60 space-y-1 text-xs">
+                                      {isLeakReport && (
+                                        <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                                          <span className="font-semibold">Bocor :</span>
+                                          <span className="font-mono font-semibold break-words">
+                                            {rep.militaryLeakBoxes ?? 0} Box
+                                          </span>
+                                        </div>
                                       )}
-                                      {rep.leakLine && (rep.followUp || rep.palletLocation) && (
-                                        <span aria-hidden="true">·</span>
+                                      {cleanLeakLine && (
+                                        <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                                          <span className="font-semibold">Line bocor :</span>
+                                          <span className="font-mono font-semibold break-words">
+                                            {cleanLeakLine}
+                                          </span>
+                                        </div>
                                       )}
-                                      {rep.followUp && (
-                                        <span className="text-accent-text font-medium break-words">
-                                          {rep.followUp}
-                                        </span>
+                                      {followUpText && (
+                                        <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                                          <span className="font-semibold text-ink">
+                                            Tindak lanjut :
+                                          </span>
+                                          <span className="break-words">{followUpText}</span>
+                                        </div>
                                       )}
-                                      {rep.followUp && rep.palletLocation && (
-                                        <span aria-hidden="true">·</span>
-                                      )}
-                                      {rep.palletLocation && (
-                                        <span className="font-mono text-ink-muted">
-                                          Palet: {rep.palletLocation}
-                                        </span>
+                                      {palletText && (
+                                        <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                                          <span className="font-semibold text-ink">
+                                            Lokasi Palet :
+                                          </span>
+                                          <span className="font-mono break-words">
+                                            {palletText}
+                                          </span>
+                                        </div>
                                       )}
                                     </div>
                                   )}
@@ -310,9 +362,10 @@ export function DashboardView({
                                 }
                                 aria-label={`Tambah update ${row.shift} untuk ${group.machineName}`}
                                 title={`Tambah update ${row.shift}`}
-                                className="w-full min-h-[38px] px-4 sm:px-5 py-1.5 text-accent-text hover:bg-accent-soft transition-colors flex items-center justify-center"
+                                className="w-full min-h-[38px] px-3 sm:px-4 py-2 text-xs font-semibold text-accent-text hover:bg-accent-soft transition-colors flex items-center justify-center gap-1.5"
                               >
-                                <Plus className="w-4 h-4" />
+                                <Plus className="w-3.5 h-3.5 shrink-0" />
+                                <span>Tambah Update</span>
                               </button>
                             )}
                           </div>
@@ -327,13 +380,13 @@ export function DashboardView({
                                 machine: group.rawMachine ?? '',
                               })
                             }
-                            className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs sm:text-sm text-accent-text font-semibold hover:bg-accent-soft transition-colors flex items-center gap-1.5"
+                            className="w-full min-h-[46px] px-3 sm:px-4 py-3 text-left text-xs sm:text-sm text-accent-text font-semibold hover:bg-accent-soft transition-colors flex items-center gap-1.5"
                           >
                             <Plus className="w-3.5 h-3.5 shrink-0" />
                             <span>Isi {row.shift}</span>
                           </button>
                         ) : (
-                          <div className="w-full min-h-[46px] px-4 sm:px-5 py-3 text-left text-xs text-ink-subtle flex items-center">
+                          <div className="w-full min-h-[46px] px-3 sm:px-4 py-3 text-left text-xs text-ink-subtle flex items-center">
                             <span>Belum ada update</span>
                           </div>
                         )}
@@ -350,9 +403,9 @@ export function DashboardView({
   }
 
   return (
-    <div className="w-full divide-y divide-line">
+    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
       {loading ? (
-        <div className="bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+        <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs dark:shadow-black/25">
           <div
             aria-hidden="true"
             className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
@@ -362,12 +415,12 @@ export function DashboardView({
           <span>Memuat catatan handover hari ini...</span>
         </div>
       ) : totalActiveMachines === 0 ? (
-        <div className="bg-surface p-6 sm:p-10 text-center space-y-4">
-          <div className="w-11 h-11 rounded-lg bg-accent-soft text-accent-text border border-accent-border flex items-center justify-center mx-auto">
+        <div className="rounded-2xl border border-line bg-surface p-6 sm:p-10 text-center space-y-4 shadow-xs dark:shadow-black/25">
+          <div className="w-11 h-11 rounded-xl bg-accent-soft text-accent-text border border-accent-border flex items-center justify-center mx-auto">
             <ClipboardList className="w-5 h-5" />
           </div>
           <div className="max-w-md mx-auto space-y-1">
-            <h2 className="text-base font-bold text-ink">
+            <h2 className="text-sm sm:text-base font-bold text-ink">
               Belum Ada Mesin Aktif Hari Ini
             </h2>
             <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
@@ -396,15 +449,15 @@ export function DashboardView({
           </div>
         </div>
       ) : (
-        <div className="w-full divide-y divide-line">
-          {/* Active Category Sections — Full-Width Edge-to-Edge */}
+        <div className="w-full space-y-5">
+          {/* Active Category Sections */}
           {hasOverhaulActive && (
-            <div data-testid="dashboard-col-overhaul" className="divide-y divide-line">
+            <div data-testid="dashboard-col-overhaul" className="space-y-4">
               {renderCategoryCard('OVERHAUL')}
             </div>
           )}
           {activeOtherCategories.length > 0 && (
-            <div data-testid="dashboard-col-others" className="divide-y divide-line">
+            <div data-testid="dashboard-col-others" className="space-y-5">
               {activeOtherCategories.map((category) => renderCategoryCard(category))}
             </div>
           )}
@@ -413,7 +466,7 @@ export function DashboardView({
           {emptyCategories.length > 0 && (
             <section
               aria-label="Tambah ke kategori lain"
-              className="bg-surface px-4 sm:px-5 py-3.5 flex flex-wrap items-center gap-2"
+              className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 px-3.5 sm:px-4 py-3 flex flex-wrap items-center gap-2"
             >
               {emptyCategories.map((category) => (
                 <button

@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Clock,
   FileSpreadsheet,
+  Filter,
   History,
   LayoutDashboard,
   LogOut,
@@ -105,6 +106,7 @@ export default function App() {
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
   const [checkingApproval, setCheckingApproval] = useState(false);
+  const [filterPanelOpen, setFilterPanelOpen] = useState(true);
   const inputScrollRef = useRef<HTMLDivElement | null>(null);
   const historySeqRef = useRef(0);
   const historyInitializedRef = useRef(false);
@@ -1049,13 +1051,30 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {(activeNav === 'history' || activeNav === 'export') && (
+              <button
+                type="button"
+                onClick={() => setFilterPanelOpen((prev) => !prev)}
+                aria-expanded={filterPanelOpen}
+                aria-label={filterPanelOpen ? 'Sembunyikan panel filter' : 'Tampilkan panel filter'}
+                data-testid="header-filter-toggle-btn"
+                className={`min-h-[38px] px-3 py-1.5 rounded-xl border shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center gap-1.5 text-xs sm:text-sm whitespace-nowrap transition-all ${
+                  filterPanelOpen
+                    ? 'bg-accent hover:bg-accent-hover border-accent text-white font-semibold shadow-sm shadow-accent/25 dark:shadow-black/40'
+                    : 'border-line-strong bg-surface hover:bg-hover text-ink font-medium'
+                }`}
+              >
+                <Filter className="w-3.5 h-3.5" />
+                <span>Filter</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
               data-testid="theme-toggle-btn"
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
             >
               {isDark ? (
                 <Sun className="w-4 h-4 text-accent-text" />
@@ -1106,7 +1125,7 @@ export default function App() {
           {activeNav === 'input' && (
             <div
               ref={inputScrollRef}
-              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-surface overflow-y-auto overscroll-contain px-0 pt-0 pb-16 md:pb-6"
+              className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-canvas overflow-y-auto overscroll-contain px-0 pt-0 pb-16 md:pb-6"
             >
               <div className="w-full animate-view-enter">
                 {toast && (
@@ -1152,6 +1171,7 @@ export default function App() {
                 loading={loadingReports}
                 currentUser={currentUser}
                 filters={historyFilters}
+                showFilterFields={filterPanelOpen}
                 onChangeFilters={setHistoryFilters}
                 onSelectReport={handleOpenReportDetail}
                 onEditReport={handleStartEdit}
@@ -1163,6 +1183,7 @@ export default function App() {
             <div key="view-export" className="animate-view-enter">
               <ExportView
                 reports={reports}
+                showFilterFields={filterPanelOpen}
                 onRefreshReports={setReports}
               />
             </div>

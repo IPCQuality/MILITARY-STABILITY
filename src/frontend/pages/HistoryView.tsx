@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronRight, Eye, Pencil } from 'lucide-react';
+import { ChevronRight, Pencil } from 'lucide-react';
 import type {
   HandoverReport,
   HistoryFilters,
@@ -9,10 +9,11 @@ import {
   canEditReport,
   computeCaseDurations,
   filterAndSortReports,
+  formatCompactWorkflowBadge,
   formatDateTimeId,
   formatDisplayDate,
+  formatLeakLineDisplay,
   formatReportInformationDisplay,
-  formatWorkflowBadge,
 } from '../../domain/handover/handoverLogic';
 import { HandoverFilterBar } from '../ui/HandoverFilterBar';
 
@@ -21,6 +22,7 @@ interface HistoryViewProps {
   loading: boolean;
   currentUser: UserProfile;
   filters: HistoryFilters;
+  showFilterFields?: boolean;
   onChangeFilters: (next: HistoryFilters) => void;
   onSelectReport: (report: HandoverReport) => void;
   onEditReport: (report: HandoverReport) => void;
@@ -31,6 +33,7 @@ export function HistoryView({
   loading,
   currentUser,
   filters,
+  showFilterFields = true,
   onChangeFilters,
   onSelectReport,
   onEditReport,
@@ -80,7 +83,7 @@ export function HistoryView({
   }
 
   return (
-    <div className="w-full divide-y divide-line">
+    <div className="w-full">
       {/* Uniform Filter Bar */}
       <HandoverFilterBar
         idPrefix="history"
@@ -91,21 +94,22 @@ export function HistoryView({
         machine={machineFilter}
         category={filters.category}
         keyword={filters.keyword}
+        showFilterFields={showFilterFields}
         onChange={(patch) => onChangeFilters({ ...filters, ...patch })}
         onReset={resetFilters}
         summaryNode={
-          <p className="text-xs text-ink-muted tabular-nums">
-            <span className="font-semibold text-ink">{filteredReports.length}</span>{' '}
-            dari <span className="font-semibold text-ink">{reports.length}</span>{' '}
+          <p className="text-xs text-ink-muted tabular-nums truncate">
+            <span className="font-bold text-ink">{filteredReports.length}</span>{' '}
+            dari <span className="font-bold text-ink">{reports.length}</span>{' '}
             laporan
           </p>
         }
       />
 
-      {/* Results */}
-      <div className="bg-surface">
+      {/* Card List Results (Unified width with Beranda across Mobile, Tablet & Desktop) */}
+      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
         {loading ? (
-          <div className="py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+          <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs">
             <div
               aria-hidden="true"
               className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
@@ -115,7 +119,7 @@ export function HistoryView({
             <span>Memuat data laporan...</span>
           </div>
         ) : filteredReports.length === 0 ? (
-          <div className="py-12 px-4 text-center">
+          <div className="rounded-2xl border border-line bg-surface py-12 px-4 text-center shadow-xs">
             <p className="text-sm text-ink-muted">
               Tidak ada laporan yang cocok dengan filter saat ini.
             </p>
@@ -123,239 +127,173 @@ export function HistoryView({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="mt-3 min-h-[40px] px-4 py-2 rounded-lg border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] transition-all"
+                className="mt-3 min-h-[40px] px-4 py-2 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink shadow-xs hover:shadow-sm active:scale-[0.97] transition-all"
               >
                 Tampilkan Semua Laporan
               </button>
             )}
           </div>
         ) : (
-          <>
-            {/* Desktop Table */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full min-w-[780px] text-left border-collapse text-sm">
-                <thead>
-                  <tr className="bg-subtle border-b border-line text-xs font-semibold text-ink-muted">
-                    <th className="py-3 px-4">Waktu &amp; Shift</th>
-                    <th className="py-3 px-4">Mesin &amp; Kategori</th>
-                    <th className="py-3 px-4">Tahap &amp; Keterangan</th>
-                    <th className="py-3 px-4">Lokasi Palet</th>
-                    <th className="py-3 px-4">PIC</th>
-                    <th className="py-3 px-4 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {filteredReports.map((rep) => {
-                    const editable = canEditReport(rep, currentUser);
-                    const durationShifts = durationByReportId.get(rep.id);
-                    const badge = formatWorkflowBadge(rep);
-                    return (
-                      <tr
-                        key={rep.id}
-                        className="hover:bg-hover align-top transition-colors"
-                      >
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <p className="font-mono text-xs font-semibold tabular-nums text-ink">
-                            {formatDisplayDate(rep.reportDate)}
-                          </p>
-                          <p className="text-xs text-ink-muted mt-0.5">
-                            {rep.shift}
-                          </p>
-                        </td>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 sm:gap-4 items-stretch">
+            {filteredReports.map((rep) => {
+              const editable = canEditReport(rep, currentUser);
+              const durationShifts = durationByReportId.get(rep.id);
+              const badge = formatCompactWorkflowBadge(rep);
+              const isLeakReport =
+                (rep.activityStage === 'MILITARY' && rep.militaryStatus === 'LEAK') ||
+                (rep.activityStage === 'STABILITY' && rep.stabilityStatus === 'LEAK');
+              const cleanLeakLine = formatLeakLineDisplay(rep.leakLine);
+              const followUpText = (rep.followUp ?? '').trim();
+              const palletText = (rep.palletLocation ?? '').trim();
+              const hasDetailRows = Boolean(
+                isLeakReport || cleanLeakLine || followUpText || palletText
+              );
 
-                        <td className="py-3.5 px-4">
-                          <p className="font-mono text-xs font-bold text-accent-text whitespace-nowrap">
-                            {rep.machine || '—'}
-                            {durationShifts !== undefined && (
-                              <span className="text-ink-muted font-medium">
-                                {' '}
-                                · Durasi: {durationShifts} Shift
-                              </span>
-                            )}
-                          </p>
-                          <p className="text-[11px] text-ink-muted mt-0.5">
-                            {rep.category}
-                          </p>
-                        </td>
-
-                        <td className="py-3.5 px-4 max-w-md space-y-1.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            {badge && (
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.badgeClass}`}
-                              >
-                                {badge.badgeLabel}
-                              </span>
-                            )}
-                            {rep.isCompleted && (
-                              <span className="text-[11px] font-semibold text-[#115E46] dark:text-[#8CD9BC]">
-                                · Selesai (OK)
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs sm:text-sm text-ink line-clamp-2 leading-snug">
-                            {formatReportInformationDisplay(rep.information)}
-                          </p>
-                          {rep.leakLine && (
-                            <p className="font-mono text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
-                              Line Bocor: {rep.leakLine}
-                            </p>
-                          )}
-                          {rep.followUp && (
-                            <p className="text-xs text-ink-muted line-clamp-1">
-                              {rep.followUp}
-                            </p>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 font-mono text-xs text-ink-muted whitespace-nowrap">
-                          {rep.palletLocation || '—'}
-                        </td>
-
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <p className="text-xs font-medium text-ink">
-                            {rep.createdByName}
-                          </p>
-                          <p className="font-mono text-[11px] tabular-nums text-ink-subtle mt-0.5">
-                            {formatDateTimeId(rep.updatedAt)}
-                          </p>
-                        </td>
-
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => onSelectReport(rep)}
-                              aria-label={`Detail laporan ${rep.reportDate} ${rep.shift}`}
-                              title="Lihat Detail"
-                              className="min-w-[36px] min-h-[36px] rounded-full border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.95] inline-flex items-center justify-center transition-all"
-                            >
-                              <Eye className="w-4 h-4" />
-                            </button>
-                            {editable && (
-                              <button
-                                type="button"
-                                onClick={() => onEditReport(rep)}
-                                aria-label={`Edit laporan ${rep.reportDate} ${rep.shift}`}
-                                title="Edit Laporan"
-                                className="min-w-[36px] min-h-[36px] rounded-full bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/25 dark:shadow-black/40 hover:shadow-md active:scale-[0.95] inline-flex items-center justify-center transition-all"
-                              >
-                                <Pencil className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Mobile List */}
-            <div className="md:hidden divide-y divide-line">
-              {filteredReports.map((rep) => {
-                const editable = canEditReport(rep, currentUser);
-                const durationShifts = durationByReportId.get(rep.id);
-                const badge = formatWorkflowBadge(rep);
-                return (
-                  <article key={rep.id} className="p-4 space-y-2.5">
-                    <button
-                      type="button"
-                      onClick={() => onSelectReport(rep)}
-                      aria-label={`Buka detail laporan ${rep.machine || 'Umum'} ${rep.shift} ${formatDisplayDate(rep.reportDate)}`}
-                      className="w-full text-left space-y-2 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
-                        <div className="min-w-0 truncate">
-                          <span className="font-semibold text-ink">
-                            {rep.shift}
-                          </span>
-                          <span aria-hidden="true"> · </span>
-                          <span>{rep.category}</span>
-                        </div>
-                        <span className="font-mono tabular-nums shrink-0">
-                          {formatDisplayDate(rep.reportDate)}
+              return (
+                <article
+                  key={rep.id}
+                  className="h-full rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 hover:shadow-md hover:border-line-strong transition-all duration-200 overflow-hidden flex flex-col justify-between"
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectReport(rep)}
+                    aria-label={`Buka detail laporan ${rep.machine || 'Umum'} ${rep.shift} ${formatDisplayDate(rep.reportDate)}`}
+                    className="flex-1 w-full text-left flex flex-col focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
+                  >
+                    {/* Card Top Metadata Strip */}
+                    <div className="w-full px-4 py-2.5 border-b border-line flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 truncate">
+                        <span className="font-bold text-ink">{rep.shift}</span>
+                        <span className="text-ink-subtle" aria-hidden="true">
+                          {' · '}
+                        </span>
+                        <span className="text-[11px] font-medium tracking-wide uppercase text-ink-muted">
+                          {rep.category}
                         </span>
                       </div>
+                      <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
+                        {formatDisplayDate(rep.reportDate)}
+                      </span>
+                    </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-mono text-sm font-bold text-accent-text">
-                          {rep.machine || 'Umum / Non-Mesin'}
+                    {/* Card Main Body */}
+                    <div className="w-full px-4 py-3.5 space-y-2.5 flex-1">
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="min-w-0 truncate">
+                          <span className="font-mono text-sm sm:text-[15px] font-bold text-accent-text">
+                            {rep.machine || 'Umum / Non-Mesin'}
+                          </span>
                           {durationShifts !== undefined && (
-                            <span className="text-ink-muted font-medium text-xs">
-                              {' '}
-                              · Durasi: {durationShifts} Shift
+                            <span className="text-xs font-medium text-ink-muted">
+                              {' · '}
+                              Durasi: {durationShifts} Shift
                             </span>
                           )}
-                        </p>
-                        {rep.isCompleted && (
-                          <span className="text-xs font-semibold text-[#115E46] dark:text-[#8CD9BC]">
-                            Selesai (OK)
-                          </span>
-                        )}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {badge ? (
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${badge.badgeClass}`}
+                            >
+                              {badge.badgeLabel}
+                            </span>
+                          ) : rep.isCompleted ? (
+                            <span className="inline-block px-2.5 py-0.5 rounded-lg border bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B] text-[11px] font-semibold whitespace-nowrap">
+                              Selesai
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
 
-                      {badge && (
-                        <div>
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.badgeClass}`}
-                          >
-                            {badge.badgeLabel}
-                          </span>
-                        </div>
-                      )}
-
-                      <p className="text-sm text-ink leading-relaxed line-clamp-3">
+                      <p className="text-sm sm:text-[15px] font-medium text-ink leading-snug line-clamp-3">
                         {formatReportInformationDisplay(rep.information)}
                       </p>
 
-                      {(rep.leakLine || rep.followUp || rep.palletLocation) && (
-                        <div className="text-xs text-ink-muted space-y-0.5">
-                          {rep.leakLine && (
-                            <p className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
-                              Line Bocor: {rep.leakLine}
-                            </p>
+                      {hasDetailRows && (
+                        <div className="pt-2 border-t border-line/60 space-y-1 text-xs">
+                          {isLeakReport && (
+                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                              <span className="font-semibold">Bocor :</span>
+                              <span className="font-mono font-semibold break-words">
+                                {rep.militaryLeakBoxes ?? 0} Box
+                              </span>
+                            </div>
                           )}
-                          {rep.followUp && <p>{rep.followUp}</p>}
-                          {rep.palletLocation && (
-                            <p className="font-mono">Palet: {rep.palletLocation}</p>
+                          {cleanLeakLine && (
+                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                              <span className="font-semibold">Line bocor :</span>
+                              <span className="font-mono font-semibold break-words">
+                                {cleanLeakLine}
+                              </span>
+                            </div>
+                          )}
+                          {followUpText && (
+                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                              <span className="font-semibold text-ink">
+                                Tindak lanjut :
+                              </span>
+                              <span className="break-words line-clamp-2">
+                                {followUpText}
+                              </span>
+                            </div>
+                          )}
+                          {palletText && (
+                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                              <span className="font-semibold text-ink">
+                                Lokasi Palet :
+                              </span>
+                              <span className="font-mono break-words">
+                                {palletText}
+                              </span>
+                            </div>
                           )}
                         </div>
                       )}
-                    </button>
-
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-line text-xs text-ink-muted">
-                      <div className="min-w-0 truncate">
-                        <span className="font-medium text-ink">
-                          {rep.createdByName}
-                        </span>
-                        <span aria-hidden="true"> · </span>
-                        <span className="font-mono tabular-nums">
-                          {formatDateTimeId(rep.updatedAt)}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {editable ? (
-                          <button
-                            type="button"
-                            onClick={() => onEditReport(rep)}
-                            aria-label={`Edit laporan ${rep.machine || 'Umum'} ${rep.shift}`}
-                            title="Edit Laporan"
-                            className="min-w-[38px] min-h-[38px] rounded-full bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/25 dark:shadow-black/40 active:scale-[0.95] inline-flex items-center justify-center transition-all"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-ink-subtle" aria-hidden="true" />
-                        )}
-                      </div>
                     </div>
-                  </article>
-                );
-              })}
-            </div>
-          </>
+                  </button>
+
+                  {/* Card Footer */}
+                  <div className="px-4 py-2.5 border-t border-line bg-surface flex items-center justify-between gap-2">
+                    <div className="min-w-0 truncate text-xs text-ink-muted">
+                      <span className="font-medium text-ink">
+                        {rep.createdByName}
+                      </span>
+                      <span className="text-ink-subtle" aria-hidden="true">
+                        {' · '}
+                      </span>
+                      <span className="font-mono text-ink-subtle tabular-nums">
+                        {formatDateTimeId(rep.updatedAt)}
+                      </span>
+                    </div>
+
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {editable ? (
+                        <button
+                          type="button"
+                          onClick={() => onEditReport(rep)}
+                          aria-label={`Edit laporan ${rep.machine || 'Umum'} ${rep.shift}`}
+                          title="Edit Laporan"
+                          className="w-9 h-9 rounded-full bg-accent hover:bg-accent-hover text-white shadow-sm shadow-accent/25 dark:shadow-black/35 active:scale-[0.95] inline-flex items-center justify-center transition-all"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSelectReport(rep)}
+                          aria-label={`Lihat detail laporan ${rep.machine || 'Umum'}`}
+                          className="w-8 h-8 rounded-full hover:bg-hover text-ink-subtle hover:text-ink inline-flex items-center justify-center transition-colors"
+                        >
+                          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

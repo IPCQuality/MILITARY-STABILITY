@@ -1874,6 +1874,16 @@ export function buildStabilityAutoInfo(
   return `Uji Stability ${label}: Palet siap, belum diuji.`;
 }
 
+export function formatLeakLineDisplay(leakLine: string | undefined): string {
+  const trimmed = (leakLine ?? '').trim();
+  if (!trimmed) return '';
+  const stripped = trimmed
+    .replace(/^bocor\s*\(\s*\d+\s*box\s*\)\s*[-:–]?\s*/i, '')
+    .replace(/^bocor\s+\d+\s*box\s*[-:–]?\s*/i, '')
+    .trim();
+  return stripped || trimmed;
+}
+
 export function formatReportInformationDisplay(info: string): string {
   const trimmed = info.trim();
   if (!trimmed) return info;
@@ -1881,7 +1891,9 @@ export function formatReportInformationDisplay(info: string): string {
     trimmed.startsWith('Ambil Military Ke-') ||
     trimmed.startsWith('Uji Stability ')
   ) {
-    return info.replace(/: Ada bocor\b/g, ': Gagal, bocor');
+    return info
+      .replace(/: Ada bocor\b/g, ': Gagal, bocor')
+      .replace(/\bbocor\s+Bocor\s*\(\s*(\d+)\s*Box\s*\)\s*/gi, 'bocor $1 Box · ');
   }
   return info;
 }
@@ -1976,7 +1988,10 @@ export function formatWorkflowBadge(
           'bg-subtle text-ink-muted border-line-strong',
       };
     }
-    const statusStr = report.stabilityStatus === 'OK' ? 'OK' : 'Bocor';
+    const statusStr =
+      report.stabilityStatus === 'OK'
+        ? 'OK'
+        : `Bocor ${report.militaryLeakBoxes ?? 0} Box`;
     return {
       badgeLabel: `Stability ${phaseStr}: ${statusStr}`,
       badgeClass:
@@ -1990,6 +2005,61 @@ export function formatWorkflowBadge(
       badgeLabel: 'OH (Belum Perbaikan)',
       badgeClass:
         'bg-subtle text-ink-muted border-line-strong',
+    };
+  }
+  if (report.activityStage === 'REPAIR') {
+    return {
+      badgeLabel: 'Perbaikan / Setting',
+      badgeClass:
+        'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]',
+    };
+  }
+  return null;
+}
+
+export function formatCompactWorkflowBadge(
+  report: Pick<
+    HandoverReport,
+    | 'activityStage'
+    | 'militaryRound'
+    | 'militaryStatus'
+    | 'stabilityPhase'
+    | 'stabilityStatus'
+  >
+): {
+  badgeLabel: string;
+  badgeClass: string;
+} | null {
+  if (report.activityStage === 'MILITARY') {
+    const roundStr = report.militaryRound ? ` #${report.militaryRound}` : '';
+    const badgeClass =
+      report.militaryStatus === 'OK'
+        ? 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]'
+        : report.militaryStatus === 'LEAK'
+          ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+          : 'bg-subtle text-ink-muted border-line-strong';
+    return {
+      badgeLabel: `Military${roundStr}`,
+      badgeClass,
+    };
+  }
+  if (report.activityStage === 'STABILITY') {
+    const phaseStr = formatStabilityPhaseLabel(report.stabilityPhase);
+    const badgeClass =
+      report.stabilityStatus === 'OK'
+        ? 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]'
+        : report.stabilityStatus === 'LEAK'
+          ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+          : 'bg-subtle text-ink-muted border-line-strong';
+    return {
+      badgeLabel: `Stability ${phaseStr}`,
+      badgeClass,
+    };
+  }
+  if (report.activityStage === 'OH') {
+    return {
+      badgeLabel: 'OH',
+      badgeClass: 'bg-subtle text-ink-muted border-line-strong',
     };
   }
   if (report.activityStage === 'REPAIR') {

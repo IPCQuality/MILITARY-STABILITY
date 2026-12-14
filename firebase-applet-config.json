@@ -3,10 +3,10 @@
   "appId": "1:812357314964:web:8a5d1ab092c6a645778781",
   "apiKey": "AIzaSyAn8q9wnPKmuwoEHjk2FkjxltxWvm7t2ys",
   "authDomain": "robust-truck-5pqwl.firebaseapp.com",
-  "firestoreDatabaseId": "military-stability-app",
   "storageBucket": "robust-truck-5pqwl.firebasestorage.app",
   "messagingSenderId": "812357314964",
   "measurementId": "",
   "oAuthClientId": "812357314964-a2ip4h6308ccf3t7ni3hgqrkk9doubu0.apps.googleusercontent.com",
-  "recaptchaSiteKey": ""
+  "recaptchaSiteKey": "",
+  "firestoreDatabaseId": "military-stability-app"
 }

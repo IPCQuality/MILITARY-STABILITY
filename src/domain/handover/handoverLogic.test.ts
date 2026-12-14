@@ -18,6 +18,8 @@ import {
   countStabilityInReport,
   extractOAuthErrorFromUrl,
   filterAndSortReports,
+  formatCompactWorkflowBadge,
+  formatLeakLineDisplay,
   formatReportInformationDisplay,
   formatStabilityPhaseLabel,
   formatWorkflowBadge,
@@ -44,9 +46,13 @@ import {
   validateHandoverInput,
 } from './handoverLogic';
 import {
+  buildHandoverExportDataset,
   buildHandoverFilename,
   buildHandoverWorkbook,
+  MERGE_SUMMARY_COLS,
   serializeHandoverWorkbook,
+  SPREADSHEET_HEADERS,
+  SPREADSHEET_TITLE,
 } from './excelExport';
 import {
   createHistoryEntry,
@@ -305,7 +311,7 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
 
   const detailSheet = wb.Sheets['DETAIL DATA'];
   const detailJson = XLSX.utils.sheet_to_json<(string | number)[]>(detailSheet, { header: 1 });
-  assert.equal(detailJson[0][0], 'DATA MILITARY & STABILITY');
+  assert.equal(detailJson[0][0], 'Data Military & Stability');
   assert.deepEqual(detailJson[1], [
     'No',
     'Tanggal',
@@ -313,8 +319,9 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
     'Mesin',
     'Kategori',
     'Tahap & Hasil Uji',
-    'LINE BOCOR',
-    'Update Shift / Keterangan',
+    'Bocor/Box',
+    'Line Bocor',
+    'Keterangan',
     'Tindak Lanjut',
     'Lokasi Palet',
     'Status',
@@ -331,19 +338,19 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
   assert.equal(detailJson[2][3], 'AST 9-16L');
   assert.equal(detailJson[2][4], 'OVERHAUL');
   assert.equal(detailJson[5][0], 4);
-  assert.equal(detailSheet['!autofilter']?.ref, 'A2:Q6');
+  assert.equal(detailSheet['!autofilter']?.ref, 'A2:R6');
   assert.ok(Array.isArray(detailSheet['!merges']) && detailSheet['!merges'].length === 1);
-  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 17);
+  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 18);
 
   // Verifikasi header teal baru & nilai cell data
   assert.equal(detailSheet['A1'].s?.fill?.fgColor?.rgb, '115E59');
   assert.equal(detailSheet['A2'].s?.fill?.fgColor?.rgb, '0F766E');
   assert.equal(detailSheet['A2'].s?.font?.bold, true);
-  assert.equal(detailSheet['K6'].v, 'OK (Selesai)');
-  assert.equal(detailSheet['K6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
-  assert.equal(detailSheet['L6'].v, '1 Shift');
-  assert.equal(detailSheet['L6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
-  assert.equal(detailSheet['N4'].v, 1); // rep-2 kategori STABILITY TINGGI
+  assert.equal(detailSheet['L6'].v, 'OK (Selesai)');
+  assert.equal(detailSheet['L6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
+  assert.equal(detailSheet['M6'].v, '1 Shift');
+  assert.equal(detailSheet['M6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
+  assert.equal(detailSheet['O4'].v, 1); // rep-2 kategori STABILITY TINGGI
 
   assert.equal(buildHandoverFilename(), 'Data Military & Stability.xlsx');
 
@@ -1000,15 +1007,15 @@ test('countMilitaryInReport, countStabilityInReport, dan ekspor kolom Total Mili
   // Baris 3 & 4 (idx 2 & 3) berada pada episode OVERHAUL AST 9-16L yang sama:
   // total episode = 3x Military (2 + 1) dan 1x Stability
   assert.equal(rows[2][0], 1);
-  assert.equal(rows[2][12], 3);
-  assert.equal(rows[2][13], 1);
+  assert.equal(rows[2][13], 3);
+  assert.equal(rows[2][14], 1);
   assert.equal(rows[3][0], 2);
-  assert.equal(rows[3][12], 3);
-  assert.equal(rows[3][13], 1);
+  assert.equal(rows[3][13], 3);
+  assert.equal(rows[3][14], 1);
   // Baris 5 (idx 4) -> repStabilityCat: Military = 0, Stability = 1
   assert.equal(rows[4][0], 3);
-  assert.equal(rows[4][12], 0);
-  assert.equal(rows[4][13], 1);
+  assert.equal(rows[4][13], 0);
+  assert.equal(rows[4][14], 1);
   // Tanpa baris TOTAL KESELURUHAN -> total 5 baris (2 header + 3 data)
   assert.equal(rows.length, 5);
 });
@@ -1336,15 +1343,15 @@ test('status PENDING (Belum Diuji) pada Military dan Stability tidak dihitung ga
   // Label per baris tetap mempertahankan status tahap masing-masing baris
   assert.equal(rows[2][5], 'Military #1 [Belum Diuji]');
   assert.equal(rows[4][5], 'Stability 4 Jam [Belum Diuji]');
-  // Kolom Total Military (12) & Total Stability (13) menampilkan total case penuh
-  assert.equal(rows[2][12], 1);
+  // Kolom Total Military (13) & Total Stability (14) menampilkan total case penuh
   assert.equal(rows[2][13], 1);
-  assert.equal(rows[3][12], 1);
+  assert.equal(rows[2][14], 1);
   assert.equal(rows[3][13], 1);
-  assert.equal(rows[4][12], 1);
+  assert.equal(rows[3][14], 1);
   assert.equal(rows[4][13], 1);
-  assert.equal(rows[5][12], 1);
+  assert.equal(rows[4][14], 1);
   assert.equal(rows[5][13], 1);
+  assert.equal(rows[5][14], 1);
   assert.equal(rows.length, 6);
 });
 
@@ -1421,14 +1428,14 @@ test('Opsi A: tahap OH (belum mulai perbaikan) tidak menghitung durasi, tidak me
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
   assert.equal(rows[2][0], 1);
   assert.equal(rows[2][5], 'OH (Belum Perbaikan)');
-  assert.equal(rows[2][11], '0 Shift');
+  assert.equal(rows[2][12], '0 Shift');
   assert.equal(ws['F3'].s?.fill?.fgColor?.rgb, 'F1F5F9');
   assert.equal(rows[3][0], 2);
   assert.equal(rows[3][5], 'Perbaikan / Setting');
-  assert.equal(rows[3][11], '2 Shift');
+  assert.equal(rows[3][12], '2 Shift');
   assert.equal(rows[4][0], 3);
   assert.equal(rows[4][5], 'Stability 8 Jam [Nihil 0% (OK)]');
-  assert.equal(rows[4][11], '2 Shift');
+  assert.equal(rows[4][12], '2 Shift');
 });
 
 test('Opsi 1 - Siklus ulang SOP Overhaul: Stability 8 Jam Bocor mereset hasPassedMilitary dan hasPassedStability4h', () => {
@@ -1580,7 +1587,7 @@ test('Opsi 1 - Ekspor Excel terfilter Hari Ini tetap memakai durasi riil multi-h
     header: 1,
   });
   assert.equal(rows.length, 3);
-  assert.equal(rows[2][11], '9 Shift');
+  assert.equal(rows[2][12], '9 Shift');
 });
 
 test('Opsi 1 - Validasi input ekstrem sinkron dengan Firestore Rules & SOP', () => {
@@ -1963,14 +1970,21 @@ test('Line/Nozzle Yang Bocor: validasi, pencarian keyword, dan kolom LINE BOCOR 
   const wb = buildHandoverWorkbook([repMilLeak, repMilOk]);
   const ws = wb.Sheets['DETAIL DATA'];
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
-  assert.equal(rows[1][6], 'LINE BOCOR');
-  assert.equal(rows[2][6], 'PV L1N2');
-  assert.equal(rows[2][7], 'Ambil Military Ke-1: Gagal, bocor PV L1N2');
+  assert.equal(rows[0][0], 'Data Military & Stability');
+  assert.equal(rows[1][6], 'Bocor/Box');
+  assert.equal(rows[1][7], 'Line Bocor');
+  assert.equal(rows[2][6], 2);
+  assert.equal(rows[2][7], 'PV L1N2');
+  assert.equal(rows[2][8], 'Ambil Military Ke-1: Gagal, bocor PV L1N2');
   assert.equal(ws['G3'].s?.fill?.fgColor?.rgb, 'FFE4E6');
   assert.equal(ws['G3'].s?.font?.color?.rgb, '9F1239');
   assert.equal(ws['G3'].s?.font?.bold, true);
+  assert.equal(ws['H3'].s?.fill?.fgColor?.rgb, 'FFE4E6');
+  assert.equal(ws['H3'].s?.font?.color?.rgb, '9F1239');
+  assert.equal(ws['H3'].s?.font?.bold, true);
   assert.equal(rows[3][6], '-');
-  assert.equal(rows[3][7], 'Ambil Military Ke-2: Nihil 0% (OK).');
+  assert.equal(rows[3][7], '-');
+  assert.equal(rows[3][8], 'Ambil Military Ke-2: Nihil 0% (OK).');
 });
 
 test('Auto keterangan seragam Nihil 0% (OK) dan toggle Stability 4 & 8 Jam bersamaan (min. 1 aktif) pada Overhaul', () => {
@@ -2090,7 +2104,7 @@ test('Auto keterangan seragam Nihil 0% (OK) dan toggle Stability 4 & 8 Jam bersa
   const ws = wb.Sheets['DETAIL DATA'];
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
   assert.equal(rows[2][5], 'Stability 4 & 8 Jam [Nihil 0% (OK)]');
-  assert.equal(rows[2][7], 'Uji Stability 4 & 8 Jam: Nihil 0% (OK).');
+  assert.equal(rows[2][8], 'Uji Stability 4 & 8 Jam: Nihil 0% (OK).');
 });
 
 test('getEpisodeReportsForReport memisahkan episode kasus mesin secara kronologis', () => {
@@ -2381,16 +2395,16 @@ test('Audit Sinkronisasi & Pembacaan: resolveIsRepairStartForSubmit, tie-breaker
     header: 1,
   });
   // Baris idx 2 = s1Oh (pra-perbaikan) -> 0 Shift, Total Military 0, Total Stability 0
-  assert.equal(rows[2][11], '0 Shift');
-  assert.equal(rows[2][12], 0);
+  assert.equal(rows[2][12], '0 Shift');
   assert.equal(rows[2][13], 0);
+  assert.equal(rows[2][14], 0);
   // Baris idx 3..6 = seluruh shift dihitung dalam episode -> Total Military = 1, Total Stability = 1 (4 Jam + 8 Jam)
-  assert.equal(rows[5][12], 1);
   assert.equal(rows[5][13], 1);
+  assert.equal(rows[5][14], 1);
   // Baris idx 5 followUp sama persis dgn information -> dibersihkan menjadi '-'
-  assert.equal(rows[5][8], '-');
-  assert.equal(rows[6][12], 1);
+  assert.equal(rows[5][9], '-');
   assert.equal(rows[6][13], 1);
+  assert.equal(rows[6][14], 1);
 });
 
 test('Dashboard mempertahankan kasus terlama di atas dan menempatkan update/mesin baru di bawah', () => {
@@ -2665,10 +2679,10 @@ test('Audit 03-04 Des 2026 (AST 54-16L Overhaul): Total Durasi = 4 Shift, Total 
   const dataRows = rows.slice(2);
   assert.equal(dataRows.length, 7);
   for (const row of dataRows) {
-    assert.equal(row[11], '4 Shift');
-    assert.equal(row[12], 2);
+    assert.equal(row[12], '4 Shift');
     assert.equal(row[13], 2);
     assert.equal(row[14], 2);
+    assert.equal(row[15], 2);
   }
 });
 
@@ -2784,12 +2798,12 @@ test('Opsi 1: Kasus Overhaul 12 shift (AST 54-16L) dengan 4 Jam + 8 Jam memisahk
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
     header: 1,
   });
-  assert.equal(rows[1][13], 'Total Stability');
-  assert.equal(rows[1][14], 'Total Uji Stability');
-  assert.equal(rows[2][11], '12 Shift');
-  assert.equal(rows[2][12], 2);
+  assert.equal(rows[1][14], 'Total Stability');
+  assert.equal(rows[1][15], 'Total Uji Stability');
+  assert.equal(rows[2][12], '12 Shift');
   assert.equal(rows[2][13], 2);
-  assert.equal(rows[2][14], 4);
+  assert.equal(rows[2][14], 2);
+  assert.equal(rows[2][15], 4);
 });
 
 test('Deteksi keyword legacy Stability (stab, stabilitas, stabilty, inkubasi) berfungsi konsisten', () => {
@@ -2968,7 +2982,7 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   const hasMerge = (r1: number, r2: number, col: number) =>
     merges.some((m) => m.s.r === r1 && m.e.r === r2 && m.s.c === col && m.e.c === col);
 
-  for (const col of [11, 12, 13, 14]) {
+  for (const col of [12, 13, 14, 15]) {
     assert.equal(hasMerge(3, 5, col), true, `AST 54-16L col ${col} should merge rows 3..5`);
     assert.equal(hasMerge(6, 7, col), true, `AST 62-16L col ${col} should merge rows 6..7`);
     assert.equal(hasMerge(8, 9, col), true, `AST 12-16L col ${col} should merge rows 8..9`);
@@ -3001,6 +3015,159 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   assert.ok((parsedSheet['!merges'] ?? []).length >= 16);
 });
 
+test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolom persis, merge ringkasan, dan Bocor/Box untuk Military & Stability', () => {
+  assert.equal(SPREADSHEET_TITLE, 'Data Military & Stability');
+  assert.deepEqual([...SPREADSHEET_HEADERS], [
+    'No',
+    'Tanggal',
+    'Shift',
+    'Mesin',
+    'Kategori',
+    'Tahap & Hasil Uji',
+    'Bocor/Box',
+    'Line Bocor',
+    'Keterangan',
+    'Tindak Lanjut',
+    'Lokasi Palet',
+    'Status',
+    'Total Durasi',
+    'Total Military',
+    'Total Stability',
+    'Total Uji Stability',
+    'PIC',
+    'Waktu Dibuat',
+  ]);
+  assert.deepEqual([...MERGE_SUMMARY_COLS], [12, 13, 14, 15]);
 
+  // Validasi Stability LEAK wajib punya militaryLeakBoxes 1..500
+  const invalidStabilityLeak = validateHandoverInput({
+    reportDate: '2026-12-10',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'APLS 45-8L',
+    information: 'Uji Stability 8 Jam: Gagal',
+    followUp: 'Perbaikan ulang',
+    palletLocation: 'Staging Line A',
+    isCompleted: false,
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'LEAK',
+    militaryLeakBoxes: 0,
+  });
+  assert.equal(invalidStabilityLeak.valid, false);
+  assert.ok(invalidStabilityLeak.errors.militaryLeakBoxes);
+
+  const stabLeak: HandoverReport = {
+    ...sampleReports[0],
+    id: 'xlsx-stab-leak',
+    reportDate: '2026-12-10',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'APLS 45-8L',
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: 'LEAK',
+    militaryLeakBoxes: 5,
+    leakLine: 'Line 2 Nozzle 4',
+    information: 'Uji Stability 8 Jam: Gagal, bocor 5 box Line 2 Nozzle 4',
+    palletLocation: 'Staging Line A',
+    isRepairStart: true,
+    isCompleted: false,
+  };
+  const stabOk: HandoverReport = {
+    ...stabLeak,
+    id: 'xlsx-stab-ok',
+    shift: 'Shift 2',
+    stabilityStatus: 'OK',
+    militaryLeakBoxes: 0,
+    leakLine: '',
+    information: 'Uji Stability 8 Jam: Nihil 0% (OK).',
+    isRepairStart: false,
+    isCompleted: true,
+  };
+
+  assert.equal(formatWorkflowBadge(stabLeak)?.badgeLabel, 'Stability 8 Jam: Bocor 5 Box');
+
+  const dataset = buildHandoverExportDataset([stabLeak, stabOk]);
+  assert.equal(dataset.allRows[0][0], 'Data Military & Stability');
+  assert.deepEqual(dataset.allRows[1], [...SPREADSHEET_HEADERS]);
+  assert.equal(dataset.dataRows[0][6], 5);
+  assert.equal(dataset.dataRows[0][7], 'Line 2 Nozzle 4');
+  assert.equal(dataset.dataRows[1][6], '-');
+
+  const wb = buildHandoverWorkbook([stabLeak, stabOk]);
+  const ws = wb.Sheets['DETAIL DATA'];
+  const titleMerge = (ws['!merges'] ?? []).find(
+    (m) => m.s.r === 0 && m.e.r === 0 && m.s.c === 0 && m.e.c === 17
+  );
+  assert.ok(titleMerge, 'Judul harus di-merge dari A1 sampai R1');
+  assert.equal(ws['A1'].v, 'Data Military & Stability');
+  assert.equal(ws['A1'].s?.alignment?.horizontal, 'center');
+  assert.equal(ws['G3'].v, 5);
+  assert.equal(ws['G3'].s?.numFmt, '0" Box"');
+  assert.equal(ws['G4'].v, '-');
+  assert.equal(ws['G4'].s?.numFmt, undefined);
+});
+
+test('formatLeakLineDisplay dan formatReportInformationDisplay membersihkan duplikasi teks Bocor (N Box)', () => {
+  assert.equal(
+    formatLeakLineDisplay('Bocor (2 Box) PH L5N9, PV L1N1'),
+    'PH L5N9, PV L1N1'
+  );
+  assert.equal(
+    formatLeakLineDisplay('bocor 3 box - PH L2N4'),
+    'PH L2N4'
+  );
+  assert.equal(formatLeakLineDisplay('PH L5N9, PV L1N1'), 'PH L5N9, PV L1N1');
+  assert.equal(formatLeakLineDisplay('  '), '');
+
+  assert.equal(
+    formatReportInformationDisplay(
+      'Ambil Military Ke-9: Gagal, bocor Bocor (2 Box) PH L5N9, PV L1N1'
+    ),
+    'Ambil Military Ke-9: Gagal, bocor 2 Box · PH L5N9, PV L1N1'
+  );
+  assert.equal(
+    formatReportInformationDisplay(
+      'Uji Stability 8 Jam: Gagal, bocor Bocor (4 Box) Line 3'
+    ),
+    'Uji Stability 8 Jam: Gagal, bocor 4 Box · Line 3'
+  );
+});
+
+test('formatCompactWorkflowBadge hanya menampilkan tahap uji dan warna status hijau/merah tanpa teks Bocor/OK', () => {
+  const milOk = {
+    activityStage: 'MILITARY' as const,
+    militaryRound: 8,
+    militaryStatus: 'OK' as const,
+  };
+  const milLeak = {
+    activityStage: 'MILITARY' as const,
+    militaryRound: 9,
+    militaryStatus: 'LEAK' as const,
+  };
+  const stabOk = {
+    activityStage: 'STABILITY' as const,
+    stabilityPhase: '8_HOURS' as const,
+    stabilityStatus: 'OK' as const,
+  };
+  const stabLeak = {
+    activityStage: 'STABILITY' as const,
+    stabilityPhase: '4_AND_8_HOURS' as const,
+    stabilityStatus: 'LEAK' as const,
+  };
+
+  assert.equal(formatCompactWorkflowBadge(milOk)?.badgeLabel, 'Military #8');
+  assert.ok(formatCompactWorkflowBadge(milOk)?.badgeClass.includes('#115E46'));
+  assert.equal(formatCompactWorkflowBadge(milLeak)?.badgeLabel, 'Military #9');
+  assert.ok(formatCompactWorkflowBadge(milLeak)?.badgeClass.includes('#9F2433'));
+  assert.equal(formatCompactWorkflowBadge(stabOk)?.badgeLabel, 'Stability 8 Jam');
+  assert.ok(formatCompactWorkflowBadge(stabOk)?.badgeClass.includes('#115E46'));
+  assert.equal(
+    formatCompactWorkflowBadge(stabLeak)?.badgeLabel,
+    'Stability 4 & 8 Jam'
+  );
+  assert.ok(formatCompactWorkflowBadge(stabLeak)?.badgeClass.includes('#9F2433'));
+});
 
 

@@ -6,6 +6,7 @@ import {
   computeCaseDurations,
   formatDateTimeId,
   formatDisplayDate,
+  formatLeakLineDisplay,
   formatReportInformationDisplay,
   formatWorkflowBadge,
   getEpisodeReportsForReport,
@@ -81,19 +82,21 @@ export function ReportDetailModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-xl border border-line shadow-2xl dark:shadow-black/70 max-h-[90vh] flex flex-col overflow-hidden"
+        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-line shadow-2xl dark:shadow-black/70 max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-line">
+        <div className="flex items-start justify-between gap-4 px-4 sm:px-5 py-3.5 border-b border-line">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
-              <span className="font-semibold text-ink">
+              <span className="font-bold text-ink">
                 {report.shift}
               </span>
-              <span aria-hidden="true">·</span>
-              <span>{report.category}</span>
-              <span aria-hidden="true">·</span>
+              <span className="text-ink-subtle" aria-hidden="true">·</span>
+              <span className="text-[11px] font-medium tracking-wide uppercase">
+                {report.category}
+              </span>
+              <span className="text-ink-subtle" aria-hidden="true">·</span>
               <span className="font-mono tabular-nums">
                 {formatDisplayDate(report.reportDate)}
               </span>
@@ -102,12 +105,12 @@ export function ReportDetailModal({
             <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
               <h2
                 id="detail-modal-title"
-                className="text-base sm:text-lg font-bold text-ink font-mono"
+                className="text-base sm:text-lg font-bold text-accent-text font-mono"
               >
                 {report.machine || 'Umum / Non-Mesin'}
               </h2>
               <span
-                className={`text-xs font-semibold px-2 py-0.5 rounded border ${
+                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
                   report.isCompleted
                     ? 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]'
                     : 'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]'
@@ -129,36 +132,36 @@ export function ReportDetailModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto overscroll-contain text-sm space-y-4">
+        <div className="p-4 sm:p-5 overflow-y-auto overscroll-contain text-sm space-y-4">
           {caseMetrics && (
             <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 text-center">
               <div>
-                <span className="text-[10px] sm:text-xs text-ink-muted block">
-                  Total Durasi Kasus
+                <span className="text-xs font-medium text-ink-muted block">
+                  Total Durasi
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-bold text-accent-text">
+                <span className="font-mono text-sm font-bold text-accent-text">
                   {caseMetrics.durationShifts} Shift
                 </span>
               </div>
               <div>
-                <span className="text-[10px] sm:text-xs text-ink-muted block">
+                <span className="text-xs font-medium text-ink-muted block">
                   Total Military
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-bold text-ink">
+                <span className="font-mono text-sm font-bold text-ink">
                   {caseMetrics.totalMilitary}x
                 </span>
               </div>
               <div>
-                <span className="text-[10px] sm:text-xs text-ink-muted block">
+                <span className="text-xs font-medium text-ink-muted block">
                   Total Stability
                 </span>
-                <span className="font-mono text-xs sm:text-sm font-bold text-accent-text block">
+                <span className="font-mono text-sm font-bold text-accent-text block">
                   {caseMetrics.totalStabilityTests > caseMetrics.totalStability
                     ? `${caseMetrics.totalStability} Siklus`
                     : `${caseMetrics.totalStability}x`}
                 </span>
                 {caseMetrics.totalStabilityTests > caseMetrics.totalStability && (
-                  <span className="font-mono text-[10px] sm:text-[11px] font-medium text-ink-muted block">
+                  <span className="font-mono text-[11px] font-medium text-ink-muted block">
                     ({caseMetrics.totalStabilityTests}x Uji)
                   </span>
                 )}
@@ -188,19 +191,31 @@ export function ReportDetailModal({
               <h3 className="text-xs font-semibold text-ink-muted">
                 Keterangan
               </h3>
-              <p className="text-ink whitespace-pre-wrap leading-relaxed">
+              <p className="text-sm sm:text-[15px] font-medium text-ink whitespace-pre-wrap leading-snug">
                 {formatReportInformationDisplay(report.information)}
               </p>
             </div>
 
-            {report.leakLine && (
+            {(((report.activityStage === 'MILITARY' && report.militaryStatus === 'LEAK') ||
+              (report.activityStage === 'STABILITY' && report.stabilityStatus === 'LEAK')) ||
+              report.leakLine) && (
               <div className="py-4 space-y-1.5">
                 <h3 className="text-xs font-semibold text-ink-muted">
-                  Line / Nozzle Bocor
+                  Detail Kebocoran
                 </h3>
-                <p className="font-mono font-semibold text-[#9F2433] dark:text-[#F2A6B0] whitespace-pre-wrap">
-                  {report.leakLine}
-                </p>
+                <div className="rounded-xl border border-[#F3D2D6] dark:border-[#4D232A] bg-[#FDF5F6] dark:bg-[#2B1519]/75 px-3.5 py-2.5 font-mono text-xs space-y-1">
+                  {((report.activityStage === 'MILITARY' && report.militaryStatus === 'LEAK') ||
+                    (report.activityStage === 'STABILITY' && report.stabilityStatus === 'LEAK')) && (
+                    <p className="font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
+                      Bocor: {report.militaryLeakBoxes ?? 0} Box
+                    </p>
+                  )}
+                  {report.leakLine && (
+                    <p className="font-semibold text-[#9F2433] dark:text-[#F2A6B0] whitespace-pre-wrap">
+                      Line Bocor: {formatLeakLineDisplay(report.leakLine)}
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 
@@ -208,7 +223,7 @@ export function ReportDetailModal({
               <h3 className="text-xs font-semibold text-ink-muted">
                 Tindak Lanjut
               </h3>
-              <p className="text-ink whitespace-pre-wrap leading-relaxed">
+              <p className="text-sm sm:text-[15px] font-medium text-ink whitespace-pre-wrap leading-snug">
                 {report.followUp || '—'}
               </p>
             </div>
@@ -301,7 +316,7 @@ export function ReportDetailModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-line flex items-center justify-between gap-3 bg-subtle">
+        <div className="px-4 sm:px-5 py-3 border-t border-line flex items-center justify-between gap-3 bg-subtle">
           {showDeleteConfirm ? (
             <div className="flex flex-wrap items-center justify-between gap-3 w-full bg-[#FDF0F1] dark:bg-[#2B1519] p-3 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A]">
               <p className="text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0]">

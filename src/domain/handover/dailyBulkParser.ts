@@ -926,6 +926,7 @@ function classifySingleLineToDraft(params: {
         activityStage: 'STABILITY',
         stabilityPhase: phase,
         stabilityStatus: status,
+        militaryLeakBoxes: status === 'LEAK' ? leakBoxes : undefined,
         leakLine:
           status === 'LEAK'
             ? leakBoxes && leakLine

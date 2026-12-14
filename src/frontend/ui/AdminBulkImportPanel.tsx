@@ -282,7 +282,8 @@ export function AdminBulkImportPanel({
             nextStage === 'MILITARY' ? prev.militaryRound ?? 1 : undefined,
           militaryStatus: nextStage === 'MILITARY' ? nextMilStatus : undefined,
           militaryLeakBoxes:
-            nextStage === 'MILITARY' && nextMilStatus === 'LEAK'
+            (nextStage === 'MILITARY' && nextMilStatus === 'LEAK') ||
+            (nextStage === 'STABILITY' && nextStabStatus === 'LEAK')
               ? prev.militaryLeakBoxes ?? 1
               : undefined,
           stabilityPhase: nextStage === 'STABILITY' ? nextPhase : undefined,
@@ -540,7 +541,7 @@ export function AdminBulkImportPanel({
   }
 
   return (
-    <div className="w-full divide-y divide-slate-200 dark:divide-zinc-800/80">
+    <div className="w-full space-y-4">
       <datalist id="bulk-machine-datalist">
         {MACHINE_OPTIONS.map((m) => (
           <option key={m} value={m} />
@@ -548,7 +549,7 @@ export function AdminBulkImportPanel({
       </datalist>
 
       {/* Tahap 1: Tempel Laporan Harian */}
-      <section className="bg-surface px-4 sm:px-5 py-4 space-y-4">
+      <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden px-4 py-4 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-ink">
@@ -624,7 +625,7 @@ export function AdminBulkImportPanel({
       {releaseError && (
         <div
           role="alert"
-          className="px-4 sm:px-5 py-3 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm"
+          className="rounded-2xl border border-[#F0C2C8] dark:border-[#4D232A] px-4 py-3 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm shadow-xs"
         >
           {releaseError}
         </div>
@@ -632,9 +633,9 @@ export function AdminBulkImportPanel({
 
       {/* Tahap 2: Review, Pengaturan Timpa & Gate Sebelum Rilis */}
       {hasProcessed && (
-        <div className="divide-y divide-line">
+        <div className="space-y-4">
           {/* Tanggal Batch & Aturan Timpa Laporan Lama (Opsi 3) */}
-          <section className="bg-surface px-4 sm:px-5 py-4 space-y-4">
+          <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden px-4 py-4 space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
               <div>
                 <label
@@ -765,10 +766,10 @@ export function AdminBulkImportPanel({
           </section>
 
           {/* 2-Kolom Review: Daftar Terjemahan (Kiri) + Kolom Perlu Konfirmasi (Kanan) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-y lg:divide-y-0 divide-line items-start bg-surface">
+          <div className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:divide-x divide-y lg:divide-y-0 divide-line items-start">
             {/* Kolom Utama: Daftar Item Terstruktur */}
             <div className="lg:col-span-8 divide-y divide-line order-2 lg:order-1">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 bg-subtle">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-subtle">
                 <div className="space-y-1">
                   <h3 className="text-xs sm:text-sm font-bold text-ink">
                     Hasil Terjemahan Laporan ({readiness.includedCount} dari {items.length} baris dipilih)
@@ -1288,6 +1289,10 @@ export function AdminBulkImportPanel({
                                   syncAutoInfoIfNeeded({
                                     ...prev,
                                     stabilityStatus: ss,
+                                    militaryLeakBoxes:
+                                      ss === 'LEAK'
+                                        ? prev.militaryLeakBoxes || 1
+                                        : undefined,
                                     leakLine: ss === 'LEAK' ? prev.leakLine : undefined,
                                     isCompleted:
                                       ss === 'OK' &&
@@ -1310,6 +1315,33 @@ export function AdminBulkImportPanel({
                               ))}
                             </select>
                           </div>
+                          {item.input.stabilityStatus === 'LEAK' && (
+                            <div>
+                              <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                                Jumlah Bocor (Box)
+                              </label>
+                              <input
+                                type="number"
+                                min={1}
+                                max={500}
+                                value={item.input.militaryLeakBoxes ?? ''}
+                                onChange={(e) => {
+                                  const num = parseInt(e.target.value, 10);
+                                  updateItemInput(item.localId, (prev) => ({
+                                    ...prev,
+                                    militaryLeakBoxes: Number.isNaN(num) ? undefined : num,
+                                  }));
+                                }}
+                                className={`w-full min-h-[38px] px-2.5 py-1.5 text-xs font-mono border rounded-lg bg-input text-ink ${
+                                  !item.input.militaryLeakBoxes ||
+                                  item.input.militaryLeakBoxes < 1 ||
+                                  item.input.militaryLeakBoxes > 500
+                                    ? 'border-[#C94858] dark:border-[#9E3542]'
+                                    : 'border-line-strong'
+                                }`}
+                              />
+                            </div>
+                          )}
                         </>
                       )}
 
@@ -1655,7 +1687,7 @@ export function AdminBulkImportPanel({
           </div>
 
           {/* Gate Rilis di Bawah */}
-          <section className="bg-surface px-4 sm:px-5 py-4 space-y-3">
+          <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden px-4 py-4 space-y-3">
             {!readiness.ready && readiness.reasons.length > 0 && (
               <div
                 role="status"

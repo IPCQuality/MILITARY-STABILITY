@@ -126,25 +126,27 @@ export function AdminView({ currentUser }: AdminViewProps) {
 
   if (!isAdmin) {
     return (
-      <div className="w-full bg-surface p-6 text-center text-sm text-ink-muted">
-        Halaman ini hanya dapat diakses oleh Admin.
+      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+        <div className="rounded-2xl border border-line bg-surface p-6 text-center text-sm text-ink-muted shadow-xs dark:shadow-black/25">
+          Halaman ini hanya dapat diakses oleh Admin.
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full bg-surface">
-      <section>
-        <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-ink">
+    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+      <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+        <div className="px-4 py-2.5 sm:py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
+          <span className="text-sm sm:text-base font-bold text-ink">
             Persetujuan Pengguna
           </span>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-subtle border border-line shadow-xs dark:shadow-black/25">
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25">
             <button
               type="button"
               onClick={() => setActiveTab('pending')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'pending'
                   ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                   : 'text-ink-muted hover:text-ink'
@@ -155,7 +157,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
             <button
               type="button"
               onClick={() => setActiveTab('all')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap tabular-nums ${
                 activeTab === 'all'
                   ? 'bg-surface dark:bg-elevated text-accent-text shadow-sm dark:shadow-black/40'
                   : 'text-ink-muted hover:text-ink'
@@ -170,7 +172,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
           {actionMsg && (
             <div
               role="status"
-              className={`px-4 sm:px-5 py-3 border-b text-xs sm:text-sm ${
+              className={`px-4 py-3 border-b text-xs sm:text-sm ${
                 actionMsg.ok
                   ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                   : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -183,18 +185,18 @@ export function AdminView({ currentUser }: AdminViewProps) {
           {usersError && (
             <div
               role="alert"
-              className="px-4 sm:px-5 py-3 border-b bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0] text-xs sm:text-sm"
+              className="px-4 py-3 border-b bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0] text-xs sm:text-sm"
             >
               {usersError}
             </div>
           )}
 
           {loadingUsers ? (
-            <p className="text-sm text-ink-muted py-8 text-center">
+            <p className="text-sm text-ink-muted py-10 text-center">
               Memuat daftar pengguna...
             </p>
           ) : visibleUsers.length === 0 ? (
-            <div className="py-10 text-center">
+            <div className="py-12 px-4 text-center">
               <Clock className="w-6 h-6 text-ink-subtle mx-auto mb-2" />
               <p className="text-sm font-medium text-ink-muted">
                 {activeTab === 'pending'
@@ -217,15 +219,15 @@ export function AdminView({ currentUser }: AdminViewProps) {
                 return (
                   <div
                     key={user.id}
-                    className="px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-hover transition-colors"
+                    className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-hover transition-colors"
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-semibold text-ink truncate">
+                        <span className="text-sm sm:text-[15px] font-bold text-ink truncate">
                           {user.fullName}
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.className}`}
+                          className={`px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${badge.className}`}
                         >
                           {badge.label}
                         </span>

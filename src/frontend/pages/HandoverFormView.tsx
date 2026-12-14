@@ -550,12 +550,12 @@ export function HandoverFormView({
           : 'Tulis kondisi / hasil perbaikan mesin...';
 
   return (
-    <div className="w-full divide-y divide-line bg-surface">
+    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-4">
       {isAdminBulkEligible && (
         <div
           role="group"
           aria-label="Mode Input Admin"
-          className="px-4 sm:px-5 py-2.5 grid grid-cols-2 gap-2"
+          className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 p-1.5 grid grid-cols-2 gap-1.5"
         >
           <button
             type="button"
@@ -598,7 +598,7 @@ export function HandoverFormView({
       {operatorClosedNow && (
         <div
           role="alert"
-          className="px-4 sm:px-5 py-3 bg-[#FDF5E6] dark:bg-[#271F12] text-[#8A5311] dark:text-[#F0C67F] text-xs sm:text-sm"
+          className="rounded-2xl border border-[#EED29F] dark:border-[#4A3A20] px-4 py-3 bg-[#FDF5E6] dark:bg-[#271F12] text-[#8A5311] dark:text-[#F0C67F] text-xs sm:text-sm shadow-xs"
         >
           {now.getDay() === 0
             ? 'Hari Minggu libur operasional. Pengawas dibatasi; hubungi Admin atau Supervisor jika terdapat shift lembur.'
@@ -609,7 +609,7 @@ export function HandoverFormView({
       {submitError && (
         <div
           role="alert"
-          className="px-4 sm:px-5 py-3 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-sm"
+          className="rounded-2xl border border-[#F0C2C8] dark:border-[#4D232A] px-4 py-3 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm shadow-xs"
         >
           {submitError}
         </div>
@@ -618,7 +618,7 @@ export function HandoverFormView({
       {sameSlotReports.length > 0 && (
         <div
           role="status"
-          className="px-4 sm:px-5 py-3 bg-[#FDF5E6] dark:bg-[#271F12] text-[#8A5311] dark:text-[#F0C67F] text-xs sm:text-sm"
+          className="rounded-2xl border border-[#EED29F] dark:border-[#4A3A20] px-4 py-3 bg-[#FDF5E6] dark:bg-[#271F12] text-[#8A5311] dark:text-[#F0C67F] text-xs sm:text-sm shadow-xs"
         >
           Sudah ada <span className="font-semibold">{sameSlotReports.length} laporan</span> untuk{' '}
           <span className="font-mono font-semibold">{machine}</span> pada {shift} ({reportDate}).
@@ -628,10 +628,16 @@ export function HandoverFormView({
 
       <form
         onSubmit={handleSubmit}
-        className="bg-surface divide-y divide-line"
+        className="space-y-4"
       >
         {/* 1. JADWAL, KATEGORI & MESIN */}
-        <section className="px-4 sm:px-5 py-4 space-y-4">
+        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-ink text-sm">
+              Jadwal, Kategori &amp; Mesin
+            </span>
+          </div>
+          <div className="px-4 py-4 space-y-4">
           {/* Ringkasan Jadwal (Tanggal & Shift) - Bisa Dibuka Bila Perlu Ubah */}
           <div className="space-y-3">
             <div className="px-3.5 py-2.5 rounded-xl bg-subtle border border-line shadow-xs dark:shadow-black/25 flex items-center justify-between gap-3">
@@ -857,16 +863,17 @@ export function HandoverFormView({
               </p>
             )}
           </div>
+          </div>
         </section>
 
         {/* 2. TAHAP & HASIL */}
-        <section className="px-4 sm:px-5 py-4 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-ink-muted">
+        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm font-bold text-ink">
               Tahap Kerja
             </span>
             {machine && (wfContext.militaryCount > 0 || wfContext.stabilityCount > 0) && (
-              <span className="text-xs font-mono text-ink-subtle tabular-nums">
+              <span className="text-xs font-mono text-ink-muted tabular-nums">
                 {[
                   wfContext.militaryCount > 0 ? `${wfContext.militaryCount}x Military` : null,
                   wfContext.stabilityCount > 0
@@ -880,6 +887,7 @@ export function HandoverFormView({
               </span>
             )}
           </div>
+          <div className="px-4 py-4 space-y-4">
 
           <div
             role="group"
@@ -1479,10 +1487,17 @@ export function HandoverFormView({
               )}
             </div>
           )}
+          </div>
         </section>
 
         {/* 3. CATATAN & STATUS */}
-        <section className="px-4 sm:px-5 py-4 space-y-4">
+        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2">
+            <span className="text-sm font-bold text-ink">
+              Catatan &amp; Status
+            </span>
+          </div>
+          <div className="px-4 py-4 space-y-4">
           {activityStage !== 'REPAIR' &&
           !manualInfoEdit &&
           isAutoGeneratedStageInfo(information) ? (
@@ -1661,36 +1676,37 @@ export function HandoverFormView({
               )}
             </div>
           )}
-        </section>
+          </div>
 
-        {/* Footer Actions */}
-        <div className="px-4 sm:px-5 py-4 bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[44px] px-6 py-2.5 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
-          >
-            <span>Batal</span>
-          </button>
-          <button
-            type="submit"
-            disabled={submitting || operatorClosedNow}
-            className="min-h-[44px] px-7 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
-          >
-            {editingReport ? (
-              <Pencil className="w-4 h-4" />
-            ) : (
-              <Save className="w-4 h-4" />
-            )}
-            <span>
-              {submitting
-                ? 'Menyimpan...'
-                : editingReport
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Laporan'}
-            </span>
-          </button>
-        </div>
+          {/* Footer Actions */}
+          <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="min-h-[42px] px-6 py-2 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            >
+              <span>Batal</span>
+            </button>
+            <button
+              type="submit"
+              disabled={submitting || operatorClosedNow}
+              className="min-h-[42px] px-7 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
+            >
+              {editingReport ? (
+                <Pencil className="w-4 h-4" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>
+                {submitting
+                  ? 'Menyimpan...'
+                  : editingReport
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Laporan'}
+              </span>
+            </button>
+          </div>
+        </section>
       </form>
         </>
       )}

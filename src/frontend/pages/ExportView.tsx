@@ -17,10 +17,15 @@ import { HandoverFilterBar, type UniformFilterPatch } from '../ui/HandoverFilter
 
 interface ExportViewProps {
   reports: HandoverReport[];
+  showFilterFields?: boolean;
   onRefreshReports: (nextReports: HandoverReport[]) => void;
 }
 
-export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
+export function ExportView({
+  reports,
+  showFilterFields = true,
+  onRefreshReports,
+}: ExportViewProps) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [exportCategory, setExportCategory] = useState<CategoryType | 'ALL'>('ALL');
@@ -71,8 +76,6 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
     };
   }, [previewRows, allDurations]);
 
-  const targetFilename = buildHandoverFilename();
-
   function handleFilterChange(patch: UniformFilterPatch) {
     if (patch.startDate !== undefined) setStartDate(patch.startDate);
     if (patch.endDate !== undefined) setEndDate(patch.endDate);
@@ -89,7 +92,7 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
     setKeyword('');
   }
 
-  async function handleExportExcel() {
+  async function handleExportXlsx() {
     setStatusMsg(null);
     setExporting(true);
     try {
@@ -122,14 +125,16 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
         return;
       }
 
-      const result = downloadHandoverExcel(
-        filteredForExport,
-        targetFilename,
-        fresh.reports
-      );
+      const filename = buildHandoverFilename();
+      const res = downloadHandoverExcel(filteredForExport, filename, fresh.reports);
       setStatusMsg({
         ok: true,
-        text: `Berhasil mengunduh ${result.filename} (${result.rowCount} laporan).`,
+        text: `File "${res.filename}" berhasil diunduh (${res.rowCount} baris laporan).`,
+      });
+    } catch (err) {
+      setStatusMsg({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Gagal mengunduh file Excel (.xlsx).',
       });
     } finally {
       setExporting(false);
@@ -137,105 +142,107 @@ export function ExportView({ reports, onRefreshReports }: ExportViewProps) {
   }
 
   return (
-    <div className="w-full divide-y divide-line">
+    <div className="w-full">
       {/* Uniform Filter Section */}
-      <div className="bg-surface divide-y divide-line">
-        <HandoverFilterBar
-          idPrefix="export"
-          reports={reports}
-          startDate={startDate}
-          endDate={endDate}
-          machine={exportMachine}
-          category={exportCategory}
-          keyword={keyword}
-          onChange={handleFilterChange}
-          onReset={handleResetFilters}
-          summaryNode={
-            <p className="text-xs text-ink-muted tabular-nums">
-              <span className="font-semibold text-ink">{previewRows.length}</span>{' '}
-              baris laporan siap diekspor
-            </p>
-          }
-        />
+      <HandoverFilterBar
+        idPrefix="export"
+        reports={reports}
+        startDate={startDate}
+        endDate={endDate}
+        machine={exportMachine}
+        category={exportCategory}
+        keyword={keyword}
+        showFilterFields={showFilterFields}
+        onChange={handleFilterChange}
+        onReset={handleResetFilters}
+        summaryNode={
+          <p className="text-xs text-ink-muted tabular-nums truncate">
+            <span className="font-bold text-ink">{previewRows.length}</span>{' '}
+            siap ekspor
+          </p>
+        }
+      />
 
+      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-4">
         {statusMsg && (
-          <div className="px-4 sm:px-5 py-3">
-            <div
-              role="status"
-              className={`animate-toast-enter p-3.5 rounded-xl border shadow-sm text-sm ${
-                statusMsg.ok
-                  ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
-                  : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
-              }`}
-            >
-              {statusMsg.text}
-            </div>
+          <div
+            role="status"
+            className={`animate-toast-enter p-3.5 rounded-2xl border shadow-xs text-xs sm:text-sm ${
+              statusMsg.ok
+                ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
+            }`}
+          >
+            {statusMsg.text}
           </div>
         )}
 
-        {/* Summary Metrics Strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-subtle shadow-xs dark:shadow-black/25">
-          <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-ink-muted">Baris Laporan</p>
-            <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
-              {exportMetrics.totalReports}
-            </p>
+        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-ink text-sm">
+              Ringkasan Ekspor Excel (.xlsx)
+            </span>
+            <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
+              {previewRows.length} baris
+            </span>
           </div>
-          <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-ink-muted">Total Kasus</p>
-            <p className="mt-0.5 text-lg font-bold text-ink tabular-nums">
-              {exportMetrics.totalCases}
-            </p>
-          </div>
-          <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-ink-muted">Total Military</p>
-            <p className="mt-0.5 text-lg font-bold text-accent-text tabular-nums">
-              {exportMetrics.totalMilitary}
-            </p>
-            <p className="text-[11px] text-ink-muted tabular-nums">
-              Akumulasi {exportMetrics.totalCases} kasus
-            </p>
-          </div>
-          <div className="px-4 sm:px-5 py-3.5">
-            <p className="text-xs text-ink-muted">Total Stability</p>
-            <p className="mt-0.5 text-lg font-bold text-[#164A56] dark:text-[#96CCD9] tabular-nums">
-              {exportMetrics.totalStabilityTests > exportMetrics.totalStability
-                ? `${exportMetrics.totalStability} Siklus`
-                : exportMetrics.totalStability}
-            </p>
-            {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
-              <p className="text-[11px] text-ink-muted tabular-nums">
-                ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} kasus)
+
+          {/* Summary Metrics Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-surface">
+            <div className="px-4 py-3.5">
+              <p className="text-xs font-medium text-ink-muted">Baris Laporan</p>
+              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
+                {exportMetrics.totalReports}
               </p>
-            )}
+            </div>
+            <div className="px-4 py-3.5">
+              <p className="text-xs font-medium text-ink-muted">Total Kasus</p>
+              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
+                {exportMetrics.totalCases}
+              </p>
+            </div>
+            <div className="px-4 py-3.5">
+              <p className="text-xs font-medium text-ink-muted">Total Military</p>
+              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-accent-text tabular-nums">
+                {exportMetrics.totalMilitary}
+              </p>
+              <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
+                Akumulasi {exportMetrics.totalCases} kasus
+              </p>
+            </div>
+            <div className="px-4 py-3.5">
+              <p className="text-xs font-medium text-ink-muted">Total Stability</p>
+              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-[#164A56] dark:text-[#96CCD9] tabular-nums">
+                {exportMetrics.totalStabilityTests > exportMetrics.totalStability
+                  ? `${exportMetrics.totalStability} Siklus`
+                  : exportMetrics.totalStability}
+              </p>
+              {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
+                <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
+                  ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} kasus)
+                </p>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Download Footer */}
-        <div className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-ink">
-              Siap unduh {previewRows.length} baris laporan
-            </p>
-            <p className="text-[11px] text-ink-muted font-mono truncate">
-              File: {targetFilename}
-            </p>
+          {/* Excel (.xlsx) Export Footer */}
+          <div className="px-4 py-3 border-t border-line bg-subtle flex items-center justify-end">
+            <button
+              type="button"
+              disabled={exporting || previewRows.length === 0}
+              onClick={handleExportXlsx}
+              data-testid="export-xlsx-btn"
+              className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"
+            >
+              {exporting ? (
+                <RefreshCw className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>{exporting ? 'Menyiapkan File...' : 'Unduh Excel (.xlsx)'}</span>
+            </button>
           </div>
-
-          <button
-            type="button"
-            disabled={exporting || previewRows.length === 0}
-            onClick={handleExportExcel}
-            className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
-          >
-            {exporting ? (
-              <RefreshCw className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{exporting ? 'Menyiapkan Excel...' : 'Unduh Excel (.xlsx)'}</span>
-          </button>
-        </div>
+        </section>
       </div>
     </div>
   );
