@@ -107,7 +107,7 @@ export function HistoryView({
       />
 
       {/* Card List Results (Unified width with Beranda across Mobile, Tablet & Desktop) */}
-      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+      <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4">
         {loading ? (
           <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs">
             <div
@@ -145,9 +145,7 @@ export function HistoryView({
               const cleanLeakLine = formatLeakLineDisplay(rep.leakLine);
               const followUpText = (rep.followUp ?? '').trim();
               const palletText = (rep.palletLocation ?? '').trim();
-              const hasDetailRows = Boolean(
-                isLeakReport || cleanLeakLine || followUpText || palletText
-              );
+              const variantText = (rep.variant ?? '').trim();
 
               return (
                 <article
@@ -210,46 +208,54 @@ export function HistoryView({
                         {formatReportInformationDisplay(rep.information)}
                       </p>
 
-                      {hasDetailRows && (
-                        <div className="pt-2 border-t border-line/60 space-y-1 text-xs">
-                          {isLeakReport && (
-                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
-                              <span className="font-semibold">Bocor :</span>
-                              <span className="font-mono font-semibold break-words">
-                                {rep.militaryLeakBoxes ?? 0} Box
-                              </span>
-                            </div>
-                          )}
-                          {cleanLeakLine && (
-                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
-                              <span className="font-semibold">Line bocor :</span>
-                              <span className="font-mono font-semibold break-words">
-                                {cleanLeakLine}
-                              </span>
-                            </div>
-                          )}
-                          {followUpText && (
-                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
-                              <span className="font-semibold text-ink">
-                                Tindak lanjut :
-                              </span>
-                              <span className="break-words line-clamp-2">
-                                {followUpText}
-                              </span>
-                            </div>
-                          )}
-                          {palletText && (
-                            <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
-                              <span className="font-semibold text-ink">
-                                Lokasi Palet :
-                              </span>
-                              <span className="font-mono break-words">
-                                {palletText}
-                              </span>
-                            </div>
-                          )}
+                      <div className="pt-2 border-t border-line/60 space-y-1 text-xs">
+                        {isLeakReport && (
+                          <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                            <span className="font-semibold">Bocor :</span>
+                            <span className="font-mono font-semibold break-words">
+                              {rep.militaryLeakBoxes ?? 0} Box
+                            </span>
+                          </div>
+                        )}
+                        {cleanLeakLine && (
+                          <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-[#9F2433] dark:text-[#F2A6B0]">
+                            <span className="font-semibold">Line bocor :</span>
+                            <span className="font-mono font-semibold break-words">
+                              {cleanLeakLine}
+                            </span>
+                          </div>
+                        )}
+                        {followUpText && (
+                          <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                            <span className="font-semibold text-ink">
+                              Tindak lanjut :
+                            </span>
+                            <span className="break-words line-clamp-2">
+                              {followUpText}
+                            </span>
+                          </div>
+                        )}
+                        {palletText && (
+                          <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                            <span className="font-semibold text-ink">
+                              Lokasi Palet :
+                            </span>
+                            <span className="font-mono break-words">
+                              {palletText}
+                            </span>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-[92px_1fr] gap-x-1.5 items-baseline text-ink-muted">
+                          <span className="font-semibold text-ink">
+                            Varian :
+                          </span>
+                          <span
+                            className={`break-words ${variantText ? '' : 'text-ink-subtle'}`}
+                          >
+                            {variantText || '-'}
+                          </span>
                         </div>
-                      )}
+                      </div>
                     </div>
                   </button>
 

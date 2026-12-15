@@ -84,7 +84,7 @@ export function ReportDetailModal({
       onClick={onClose}
     >
       <div
-        className="animate-modal-up bg-surface w-full sm:max-w-xl rounded-t-2xl sm:rounded-2xl border border-line shadow-2xl dark:shadow-black/70 max-h-[90vh] flex flex-col overflow-hidden"
+        className="animate-modal-up bg-surface w-full sm:max-w-2xl rounded-t-2xl sm:rounded-2xl border border-line shadow-2xl dark:shadow-black/70 max-h-[90vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -240,6 +240,15 @@ export function ReportDetailModal({
                 </p>
               </div>
             )}
+
+            <div className="py-4 space-y-1.5">
+              <h3 className="text-xs font-semibold text-ink-muted">
+                Varian
+              </h3>
+              <p className="text-sm sm:text-[15px] font-medium text-ink whitespace-pre-wrap leading-snug">
+                {report.variant?.trim() || '—'}
+              </p>
+            </div>
 
             <div className="pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-ink-muted">
               <div>

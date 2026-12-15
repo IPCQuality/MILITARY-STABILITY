@@ -175,6 +175,7 @@ export interface HandoverReport {
   information: string;
   followUp: string;
   palletLocation: string;
+  variant?: string;
   isCompleted: boolean;
   isRepairStart?: boolean;
   activityStage?: ActivityStage;
@@ -200,6 +201,7 @@ export interface HandoverFormInput {
   information: string;
   followUp: string;
   palletLocation: string;
+  variant?: string;
   isCompleted?: boolean;
   isRepairStart?: boolean;
   activityStage?: ActivityStage;
@@ -209,6 +211,22 @@ export interface HandoverFormInput {
   stabilityPhase?: StabilityPhase;
   stabilityStatus?: StabilityStatus;
   leakLine?: string;
+}
+
+export interface ProductVariant {
+  id: string;
+  mid: string;
+  description: string;
+  source?: 'default' | 'firebase';
+  createdBy?: string;
+  createdByName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ProductVariantInput {
+  mid: string;
+  description: string;
 }
 
 export interface HistoryFilters {

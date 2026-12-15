@@ -35,7 +35,7 @@ export async function deleteReportFirebase(
         ok: false,
         error: formatCaughtError(
           thrown,
-          'Gagal menghapus laporan. Pastikan izin Firestore mengizinkan Admin/Supervisor.'
+          'Gagal menghapus laporan. Pastikan izin Master Data mengizinkan Admin/Supervisor.'
         ),
       };
     }

@@ -126,7 +126,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
 
   if (!isAdmin) {
     return (
-      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+      <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4">
         <div className="rounded-2xl border border-line bg-surface p-6 text-center text-sm text-ink-muted shadow-xs dark:shadow-black/25">
           Halaman ini hanya dapat diakses oleh Admin.
         </div>
@@ -135,7 +135,7 @@ export function AdminView({ currentUser }: AdminViewProps) {
   }
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+    <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4">
       <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
         <div className="px-4 py-2.5 sm:py-3 border-b border-line flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm sm:text-base font-bold text-ink">

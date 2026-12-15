@@ -31,6 +31,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidMidId(midId) {
+      return midId is string && midId.size() >= 1 && midId.size() <= 32 && midId.matches('^[0-9]{1,32}$');
+    }
+
     function isBootstrappedAdmin() {
       return isVerifiedUser()
         && request.auth.token.email == 'suryadi.k94@gmail.com';
@@ -121,6 +125,7 @@ service cloud.firestore {
           'information',
           'followUp',
           'palletLocation',
+          'variant',
           'isCompleted',
           'isRepairStart',
           'activityStage',
@@ -146,6 +151,7 @@ service cloud.firestore {
         && data.information is string && data.information.size() >= 1 && data.information.size() <= 2000
         && data.followUp is string && data.followUp.size() <= 2000
         && data.palletLocation is string && data.palletLocation.size() <= 200
+        && (!('variant' in data) || (data.variant is string && data.variant.size() <= 200))
         && data.isCompleted is bool
         && (!('isRepairStart' in data) || data.isRepairStart is bool)
         && (!('activityStage' in data) || (data.activityStage is string && data.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
@@ -155,6 +161,43 @@ service cloud.firestore {
         && (!('stabilityPhase' in data) || (data.stabilityPhase is string && data.stabilityPhase in ['4_HOURS', '8_HOURS', '4_AND_8_HOURS']))
         && (!('stabilityStatus' in data) || (data.stabilityStatus is string && data.stabilityStatus in ['PENDING', 'OK', 'LEAK']))
         && (!('leakLine' in data) || (data.leakLine is string && data.leakLine.size() <= 200))
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVarian(data, midId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'mid',
+          'deskripsi',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'mid',
+          'deskripsi',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == midId && isValidMidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && data.mid is string && data.mid == midId && isValidMidId(data.mid)
+        && data.deskripsi is string && data.deskripsi.size() >= 1 && data.deskripsi.size() <= 200
         && data.createdBy is string && isValidId(data.createdBy)
         && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 120
         && data.updatedBy is string && isValidId(data.updatedBy)
@@ -197,7 +240,7 @@ service cloud.firestore {
     match /handover_reports/{reportId} {
       allow get: if isValidId(reportId)
         && isApprovedUser()
-        && existing().workspaceId == 'military-stability';
+        && (resource == null || existing().workspaceId == 'military-stability');
 
       allow list: if isApprovedUser()
         && resource.data.workspaceId == 'military-stability';
@@ -230,6 +273,7 @@ service cloud.firestore {
           'issue',
           'followUp',
           'palletLocation',
+          'variant',
           'isCompleted',
           'isRepairStart',
           'activityStage',
@@ -245,6 +289,48 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(reportId)
+        && isVerifiedUser()
+        && existing().workspaceId == 'military-stability'
+        && isSupervisorOrAdmin();
+    }
+
+    match /varian/{midId} {
+      allow get: if isValidMidId(midId)
+        && isApprovedUser()
+        && (resource == null || existing().workspaceId == 'military-stability');
+
+      allow list: if isApprovedUser()
+        && resource.data.workspaceId == 'military-stability';
+
+      allow create: if isVerifiedUser()
+        && isValidMidId(midId)
+        && isValidVarian(incoming(), midId)
+        && isSupervisorOrAdmin()
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidMidId(midId)
+        && isValidVarian(incoming(), midId)
+        && isSupervisorOrAdmin()
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().mid == existing().mid
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdByName == existing().createdByName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'deskripsi',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidMidId(midId)
         && isVerifiedUser()
         && existing().workspaceId == 'military-stability'
         && isSupervisorOrAdmin();

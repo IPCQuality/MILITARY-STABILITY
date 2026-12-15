@@ -61,6 +61,7 @@ export const SPREADSHEET_HEADERS = [
   'Keterangan',
   'Tindak Lanjut',
   'Lokasi Palet',
+  'Varian',
   'Status',
   'Total Durasi',
   'Total Military',
@@ -70,7 +71,7 @@ export const SPREADSHEET_HEADERS = [
   'Waktu Dibuat',
 ] as const;
 
-export const MERGE_SUMMARY_COLS = [12, 13, 14, 15] as const;
+export const MERGE_SUMMARY_COLS = [13, 14, 15, 16] as const;
 
 function normalizeMachineKey(machine: string | null | undefined): string {
   const trimmed = (machine ?? '').trim();
@@ -298,6 +299,7 @@ export function buildHandoverExportDataset(
       displayPair.information,
       displayPair.followUp || '-',
       r.palletLocation || '-',
+      r.variant?.trim() || '-',
       r.isCompleted ? 'OK (Selesai)' : 'Berlanjut',
       durLabel,
       totalMilitary,
@@ -327,13 +329,14 @@ export function buildHandoverExportDataset(
     { min: 32, max: 54 }, // 8: Keterangan
     { min: 22, max: 40 }, // 9: Tindak Lanjut
     { min: 18, max: 28 }, // 10: Lokasi Palet
-    { min: 14, max: 16 }, // 11: Status
-    { min: 14, max: 16 }, // 12: Total Durasi
-    { min: 14, max: 16 }, // 13: Total Military
-    { min: 14, max: 16 }, // 14: Total Stability
-    { min: 16, max: 18 }, // 15: Total Uji Stability
-    { min: 16, max: 24 }, // 16: PIC
-    { min: 18, max: 22 }, // 17: Waktu Dibuat
+    { min: 22, max: 38 }, // 11: Varian
+    { min: 14, max: 16 }, // 12: Status
+    { min: 14, max: 16 }, // 13: Total Durasi
+    { min: 14, max: 16 }, // 14: Total Military
+    { min: 14, max: 16 }, // 15: Total Stability
+    { min: 16, max: 18 }, // 16: Total Uji Stability
+    { min: 16, max: 24 }, // 17: PIC
+    { min: 18, max: 22 }, // 18: Waktu Dibuat
   ]);
 
   const merges: Range[] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
@@ -424,7 +427,7 @@ export function buildHandoverWorkbook(
     ensureStyledCell(ws, 0, c, titleStyle);
   }
 
-  const centeredCols = new Set([0, 1, 2, 5, 6, 7, 11, 12, 13, 14, 15]);
+  const centeredCols = new Set([0, 1, 2, 5, 6, 7, 12, 13, 14, 15, 16]);
   for (let c = 0; c < colCount; c += 1) {
     ensureStyledCell(ws, 1, c, {
       font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
@@ -528,7 +531,7 @@ export function buildHandoverWorkbook(
           fontColor = '9F1239';
           bold = true;
         }
-      } else if (c === 11) {
+      } else if (c === 12) {
         horizontal = 'center';
         bold = true;
         if (isCompleted) {
@@ -538,7 +541,7 @@ export function buildHandoverWorkbook(
           fillRgb = 'FEF3C7';
           fontColor = '92400E';
         }
-      } else if (c === 12) {
+      } else if (c === 13) {
         horizontal = 'center';
         bold = hasStartedDur;
         if (!hasStartedDur) {
@@ -548,22 +551,22 @@ export function buildHandoverWorkbook(
           fillRgb = caseCompleted ? 'DCFCE7' : 'CCFBF1';
           fontColor = caseCompleted ? '14532D' : '115E59';
         }
-      } else if (c === 13) {
+      } else if (c === 14) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'E0E7FF' : baseBg;
         fontColor = numVal > 0 ? '3730A3' : '94A3B8';
-      } else if (c === 14) {
+      } else if (c === 15) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'CCFBF1' : baseBg;
         fontColor = numVal > 0 ? '115E59' : '94A3B8';
-      } else if (c === 15) {
+      } else if (c === 16) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'E0F2FE' : baseBg;
         fontColor = numVal > 0 ? '075985' : '94A3B8';
-      } else if (c === 17) {
+      } else if (c === 18) {
         fontColor = '475569';
       }
 
@@ -589,7 +592,7 @@ export function buildHandoverWorkbook(
         },
         ...(c === 6 && typeof rowData[c] === 'number'
           ? { numFmt: '0" Box"' }
-          : c === 13 || c === 14 || c === 15
+          : c === 14 || c === 15 || c === 16
             ? { numFmt: '0' }
             : {}),
         border: rowBorder,

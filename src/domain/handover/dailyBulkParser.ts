@@ -1136,7 +1136,7 @@ export function getItemUnresolvedAmbiguities(
   conflictMode: BulkConflictMode = 'replace_slots'
 ): BulkAmbiguity[] {
   const result: BulkAmbiguity[] = [];
-  const validation = validateHandoverInput(item.input);
+  const validation = validateHandoverInput(item.input, { requireVariant: false });
 
   // Hard checks sinkron dengan SOP & Firestore rules
   if (validation.errors.palletLocation) {
@@ -1285,7 +1285,7 @@ export function evaluateBulkReleaseReadiness(params: {
   let validationErrorCount = 0;
 
   for (const item of includedItems) {
-    const val = validateHandoverInput(item.input);
+    const val = validateHandoverInput(item.input, { requireVariant: false });
     if (!val.valid) {
       validationErrorCount += 1;
     }

@@ -43,6 +43,7 @@ export function buildCreateReportPayload<TStamp>(params: {
   const cleanInfo = cleanTexts.information.slice(0, 2000);
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
   const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
+  const cleanVariant = (input.variant ?? '').trim().slice(0, 200);
 
   const documentData: Record<string, unknown> = {
     id,
@@ -54,6 +55,7 @@ export function buildCreateReportPayload<TStamp>(params: {
     information: cleanInfo,
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
+    ...(cleanVariant ? { variant: cleanVariant } : {}),
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     ...(input.activityStage ? { activityStage: input.activityStage } : {}),
@@ -88,6 +90,7 @@ export function buildCreateReportPayload<TStamp>(params: {
     information: cleanInfo,
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
+    variant: cleanVariant || undefined,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,
@@ -143,6 +146,7 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
   const cleanInfo = cleanTexts.information.slice(0, 2000);
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
   const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
+  const cleanVariant = (input.variant ?? '').trim().slice(0, 200);
 
   const documentUpdates: Record<string, unknown> = {
     reportDate: input.reportDate,
@@ -153,6 +157,7 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     issue: deleteSentinel,
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
+    variant: cleanVariant ? cleanVariant : deleteSentinel,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage ? input.activityStage : deleteSentinel,
@@ -189,6 +194,7 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     information: cleanInfo,
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
+    variant: cleanVariant || undefined,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,

@@ -79,26 +79,26 @@ export async function testFirestoreConnection(): Promise<{ ok: boolean; message:
     await getDocFromServer(doc(db, 'test', 'connection'));
     return {
       ok: true,
-      message: `Koneksi Firebase Cloud Firestore dan project ${firebaseConfig.projectId} siap digunakan.`,
+      message: `Koneksi Master Data (${firebaseConfig.projectId}) siap digunakan.`,
     };
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     if (msg.toLowerCase().includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error('Please check your Master Data configuration.');
       return {
         ok: false,
-        message: 'Gagal terhubung ke Firebase Cloud Firestore (klien offline). Periksa koneksi internet Anda.',
+        message: 'Gagal terhubung ke Master Data (klien offline). Periksa koneksi internet Anda.',
       };
     }
     if (isTransientConnectionError(error)) {
       return {
         ok: false,
-        message: 'Koneksi ke Cloud Firestore sedang tidak stabil. Aplikasi memakai cache lokal.',
+        message: 'Koneksi ke Master Data sedang tidak stabil. Aplikasi memakai cache lokal.',
       };
     }
     return {
       ok: true,
-      message: `Koneksi Firebase Cloud Firestore (${firebaseConfig.projectId}) dan Security Rules aktif.`,
+      message: `Koneksi Master Data (${firebaseConfig.projectId}) dan aturan keamanan aktif.`,
     };
   }
 }

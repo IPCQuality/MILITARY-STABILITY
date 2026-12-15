@@ -58,7 +58,11 @@ export interface ValidationResult {
   sanitizedMachine: string | null;
 }
 
-export function validateHandoverInput(input: HandoverFormInput): ValidationResult {
+export function validateHandoverInput(
+  input: HandoverFormInput,
+  options?: { requireVariant?: boolean }
+): ValidationResult {
+  const requireVariant = options?.requireVariant ?? true;
   const errors: Partial<Record<keyof HandoverFormInput, string>> = {};
 
   if (!input.reportDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.reportDate)) {
@@ -102,6 +106,13 @@ export function validateHandoverInput(input: HandoverFormInput): ValidationResul
   const trimmedLeakLine = (input.leakLine ?? '').trim();
   if (trimmedLeakLine.length > 200) {
     errors.leakLine = 'Line / Nozzle yang bocor maksimal 200 karakter.';
+  }
+
+  const trimmedVariant = (input.variant ?? '').trim();
+  if (requireVariant && trimmedVariant.length === 0) {
+    errors.variant = 'Varian wajib diisi.';
+  } else if (trimmedVariant.length > 200) {
+    errors.variant = 'Nama varian maksimal 200 karakter.';
   }
 
   if (
@@ -658,6 +669,7 @@ export function filterAndSortReports(
           item.information,
           item.followUp,
           item.palletLocation,
+          item.variant ?? '',
           item.leakLine ?? '',
           item.createdByName,
         ]
@@ -2321,7 +2333,7 @@ export function mapAuthErrorMessage(message: string): string {
     return 'Popup login Google diblokir oleh browser. Izinkan popup untuk situs ini lalu coba lagi.';
   }
   if (lower.includes('auth/operation-not-allowed')) {
-    return 'Metode login Email/Password belum diaktifkan di Firebase Console (Authentication → Sign-in method). Gunakan tombol Google atau aktifkan Email/Password terlebih dahulu.';
+    return 'Metode login Email/Password belum diaktifkan pada layanan autentikasi. Gunakan tombol Google terlebih dahulu.';
   }
   if (lower.includes('auth/too-many-requests')) {
     return 'Terlalu banyak percobaan login. Tunggu beberapa saat sebelum mencoba lagi.';
@@ -2333,13 +2345,13 @@ export function mapAuthErrorMessage(message: string): string {
     lower.includes('provider is not enabled') ||
     lower.includes('unsupported provider')
   ) {
-    return 'Login Google belum diaktifkan. Aktifkan Google Sign-In pada Firebase Console → Authentication → Sign-in method.';
+    return 'Login Google belum diaktifkan pada layanan autentikasi.';
   }
   if (lower.includes('quota exceeded')) {
-    return 'Kuota harian Firestore tercapai (free tier). Kuota akan direset keesokan harinya.';
+    return 'Kuota harian Master Data tercapai (free tier). Kuota akan direset keesokan harinya.';
   }
   if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
-    return 'Akses ditolak oleh Firestore Security Rules. Pastikan email akun terverifikasi dan Anda memiliki izin untuk aksi ini.';
+    return 'Akses ditolak oleh aturan keamanan Master Data. Pastikan email akun terverifikasi dan Anda memiliki izin untuk aksi ini.';
   }
   if (lower.includes('jwt') || lower.includes('expired') || lower.includes('refresh_token')) {
     return 'Sesi login Anda telah berakhir. Silakan login ulang.';
@@ -2353,7 +2365,7 @@ export function mapAuthErrorMessage(message: string): string {
     lower.includes('could not reach cloud firestore') ||
     lower.includes('the operation could not be completed')
   ) {
-    return 'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.';
+    return 'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.';
   }
   return message;
 }

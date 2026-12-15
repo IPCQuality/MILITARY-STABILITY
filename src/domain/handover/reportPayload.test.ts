@@ -23,6 +23,7 @@ const ALLOWED_UPDATE_KEYS = new Set([
   'issue',
   'followUp',
   'palletLocation',
+  'variant',
   'isCompleted',
   'isRepairStart',
   'activityStage',
@@ -56,6 +57,7 @@ test('buildUpdateReportPayload mempertahankan militaryLeakBoxes saat mengedit la
     information: 'Uji Stability 8 Jam: Gagal, bocor PH L1',
     followUp: 'Perbaikan ulang line 1',
     palletLocation: 'Staging Line B',
+    variant: 'Boom Cinta Liq Sct 20Ml Lavender /C',
     isCompleted: false,
     isRepairStart: false,
     activityStage: 'STABILITY',
@@ -79,6 +81,7 @@ test('buildUpdateReportPayload mempertahankan militaryLeakBoxes saat mengedit la
     information: 'Uji Stability 8 Jam: Gagal, bocor PH L1, PV L2',
     followUp: 'Bongkar nozzle line 1 & 2',
     palletLocation: 'Staging Line B',
+    variant: '  Soklin Liq Pch 665Gr Sakura  ',
     isCompleted: false,
     isRepairStart: false,
     activityStage: 'STABILITY',
@@ -100,12 +103,14 @@ test('buildUpdateReportPayload mempertahankan militaryLeakBoxes saat mengedit la
 
   assert.equal(documentUpdates.militaryLeakBoxes, 6);
   assert.equal(documentUpdates.leakLine, 'PH L1, PV L2');
+  assert.equal(documentUpdates.variant, 'Soklin Liq Pch 665Gr Sakura');
   assert.equal(documentUpdates.stabilityPhase, '8_HOURS');
   assert.equal(documentUpdates.stabilityStatus, 'LEAK');
   assert.equal(documentUpdates.militaryRound, DELETE_SENTINEL);
   assert.equal(documentUpdates.militaryStatus, DELETE_SENTINEL);
   assert.equal(optimisticReport.militaryLeakBoxes, 6);
   assert.equal(optimisticReport.leakLine, 'PH L1, PV L2');
+  assert.equal(optimisticReport.variant, 'Soklin Liq Pch 665Gr Sakura');
   assert.equal(optimisticReport.createdBy, 'op-1');
   assert.equal(optimisticReport.createdByName, 'Operator A');
 
@@ -117,7 +122,7 @@ test('buildUpdateReportPayload mempertahankan militaryLeakBoxes saat mengedit la
   }
 });
 
-test('buildUpdateReportPayload menghapus militaryLeakBoxes dan leakLine saat laporan LEAK diedit menjadi OK', () => {
+test('buildUpdateReportPayload menghapus militaryLeakBoxes, leakLine, dan variant saat dikosongkan', () => {
   const editedOkInput: HandoverFormInput = {
     reportDate: '2026-12-14',
     shift: 'Shift 2',
@@ -126,6 +131,7 @@ test('buildUpdateReportPayload menghapus militaryLeakBoxes dan leakLine saat lap
     information: 'Ambil Military Ke-9: Nihil 0% (OK).',
     followUp: '',
     palletLocation: 'Staging Line A',
+    variant: '',
     isCompleted: false,
     isRepairStart: false,
     activityStage: 'MILITARY',
@@ -145,11 +151,13 @@ test('buildUpdateReportPayload menghapus militaryLeakBoxes dan leakLine saat lap
   assert.equal(documentUpdates.militaryStatus, 'OK');
   assert.equal(documentUpdates.militaryLeakBoxes, DELETE_SENTINEL);
   assert.equal(documentUpdates.leakLine, DELETE_SENTINEL);
+  assert.equal(documentUpdates.variant, DELETE_SENTINEL);
   assert.equal(optimisticReport.militaryLeakBoxes, undefined);
   assert.equal(optimisticReport.leakLine, undefined);
+  assert.equal(optimisticReport.variant, undefined);
 });
 
-test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes dan leakLine pada status LEAK dan memenuhi schema Firestore', () => {
+test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes, leakLine, dan variant bila diisi serta memenuhi schema Firestore', () => {
   const stabLeakInput: HandoverFormInput = {
     reportDate: '2026-12-14',
     shift: 'Shift 1',
@@ -158,6 +166,7 @@ test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes dan leakLine 
     information: 'Uji Stability 8 Jam: Gagal, bocor PH L3',
     followUp: 'Uji Stability 8 Jam: Gagal, bocor PH L3',
     palletLocation: 'Staging Line C',
+    variant: '  Wings Liq Pch 900Ml Nature Fresh  ',
     isCompleted: false,
     isRepairStart: true,
     activityStage: 'STABILITY',
@@ -178,8 +187,10 @@ test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes dan leakLine 
   assert.equal(created.documentData.workspaceId, WORKSPACE_ID);
   assert.equal(created.documentData.militaryLeakBoxes, 3);
   assert.equal(created.documentData.leakLine, 'PH L3');
+  assert.equal(created.documentData.variant, 'Wings Liq Pch 900Ml Nature Fresh');
   assert.equal(created.documentData.followUp, '');
   assert.equal(created.optimisticReport.militaryLeakBoxes, 3);
+  assert.equal(created.optimisticReport.variant, 'Wings Liq Pch 900Ml Nature Fresh');
   assert.equal(created.optimisticReport.followUp, '');
 
   const nonLeakWithStaleBoxes: HandoverFormInput = {
@@ -206,6 +217,8 @@ test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes dan leakLine 
 
   assert.equal('militaryLeakBoxes' in createdRepair.documentData, false);
   assert.equal('leakLine' in createdRepair.documentData, false);
+  assert.equal('variant' in createdRepair.documentData, false);
   assert.equal(createdRepair.optimisticReport.militaryLeakBoxes, undefined);
   assert.equal(createdRepair.optimisticReport.leakLine, undefined);
+  assert.equal(createdRepair.optimisticReport.variant, undefined);
 });

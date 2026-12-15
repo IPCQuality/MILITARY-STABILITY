@@ -163,7 +163,7 @@ export function ExportView({
         }
       />
 
-      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-4">
+      <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-4">
         {statusMsg && (
           <div
             role="status"

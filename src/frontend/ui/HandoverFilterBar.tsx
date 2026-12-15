@@ -93,7 +93,7 @@ export function HandoverFilterBar({
 
   return (
     <div className="bg-surface border-b border-line shadow-xs dark:shadow-black/25">
-      <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 space-y-2.5">
+      <div className="w-full px-3 sm:px-5 lg:px-6 py-3 space-y-2.5">
         {showFilterFields && (
           <div className="space-y-2.5 animate-fade-in">
             {/* Row 1: Dari | S/d */}
@@ -269,7 +269,7 @@ export function HandoverFilterBar({
             )}
           </div>
 
-          <div className="relative flex-1 max-w-[175px] sm:max-w-[270px] md:max-w-[300px] min-w-[130px] shrink-0">
+          <div className="relative flex-1 max-w-[175px] sm:max-w-[280px] md:max-w-[360px] lg:max-w-[460px] min-w-[130px] shrink-0">
             <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id={`${idPrefix}-keyword`}

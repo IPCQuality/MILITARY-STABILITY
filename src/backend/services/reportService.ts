@@ -58,6 +58,10 @@ function mapDocToReport(id: string, data: DocumentData): HandoverReport {
     information: String(data.information ?? ''),
     followUp: String(data.followUp ?? ''),
     palletLocation: String(data.palletLocation ?? ''),
+    variant:
+      typeof data.variant === 'string' && data.variant.trim()
+        ? data.variant.trim()
+        : undefined,
     isCompleted: Boolean(data.isCompleted),
     isRepairStart: typeof data.isRepairStart === 'boolean' ? data.isRepairStart : undefined,
     activityStage:
@@ -135,7 +139,7 @@ export function subscribeReportsFirebase(
       try {
         handleFirestoreError(error, OperationType.LIST, reportsPath);
       } catch (thrown) {
-        onError(formatCaughtError(thrown, 'Gagal memuat data handover dari Firestore.'));
+        onError(formatCaughtError(thrown, 'Gagal memuat data handover dari Master Data.'));
       }
     }
   );
@@ -165,12 +169,12 @@ export async function loadReportsFirebase(): Promise<{
         const mapped = cachedSnapshot.docs.map((d) => mapDocToReport(d.id, d.data()));
         return {
           reports: sortReportsNewestFirst(mapped),
-          error: 'Koneksi ke server Firestore belum tersedia. Menampilkan data tersimpan lokal.',
+          error: 'Koneksi ke server Master Data belum tersedia. Menampilkan data tersimpan lokal.',
         };
       } catch {
         return {
           reports: [],
-          error: 'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.',
+          error: 'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.',
         };
       }
     }
@@ -179,7 +183,7 @@ export async function loadReportsFirebase(): Promise<{
     } catch (thrown) {
       return {
         reports: [],
-        error: formatCaughtError(thrown, 'Gagal memuat data laporan dari Firestore.'),
+        error: formatCaughtError(thrown, 'Gagal memuat data laporan dari Master Data.'),
       };
     }
   }
@@ -220,7 +224,7 @@ export async function createReportFirebase(
       handleFirestoreError(err, OperationType.CREATE, docPath);
     } catch (thrown) {
       return {
-        error: formatCaughtError(thrown, 'Gagal menyimpan laporan ke Firestore.'),
+        error: formatCaughtError(thrown, 'Gagal menyimpan laporan ke Master Data.'),
       };
     }
   }
@@ -327,7 +331,7 @@ export async function createBatchReportsFirebase(
       };
     }
 
-    const validation = validateHandoverInput(input);
+    const validation = validateHandoverInput(input, { requireVariant: false });
     if (!validation.valid) {
       const firstErr =
         Object.values(validation.errors)[0] || 'Data laporan tidak valid.';
@@ -440,7 +444,7 @@ export async function createBatchReportsFirebase(
       return {
         error: formatCaughtError(
           thrown,
-          'Gagal merilis batch laporan harian ke Firestore.'
+          'Gagal merilis batch laporan harian ke Master Data.'
         ),
       };
     }

@@ -24,6 +24,7 @@ import {
   type HandoverFormInput,
   type HandoverReport,
   type MilitaryStatus,
+  type ProductVariant,
   type ShiftType,
   type StabilityPhase,
   type StabilityStatus,
@@ -55,12 +56,14 @@ import {
   validateHandoverInput,
 } from '../../domain/handover/handoverLogic';
 import { MachinePicker } from '../ui/MachinePicker';
+import { VariantAutocompleteInput } from '../ui/VariantAutocompleteInput';
 import { AdminBulkImportPanel } from '../ui/AdminBulkImportPanel';
 import type { BulkConflictMode } from '../../domain/handover/dailyBulkParser';
 
 interface HandoverFormViewProps {
   currentUser: UserProfile;
   reports?: HandoverReport[];
+  variants?: readonly ProductVariant[];
   editingReport: HandoverReport | null;
   presetValues?: Partial<HandoverFormInput> | null;
   onSubmitReport: (
@@ -83,6 +86,7 @@ function parseLocalDate(dateStr: string): Date {
 export function HandoverFormView({
   currentUser,
   reports = [],
+  variants = [],
   editingReport,
   presetValues,
   onSubmitReport,
@@ -136,6 +140,7 @@ export function HandoverFormView({
   const [information, setInformation] = useState('');
   const [followUp, setFollowUp] = useState('');
   const [palletLocation, setPalletLocation] = useState('');
+  const [variant, setVariant] = useState('');
   const [palletManuallyEdited, setPalletManuallyEdited] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
@@ -318,6 +323,7 @@ export function HandoverFormView({
       );
       setFollowUp(editingReport.followUp ?? '');
       setPalletLocation(editingReport.palletLocation ?? '');
+      setVariant(editingReport.variant ?? '');
       setPalletManuallyEdited(true);
       setIsCompleted(Boolean(editingReport.isCompleted));
       setShowSchedulePicker(false);
@@ -345,6 +351,7 @@ export function HandoverFormView({
       setInformation(presetValues.information ?? '');
       setFollowUp(presetValues.followUp ?? '');
       setPalletLocation(presetValues.palletLocation ?? '');
+      setVariant(presetValues.variant ?? '');
       setPalletManuallyEdited(Boolean(presetValues.palletLocation));
       setIsCompleted(Boolean(presetValues.isCompleted));
 
@@ -382,6 +389,7 @@ export function HandoverFormView({
       setInformation('');
       setFollowUp('');
       setPalletLocation('');
+      setVariant('');
       setPalletManuallyEdited(false);
       setIsCompleted(false);
       setActivityStage('REPAIR');
@@ -470,6 +478,7 @@ export function HandoverFormView({
       information: cleanTexts.information,
       followUp: cleanTexts.followUp,
       palletLocation: effectivePalletLocation,
+      variant: variant.trim() || undefined,
       isCompleted: canMarkCompleted ? isCompleted : false,
       isRepairStart: effectiveRepairStart,
       activityStage,
@@ -532,6 +541,7 @@ export function HandoverFormView({
         setInformation('');
         setFollowUp('');
         setPalletLocation('');
+        setVariant('');
         setLeakLine('');
         setIsCompleted(false);
         setStageManuallyPicked(false);
@@ -553,7 +563,7 @@ export function HandoverFormView({
           : 'Tulis kondisi / hasil perbaikan mesin...';
 
   return (
-    <div className="w-full max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-4">
+    <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-4">
       {isAdminBulkEligible && (
         <div
           role="group"
@@ -1500,8 +1510,8 @@ export function HandoverFormView({
         </section>
 
         {/* 3. CATATAN & STATUS */}
-        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
-          <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2">
+        <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line rounded-t-2xl flex items-center justify-between gap-2">
             <span className="text-sm font-bold text-ink">
               Catatan &amp; Status
             </span>
@@ -1631,6 +1641,27 @@ export function HandoverFormView({
             )}
           </div>
 
+          <div>
+            <label
+              htmlFor="input-variant"
+              className="block text-xs font-semibold text-ink-muted mb-1.5"
+            >
+              Varian <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
+            </label>
+            <VariantAutocompleteInput
+              id="input-variant"
+              value={variant}
+              variants={variants}
+              required
+              onChange={setVariant}
+            />
+            {fieldErrors.variant && (
+              <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                {fieldErrors.variant}
+              </p>
+            )}
+          </div>
+
           {showPalletLocationField && (
             <div>
               <label
@@ -1699,7 +1730,7 @@ export function HandoverFormView({
           )}
 
           {/* Footer Actions */}
-          <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+          <div className="px-4 py-3 border-t border-line rounded-b-2xl bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onCancel}

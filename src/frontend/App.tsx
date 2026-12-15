@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
@@ -22,6 +22,7 @@ import type {
   HandoverReport,
   HistoryFilters,
   NavSection,
+  ProductVariant,
   UserProfile,
 } from '../shared/types/handover';
 import { auth, db } from '../backend/config/firebase';
@@ -36,7 +37,9 @@ import {
   normalizePhotoUrl,
   normalizeUserRole,
   PRIMARY_ADMIN_EMAIL,
+  seedInitialVariantsToMasterData,
   signOutFirebase,
+  subscribeProductVariantsFirebase,
   subscribeReportsFirebase,
   updateReportFirebase,
 } from '../backend/services';
@@ -87,6 +90,7 @@ export default function App() {
 
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [reports, setReports] = useState<HandoverReport[]>([]);
+  const [masterVariants, setMasterVariants] = useState<ProductVariant[]>([]);
   const [loadingReports, setLoadingReports] = useState(false);
   const [selectedReport, setSelectedReport] = useState<HandoverReport | null>(null);
   const [editingReport, setEditingReport] = useState<HandoverReport | null>(null);
@@ -119,6 +123,7 @@ export default function App() {
   reportsRef.current = reports;
   const activeNavRef = useRef<NavSection>(activeNav);
   activeNavRef.current = activeNav;
+  const variantSeedInFlightRef = useRef(false);
 
   useBodyScrollLock(
     Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input',
@@ -412,7 +417,7 @@ export default function App() {
         const msg =
           err instanceof Error
             ? mapAuthErrorMessage(err.message)
-            : 'Gagal memuat profil pengguna dari Firestore.';
+            : 'Gagal memuat profil pengguna dari Master Data.';
         setSessionNotice(msg);
         setCurrentUser(null);
       } finally {
@@ -516,6 +521,67 @@ export default function App() {
     };
   }, [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]);
 
+  // Dengarkan katalog varian produk (MID & Deskripsi) di Master Data setelah akun disetujui
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      setMasterVariants([]);
+      return;
+    }
+
+    const SEED_FLAG_KEY = 'ms_varian_master_seeded_v1';
+
+    const unsubscribe = subscribeProductVariantsFirebase((nextVariants, meta) => {
+      setMasterVariants(nextVariants);
+
+      if (
+        (currentUser.role === 'admin' || currentUser.role === 'supervisor') &&
+        meta &&
+        !meta.fromCache &&
+        !variantSeedInFlightRef.current
+      ) {
+        let alreadySeeded = false;
+        try {
+          alreadySeeded = window.localStorage.getItem(SEED_FLAG_KEY) === 'done';
+        } catch {
+          alreadySeeded = false;
+        }
+        if (alreadySeeded) return;
+
+        variantSeedInFlightRef.current = true;
+        void seedInitialVariantsToMasterData(currentUser, nextVariants)
+          .then((res) => {
+            if (!res.error) {
+              try {
+                window.localStorage.setItem(SEED_FLAG_KEY, 'done');
+              } catch {
+                // Abaikan jika penyimpanan lokal dibatasi
+              }
+              if (res.insertedCount > 0) {
+                showToast(
+                  true,
+                  `${res.insertedCount} data MID & Deskripsi berhasil dimuat ke Master Data.`
+                );
+              }
+            }
+          })
+          .finally(() => {
+            variantSeedInFlightRef.current = false;
+          });
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [
+    authReady,
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    currentUser?.role,
+    currentUser?.fullName,
+    showToast,
+  ]);
+
   function handleAuthenticated(user: UserProfile) {
     setSessionNotice(null);
     setCurrentUser(user);
@@ -556,6 +622,7 @@ export default function App() {
     await signOutFirebase();
     setCurrentUser(null);
     setReports([]);
+    setMasterVariants([]);
     setEditingReport(null);
     setSelectedReport(null);
     historyInitializedRef.current = false;
@@ -1152,6 +1219,7 @@ export default function App() {
                 <HandoverFormView
                   currentUser={currentUser}
                   reports={reports}
+                  variants={masterVariants}
                   editingReport={editingReport}
                   presetValues={formPreset}
                   onSubmitReport={handleSubmitReport}
@@ -1193,6 +1261,7 @@ export default function App() {
             <div key="view-settings" className="animate-view-enter">
               <SettingsView
                 currentUser={currentUser}
+                variants={masterVariants}
                 onLogout={handleLogout}
                 onUserUpdated={setCurrentUser}
                 onOpenAdmin={

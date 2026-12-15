@@ -41,3 +41,10 @@ export {
 
 export { deleteReportFirebase } from './deleteReportService';
 
+export {
+  createOrUpdateProductVariantFirebase,
+  deleteProductVariantFirebase,
+  seedInitialVariantsToMasterData,
+  subscribeProductVariantsFirebase,
+} from './variantService';
+

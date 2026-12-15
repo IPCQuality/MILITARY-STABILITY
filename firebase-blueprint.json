@@ -177,6 +177,12 @@
           "minLength": 0,
           "maxLength": 200
         },
+        "variant": {
+          "type": "string",
+          "description": "Nama varian produk / deskripsi MID terkait (wajib diisi pada form input laporan).",
+          "minLength": 1,
+          "maxLength": 200
+        },
         "createdBy": {
           "type": "string",
           "description": "UID pembuat laporan asli.",
@@ -234,6 +240,88 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Varian": {
+      "title": "Varian",
+      "description": "Katalog varian produk pada /varian/{midId} yang menyimpan field deskripsi produk dan dikelola oleh Admin dan Supervisor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Nomor MID sekaligus ID dokumen (contoh: 62849).",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9]{1,32}$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Lingkup plant handover.",
+          "enum": ["military-stability"]
+        },
+        "mid": {
+          "type": "string",
+          "description": "Kode numerik MID produk.",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[0-9]{1,32}$"
+        },
+        "deskripsi": {
+          "type": "string",
+          "description": "Nama deskripsi varian produk.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID Admin atau Supervisor pembuat varian.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "description": "Nama Admin atau Supervisor pembuat varian.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID Admin atau Supervisor terakhir yang memperbarui varian.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Nama Admin atau Supervisor terakhir yang memperbarui varian.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan dokumen dari server.",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan dokumen dari server.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "mid",
+        "deskripsi",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -244,6 +332,10 @@
     "/handover_reports/{reportId}": {
       "schema": { "$ref": "#/entities/HandoverReport" },
       "description": "Koleksi laporan handover lintas shift untuk dashboard, history, dan export Excel."
+    },
+    "/varian/{midId}": {
+      "schema": { "$ref": "#/entities/Varian" },
+      "description": "Koleksi varian produk dengan ID dokumen nomor MID dan field deskripsi, dikelola oleh Admin dan Supervisor."
     }
   }
 }

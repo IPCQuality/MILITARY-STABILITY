@@ -156,9 +156,37 @@ test('validateHandoverInput mewajibkan mesin pada semua kategori termasuk STABIL
     information: 'Monitoring kestabilan batch.',
     followUp: '',
     palletLocation: 'Zona C - Palet 14',
+    variant: 'Boom Cinta Liq Sct 20Ml Lavender /C',
   });
   assert.equal(stabilityWithMachine.valid, true);
   assert.equal(stabilityWithMachine.sanitizedMachine, 'AST 67-16L');
+
+  const missingVariant = validateHandoverInput({
+    reportDate: '2026-11-12',
+    shift: 'Shift 2',
+    category: 'STABILITY TINGGI',
+    machine: 'AST 67-16L',
+    information: 'Monitoring kestabilan batch.',
+    followUp: '',
+    palletLocation: 'Zona C - Palet 14',
+    variant: '   ',
+  });
+  assert.equal(missingVariant.valid, false);
+  assert.equal(missingVariant.errors.variant, 'Varian wajib diisi.');
+
+  const bulkOptionalVariant = validateHandoverInput(
+    {
+      reportDate: '2026-11-12',
+      shift: 'Shift 2',
+      category: 'STABILITY TINGGI',
+      machine: 'AST 67-16L',
+      information: 'Monitoring kestabilan batch.',
+      followUp: '',
+      palletLocation: 'Zona C - Palet 14',
+    },
+    { requireVariant: false }
+  );
+  assert.equal(bulkOptionalVariant.valid, true);
 });
 
 test('computeDashboardSummary dan computeOverhaulMatrix menghitung statistik harian dengan benar', () => {
@@ -324,6 +352,7 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
     'Keterangan',
     'Tindak Lanjut',
     'Lokasi Palet',
+    'Varian',
     'Status',
     'Total Durasi',
     'Total Military',
@@ -338,19 +367,19 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
   assert.equal(detailJson[2][3], 'AST 9-16L');
   assert.equal(detailJson[2][4], 'OVERHAUL');
   assert.equal(detailJson[5][0], 4);
-  assert.equal(detailSheet['!autofilter']?.ref, 'A2:R6');
+  assert.equal(detailSheet['!autofilter']?.ref, 'A2:S6');
   assert.ok(Array.isArray(detailSheet['!merges']) && detailSheet['!merges'].length === 1);
-  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 18);
+  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 19);
 
   // Verifikasi header teal baru & nilai cell data
   assert.equal(detailSheet['A1'].s?.fill?.fgColor?.rgb, '115E59');
   assert.equal(detailSheet['A2'].s?.fill?.fgColor?.rgb, '0F766E');
   assert.equal(detailSheet['A2'].s?.font?.bold, true);
-  assert.equal(detailSheet['L6'].v, 'OK (Selesai)');
-  assert.equal(detailSheet['L6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
-  assert.equal(detailSheet['M6'].v, '1 Shift');
-  assert.equal(detailSheet['M6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
-  assert.equal(detailSheet['O4'].v, 1); // rep-2 kategori STABILITY TINGGI
+  assert.equal(detailSheet['M6'].v, 'OK (Selesai)');
+  assert.equal(detailSheet['M6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
+  assert.equal(detailSheet['N6'].v, '1 Shift');
+  assert.equal(detailSheet['N6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
+  assert.equal(detailSheet['P4'].v, 1); // rep-2 kategori STABILITY TINGGI
 
   assert.equal(buildHandoverFilename(), 'Data Military & Stability.xlsx');
 
@@ -825,7 +854,7 @@ test('extractOAuthErrorFromUrl, mapAuthErrorMessage, dan default role pengawas b
   );
   assert.equal(
     extractOAuthErrorFromUrl('', '#error=server_error&error_description=Unsupported+provider%3A+provider+is+not+enabled'),
-    'Login Google belum diaktifkan. Aktifkan Google Sign-In pada Firebase Console → Authentication → Sign-in method.'
+    'Login Google belum diaktifkan pada layanan autentikasi.'
   );
 
   assert.equal(
@@ -834,21 +863,21 @@ test('extractOAuthErrorFromUrl, mapAuthErrorMessage, dan default role pengawas b
   );
   assert.equal(
     mapAuthErrorMessage('Firebase: Error (auth/operation-not-allowed).'),
-    'Metode login Email/Password belum diaktifkan di Firebase Console (Authentication → Sign-in method). Gunakan tombol Google atau aktifkan Email/Password terlebih dahulu.'
+    'Metode login Email/Password belum diaktifkan pada layanan autentikasi. Gunakan tombol Google terlebih dahulu.'
   );
   assert.equal(
     mapAuthErrorMessage('Missing or insufficient permissions.'),
-    'Akses ditolak oleh Firestore Security Rules. Pastikan email akun terverifikasi dan Anda memiliki izin untuk aksi ini.'
+    'Akses ditolak oleh aturan keamanan Master Data. Pastikan email akun terverifikasi dan Anda memiliki izin untuk aksi ini.'
   );
   assert.equal(
     mapAuthErrorMessage(
       'FirebaseError: [code=unavailable]: The operation could not be completed'
     ),
-    'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.'
+    'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.'
   );
   assert.equal(
     mapAuthErrorMessage('Could not reach Cloud Firestore backend. Connection failed 1 times.'),
-    'Gagal terhubung ke server Firebase. Periksa koneksi internet Anda.'
+    'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.'
   );
 
   assert.equal(normalizeUserRole(undefined), 'pengawas');
@@ -1007,15 +1036,15 @@ test('countMilitaryInReport, countStabilityInReport, dan ekspor kolom Total Mili
   // Baris 3 & 4 (idx 2 & 3) berada pada episode OVERHAUL AST 9-16L yang sama:
   // total episode = 3x Military (2 + 1) dan 1x Stability
   assert.equal(rows[2][0], 1);
-  assert.equal(rows[2][13], 3);
-  assert.equal(rows[2][14], 1);
+  assert.equal(rows[2][14], 3);
+  assert.equal(rows[2][15], 1);
   assert.equal(rows[3][0], 2);
-  assert.equal(rows[3][13], 3);
-  assert.equal(rows[3][14], 1);
+  assert.equal(rows[3][14], 3);
+  assert.equal(rows[3][15], 1);
   // Baris 5 (idx 4) -> repStabilityCat: Military = 0, Stability = 1
   assert.equal(rows[4][0], 3);
-  assert.equal(rows[4][13], 0);
-  assert.equal(rows[4][14], 1);
+  assert.equal(rows[4][14], 0);
+  assert.equal(rows[4][15], 1);
   // Tanpa baris TOTAL KESELURUHAN -> total 5 baris (2 header + 3 data)
   assert.equal(rows.length, 5);
 });
@@ -1343,15 +1372,15 @@ test('status PENDING (Belum Diuji) pada Military dan Stability tidak dihitung ga
   // Label per baris tetap mempertahankan status tahap masing-masing baris
   assert.equal(rows[2][5], 'Military #1 [Belum Diuji]');
   assert.equal(rows[4][5], 'Stability 4 Jam [Belum Diuji]');
-  // Kolom Total Military (13) & Total Stability (14) menampilkan total case penuh
-  assert.equal(rows[2][13], 1);
+  // Kolom Total Military (14) & Total Stability (15) menampilkan total case penuh
   assert.equal(rows[2][14], 1);
-  assert.equal(rows[3][13], 1);
+  assert.equal(rows[2][15], 1);
   assert.equal(rows[3][14], 1);
-  assert.equal(rows[4][13], 1);
+  assert.equal(rows[3][15], 1);
   assert.equal(rows[4][14], 1);
-  assert.equal(rows[5][13], 1);
+  assert.equal(rows[4][15], 1);
   assert.equal(rows[5][14], 1);
+  assert.equal(rows[5][15], 1);
   assert.equal(rows.length, 6);
 });
 
@@ -1428,14 +1457,14 @@ test('Opsi A: tahap OH (belum mulai perbaikan) tidak menghitung durasi, tidak me
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
   assert.equal(rows[2][0], 1);
   assert.equal(rows[2][5], 'OH (Belum Perbaikan)');
-  assert.equal(rows[2][12], '0 Shift');
+  assert.equal(rows[2][13], '0 Shift');
   assert.equal(ws['F3'].s?.fill?.fgColor?.rgb, 'F1F5F9');
   assert.equal(rows[3][0], 2);
   assert.equal(rows[3][5], 'Perbaikan / Setting');
-  assert.equal(rows[3][12], '2 Shift');
+  assert.equal(rows[3][13], '2 Shift');
   assert.equal(rows[4][0], 3);
   assert.equal(rows[4][5], 'Stability 8 Jam [Nihil 0% (OK)]');
-  assert.equal(rows[4][12], '2 Shift');
+  assert.equal(rows[4][13], '2 Shift');
 });
 
 test('Opsi 1 - Siklus ulang SOP Overhaul: Stability 8 Jam Bocor mereset hasPassedMilitary dan hasPassedStability4h', () => {
@@ -1587,7 +1616,7 @@ test('Opsi 1 - Ekspor Excel terfilter Hari Ini tetap memakai durasi riil multi-h
     header: 1,
   });
   assert.equal(rows.length, 3);
-  assert.equal(rows[2][12], '9 Shift');
+  assert.equal(rows[2][13], '9 Shift');
 });
 
 test('Opsi 1 - Validasi input ekstrem sinkron dengan Firestore Rules & SOP', () => {
@@ -1752,6 +1781,7 @@ test('Opsi 1 - Aturan penyelesaian SOP ketat, rentang tanggal ekspor, dan format
     information: 'Stability 8 jam OK',
     followUp: '',
     palletLocation: 'Rak 1',
+    variant: 'Boom Cinta Liq Sct 20Ml Lavender /C',
     isCompleted: true,
     activityStage: 'STABILITY',
     stabilityPhase: '8_HOURS',
@@ -1768,6 +1798,7 @@ test('Opsi 1 - Aturan penyelesaian SOP ketat, rentang tanggal ekspor, dan format
     information: 'Ganti solenoid siap kerja',
     followUp: '',
     palletLocation: '',
+    variant: 'Boom Cinta Liq Sct 20Ml Lavender /C',
     isCompleted: true,
     activityStage: 'REPAIR',
   });
@@ -1898,6 +1929,7 @@ test('Line/Nozzle Yang Bocor: validasi, pencarian keyword, dan kolom LINE BOCOR 
     information: 'Ambil Military Ke-1: Gagal, bocor PV L1N2',
     followUp: 'Setting ulang nozzle L1N2',
     palletLocation: 'Staging Line A',
+    variant: 'Soklin Liq Pch 665Gr Sakura',
     isCompleted: false,
     activityStage: 'MILITARY',
     militaryRound: 1,
@@ -2063,6 +2095,7 @@ test('Auto keterangan seragam Nihil 0% (OK) dan toggle Stability 4 & 8 Jam bersa
     information: buildStabilityAutoInfo('4_AND_8_HOURS', 'OK', ''),
     followUp: '',
     palletLocation: 'Line 2 Palet 05',
+    variant: 'Soklin Liq Pch 665Gr Sakura',
     isCompleted: true,
   });
   assert.equal(validOverhaulCombined.valid, true);
@@ -2395,16 +2428,16 @@ test('Audit Sinkronisasi & Pembacaan: resolveIsRepairStartForSubmit, tie-breaker
     header: 1,
   });
   // Baris idx 2 = s1Oh (pra-perbaikan) -> 0 Shift, Total Military 0, Total Stability 0
-  assert.equal(rows[2][12], '0 Shift');
-  assert.equal(rows[2][13], 0);
+  assert.equal(rows[2][13], '0 Shift');
   assert.equal(rows[2][14], 0);
+  assert.equal(rows[2][15], 0);
   // Baris idx 3..6 = seluruh shift dihitung dalam episode -> Total Military = 1, Total Stability = 1 (4 Jam + 8 Jam)
-  assert.equal(rows[5][13], 1);
   assert.equal(rows[5][14], 1);
+  assert.equal(rows[5][15], 1);
   // Baris idx 5 followUp sama persis dgn information -> dibersihkan menjadi '-'
   assert.equal(rows[5][9], '-');
-  assert.equal(rows[6][13], 1);
   assert.equal(rows[6][14], 1);
+  assert.equal(rows[6][15], 1);
 });
 
 test('Dashboard mempertahankan kasus terlama di atas dan menempatkan update/mesin baru di bawah', () => {
@@ -2679,10 +2712,10 @@ test('Audit 03-04 Des 2026 (AST 54-16L Overhaul): Total Durasi = 4 Shift, Total 
   const dataRows = rows.slice(2);
   assert.equal(dataRows.length, 7);
   for (const row of dataRows) {
-    assert.equal(row[12], '4 Shift');
-    assert.equal(row[13], 2);
+    assert.equal(row[13], '4 Shift');
     assert.equal(row[14], 2);
     assert.equal(row[15], 2);
+    assert.equal(row[16], 2);
   }
 });
 
@@ -2798,12 +2831,12 @@ test('Opsi 1: Kasus Overhaul 12 shift (AST 54-16L) dengan 4 Jam + 8 Jam memisahk
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
     header: 1,
   });
-  assert.equal(rows[1][14], 'Total Stability');
-  assert.equal(rows[1][15], 'Total Uji Stability');
-  assert.equal(rows[2][12], '12 Shift');
-  assert.equal(rows[2][13], 2);
+  assert.equal(rows[1][15], 'Total Stability');
+  assert.equal(rows[1][16], 'Total Uji Stability');
+  assert.equal(rows[2][13], '12 Shift');
   assert.equal(rows[2][14], 2);
-  assert.equal(rows[2][15], 4);
+  assert.equal(rows[2][15], 2);
+  assert.equal(rows[2][16], 4);
 });
 
 test('Deteksi keyword legacy Stability (stab, stabilitas, stabilty, inkubasi) berfungsi konsisten', () => {
@@ -2982,7 +3015,7 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   const hasMerge = (r1: number, r2: number, col: number) =>
     merges.some((m) => m.s.r === r1 && m.e.r === r2 && m.s.c === col && m.e.c === col);
 
-  for (const col of [12, 13, 14, 15]) {
+  for (const col of [13, 14, 15, 16]) {
     assert.equal(hasMerge(3, 5, col), true, `AST 54-16L col ${col} should merge rows 3..5`);
     assert.equal(hasMerge(6, 7, col), true, `AST 62-16L col ${col} should merge rows 6..7`);
     assert.equal(hasMerge(8, 9, col), true, `AST 12-16L col ${col} should merge rows 8..9`);
@@ -3015,7 +3048,7 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   assert.ok((parsedSheet['!merges'] ?? []).length >= 16);
 });
 
-test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolom persis, merge ringkasan, dan Bocor/Box untuk Military & Stability', () => {
+test('Format XLSX baru memakai judul tengah "Data Military & Stability", 19 kolom persis (termasuk Varian), merge ringkasan, dan Bocor/Box untuk Military & Stability', () => {
   assert.equal(SPREADSHEET_TITLE, 'Data Military & Stability');
   assert.deepEqual([...SPREADSHEET_HEADERS], [
     'No',
@@ -3029,6 +3062,7 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolo
     'Keterangan',
     'Tindak Lanjut',
     'Lokasi Palet',
+    'Varian',
     'Status',
     'Total Durasi',
     'Total Military',
@@ -3037,7 +3071,7 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolo
     'PIC',
     'Waktu Dibuat',
   ]);
-  assert.deepEqual([...MERGE_SUMMARY_COLS], [12, 13, 14, 15]);
+  assert.deepEqual([...MERGE_SUMMARY_COLS], [13, 14, 15, 16]);
 
   // Validasi Stability LEAK wajib punya militaryLeakBoxes 1..500
   const invalidStabilityLeak = validateHandoverInput({
@@ -3071,6 +3105,7 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolo
     leakLine: 'Line 2 Nozzle 4',
     information: 'Uji Stability 8 Jam: Gagal, bocor 5 box Line 2 Nozzle 4',
     palletLocation: 'Staging Line A',
+    variant: 'Soklin Liq Pch 665Gr Sakura',
     isRepairStart: true,
     isCompleted: false,
   };
@@ -3093,20 +3128,22 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 18 kolo
   assert.deepEqual(dataset.allRows[1], [...SPREADSHEET_HEADERS]);
   assert.equal(dataset.dataRows[0][6], 5);
   assert.equal(dataset.dataRows[0][7], 'Line 2 Nozzle 4');
+  assert.equal(dataset.dataRows[0][11], 'Soklin Liq Pch 665Gr Sakura');
   assert.equal(dataset.dataRows[1][6], '-');
 
   const wb = buildHandoverWorkbook([stabLeak, stabOk]);
   const ws = wb.Sheets['DETAIL DATA'];
   const titleMerge = (ws['!merges'] ?? []).find(
-    (m) => m.s.r === 0 && m.e.r === 0 && m.s.c === 0 && m.e.c === 17
+    (m) => m.s.r === 0 && m.e.r === 0 && m.s.c === 0 && m.e.c === 18
   );
-  assert.ok(titleMerge, 'Judul harus di-merge dari A1 sampai R1');
+  assert.ok(titleMerge, 'Judul harus di-merge dari A1 sampai S1');
   assert.equal(ws['A1'].v, 'Data Military & Stability');
   assert.equal(ws['A1'].s?.alignment?.horizontal, 'center');
   assert.equal(ws['G3'].v, 5);
   assert.equal(ws['G3'].s?.numFmt, '0" Box"');
   assert.equal(ws['G4'].v, '-');
   assert.equal(ws['G4'].s?.numFmt, undefined);
+  assert.equal(ws['L3'].v, 'Soklin Liq Pch 665Gr Sakura');
 });
 
 test('formatLeakLineDisplay dan formatReportInformationDisplay membersihkan duplikasi teks Bocor (N Box)', () => {
