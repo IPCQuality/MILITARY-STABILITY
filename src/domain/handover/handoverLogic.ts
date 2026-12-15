@@ -58,11 +58,17 @@ export interface ValidationResult {
   sanitizedMachine: string | null;
 }
 
+export function stageRequiresVariant(activityStage?: ActivityStage): boolean {
+  return activityStage !== 'OH' && activityStage !== 'REPAIR';
+}
+
 export function validateHandoverInput(
   input: HandoverFormInput,
   options?: { requireVariant?: boolean }
 ): ValidationResult {
   const requireVariant = options?.requireVariant ?? true;
+  const requireVariantForStage =
+    requireVariant && stageRequiresVariant(input.activityStage);
   const errors: Partial<Record<keyof HandoverFormInput, string>> = {};
 
   if (!input.reportDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.reportDate)) {
@@ -109,7 +115,7 @@ export function validateHandoverInput(
   }
 
   const trimmedVariant = (input.variant ?? '').trim();
-  if (requireVariant && trimmedVariant.length === 0) {
+  if (requireVariantForStage && trimmedVariant.length === 0) {
     errors.variant = 'Varian wajib diisi.';
   } else if (trimmedVariant.length > 200) {
     errors.variant = 'Nama varian maksimal 200 karakter.';
@@ -1535,6 +1541,7 @@ export interface CaseWorkflowContext {
   allowedStabilityPhases: StabilityPhase[];
   suggestedStabilityPhase: StabilityPhase;
   lastPalletLocation: string;
+  lastMilitaryVariant: string;
   lastFollowUp: string;
   hasPendingMilitary: boolean;
   hasPendingStability: boolean;
@@ -1569,6 +1576,7 @@ export function getCaseWorkflowContext(
       allowedStabilityPhases,
       suggestedStabilityPhase: isOverhaul ? '4_HOURS' : '8_HOURS',
       lastPalletLocation: '',
+      lastMilitaryVariant: '',
       lastFollowUp: '',
       hasPendingMilitary: false,
       hasPendingStability: false,
@@ -1723,6 +1731,24 @@ export function getCaseWorkflowContext(
     }
   }
 
+  let lastMilitaryVariant = '';
+  for (let i = cycleMilitaryReports.length - 1; i >= 0; i -= 1) {
+    const v = (cycleMilitaryReports[i].variant ?? '').trim();
+    if (v && v !== '-') {
+      lastMilitaryVariant = v;
+      break;
+    }
+  }
+  if (!lastMilitaryVariant) {
+    for (let i = militaryReports.length - 1; i >= 0; i -= 1) {
+      const v = (militaryReports[i].variant ?? '').trim();
+      if (v && v !== '-') {
+        lastMilitaryVariant = v;
+        break;
+      }
+    }
+  }
+
   let lastFollowUp = '';
   for (let i = currentEp.length - 1; i >= 0; i -= 1) {
     const fu = (currentEp[i].followUp ?? '').trim();
@@ -1819,6 +1845,7 @@ export function getCaseWorkflowContext(
     allowedStabilityPhases,
     suggestedStabilityPhase,
     lastPalletLocation,
+    lastMilitaryVariant,
     lastFollowUp,
     hasPendingMilitary: lastMilitaryStatus === 'PENDING',
     hasPendingStability: lastCycleStabilityReport?.stabilityStatus === 'PENDING',

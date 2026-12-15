@@ -42,6 +42,7 @@ import {
   requiresPalletLocation,
   resolveIsRepairStartForSubmit,
   shouldShowRepairStartField,
+  stageRequiresVariant,
   toggleOverhaulStabilityPhase,
   validateHandoverInput,
 } from './handoverLogic';
@@ -3206,5 +3207,155 @@ test('formatCompactWorkflowBadge hanya menampilkan tahap uji dan warna status hi
   );
   assert.ok(formatCompactWorkflowBadge(stabLeak)?.badgeClass.includes('#9F2433'));
 });
+
+test('Varian opsional saat OH dan Perbaikan, wajib saat Military/Stability, dan Stability otomatis mewarisi varian Military', () => {
+  assert.equal(stageRequiresVariant('OH'), false);
+  assert.equal(stageRequiresVariant('REPAIR'), false);
+  assert.equal(stageRequiresVariant('MILITARY'), true);
+  assert.equal(stageRequiresVariant('STABILITY'), true);
+
+  const ohWithoutVariant = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 9-16L',
+    activityStage: 'OH',
+    information: 'OH',
+    followUp: '',
+    palletLocation: '',
+    variant: '',
+  });
+  assert.equal(ohWithoutVariant.valid, true);
+
+  const repairWithoutVariant = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 9-16L',
+    activityStage: 'REPAIR',
+    information: 'Perbaikan press 10T dan ganti seal',
+    followUp: '',
+    palletLocation: '',
+    variant: '',
+  });
+  assert.equal(repairWithoutVariant.valid, true);
+
+  const militaryWithoutVariant = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 2',
+    category: 'OVERHAUL',
+    machine: 'AST 9-16L',
+    activityStage: 'MILITARY',
+    militaryRound: 1,
+    militaryStatus: 'OK',
+    information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+    followUp: '',
+    palletLocation: 'Staging Line A',
+    variant: '   ',
+  });
+  assert.equal(militaryWithoutVariant.valid, false);
+  assert.equal(militaryWithoutVariant.errors.variant, 'Varian wajib diisi.');
+
+  const militaryWithVariant = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 2',
+    category: 'OVERHAUL',
+    machine: 'AST 9-16L',
+    activityStage: 'MILITARY',
+    militaryRound: 1,
+    militaryStatus: 'OK',
+    information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+    followUp: '',
+    palletLocation: 'Staging Line A',
+    variant: 'Boom Cinta Liq Pch 510Ml Lavender',
+  });
+  assert.equal(militaryWithVariant.valid, true);
+
+  const stabilityWithoutVariant = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 3',
+    category: 'OVERHAUL',
+    machine: 'AST 9-16L',
+    activityStage: 'STABILITY',
+    stabilityPhase: '4_HOURS',
+    stabilityStatus: 'PENDING',
+    information: 'Uji Stability 4 Jam: Palet siap, belum diuji.',
+    followUp: '',
+    palletLocation: 'Staging Line A',
+    variant: '',
+  });
+  assert.equal(stabilityWithoutVariant.valid, false);
+  assert.equal(stabilityWithoutVariant.errors.variant, 'Varian wajib diisi.');
+
+  const episodeWithMilitaryVariant: HandoverReport[] = [
+    {
+      ...sampleReports[0],
+      id: 'ep-oh-1',
+      reportDate: '2026-12-14',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      activityStage: 'OH',
+      information: 'OH',
+      variant: undefined,
+      isCompleted: false,
+    },
+    {
+      ...sampleReports[0],
+      id: 'ep-rep-1',
+      reportDate: '2026-12-14',
+      shift: 'Shift 2',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      activityStage: 'REPAIR',
+      information: 'Setting pressure',
+      variant: undefined,
+      isRepairStart: true,
+      isCompleted: false,
+    },
+    {
+      ...sampleReports[0],
+      id: 'ep-mil-1',
+      reportDate: '2026-12-14',
+      shift: 'Shift 3',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      activityStage: 'MILITARY',
+      militaryRound: 1,
+      militaryStatus: 'OK',
+      palletLocation: 'Staging Line B',
+      variant: 'Soklin Liq Pch 665Gr Sakura',
+      information: 'Ambil Military Ke-1: Nihil 0% (OK).',
+      isCompleted: false,
+    },
+  ];
+
+  const wfCtx = getCaseWorkflowContext(episodeWithMilitaryVariant, 'OVERHAUL', 'AST 50-16L');
+  assert.equal(wfCtx.suggestedStage, 'STABILITY');
+  assert.equal(wfCtx.lastMilitaryVariant, 'Soklin Liq Pch 665Gr Sakura');
+
+  // Jika kasus sebelumnya sudah selesai dan dimulai episode baru tanpa military, lastMilitaryVariant kosong
+  const completedEpisode: HandoverReport[] = [
+    ...episodeWithMilitaryVariant,
+    {
+      ...sampleReports[0],
+      id: 'ep-stab-done',
+      reportDate: '2026-12-15',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      activityStage: 'STABILITY',
+      stabilityPhase: '8_HOURS',
+      stabilityStatus: 'OK',
+      palletLocation: 'Staging Line B',
+      variant: 'Soklin Liq Pch 665Gr Sakura',
+      information: 'Uji Stability 8 Jam: Nihil 0% (OK).',
+      isCompleted: true,
+    },
+  ];
+  const wfAfterDone = getCaseWorkflowContext(completedEpisode, 'OVERHAUL', 'AST 50-16L');
+  assert.equal(wfAfterDone.lastMilitaryVariant, '');
+});
+
 
 

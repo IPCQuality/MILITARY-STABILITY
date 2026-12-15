@@ -52,6 +52,7 @@ import {
   isOhOnlyInformation,
   isOperatorShiftInputAllowed,
   resolveIsRepairStartForSubmit,
+  stageRequiresVariant,
   toggleOverhaulStabilityPhase,
   validateHandoverInput,
 } from '../../domain/handover/handoverLogic';
@@ -142,6 +143,7 @@ export function HandoverFormView({
   const [palletLocation, setPalletLocation] = useState('');
   const [variant, setVariant] = useState('');
   const [palletManuallyEdited, setPalletManuallyEdited] = useState(false);
+  const [variantManuallyEdited, setVariantManuallyEdited] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [manualInfoEdit, setManualInfoEdit] = useState(false);
@@ -212,18 +214,22 @@ export function HandoverFormView({
     }
   }, [isOverhaul, stabilityPhase, activityStage, stabilityStatus, leakLine]);
 
-  // Reset tanda edit manual lokasi palet hanya ketika mesin atau kategori berganti
+  // Reset tanda edit manual lokasi palet & varian hanya ketika mesin atau kategori berganti
   useEffect(() => {
     if (!editingReport) {
       setPalletManuallyEdited(false);
+      setVariantManuallyEdited(false);
     }
   }, [machine, category, editingReport]);
 
-  // Saat mesin berubah (input baru), sarankan tahapan kerja alami & nomor military
+  // Saat mesin berubah (input baru), sarankan tahapan kerja alami, nomor military, lokasi palet & varian stability
   useEffect(() => {
     if (editingReport) return;
     if (!machine) {
       setPalletLocation('');
+      if (!variantManuallyEdited) {
+        setVariant('');
+      }
       return;
     }
 
@@ -255,6 +261,10 @@ export function HandoverFormView({
     if (!palletManuallyEdited) {
       setPalletLocation(wfContext.lastPalletLocation || '');
     }
+
+    if (!variantManuallyEdited) {
+      setVariant(nextStage === 'STABILITY' ? wfContext.lastMilitaryVariant || '' : '');
+    }
   }, [
     machine,
     category,
@@ -262,10 +272,12 @@ export function HandoverFormView({
     editingReport,
     stageManuallyPicked,
     palletManuallyEdited,
+    variantManuallyEdited,
     wfContext.suggestedStage,
     wfContext.suggestedMilitaryRound,
     wfContext.suggestedStabilityPhase,
     wfContext.lastPalletLocation,
+    wfContext.lastMilitaryVariant,
   ]);
 
   // Inisialisasi editing atau preset (JANGAN masukkan `category` agar dropdown Kategori bisa diubah bebas)
@@ -325,6 +337,7 @@ export function HandoverFormView({
       setPalletLocation(editingReport.palletLocation ?? '');
       setVariant(editingReport.variant ?? '');
       setPalletManuallyEdited(true);
+      setVariantManuallyEdited(true);
       setIsCompleted(Boolean(editingReport.isCompleted));
       setShowSchedulePicker(false);
       setFieldErrors({});
@@ -353,6 +366,7 @@ export function HandoverFormView({
       setPalletLocation(presetValues.palletLocation ?? '');
       setVariant(presetValues.variant ?? '');
       setPalletManuallyEdited(Boolean(presetValues.palletLocation));
+      setVariantManuallyEdited(Boolean(presetValues.variant));
       setIsCompleted(Boolean(presetValues.isCompleted));
 
       if (presetValues.activityStage) {
@@ -391,6 +405,7 @@ export function HandoverFormView({
       setPalletLocation('');
       setVariant('');
       setPalletManuallyEdited(false);
+      setVariantManuallyEdited(false);
       setIsCompleted(false);
       setActivityStage('REPAIR');
       setStageManuallyPicked(false);
@@ -412,6 +427,7 @@ export function HandoverFormView({
 
   const showPalletLocationField =
     activityStage === 'MILITARY' || activityStage === 'STABILITY';
+  const variantRequired = stageRequiresVariant(activityStage);
 
   const stabilityIncludes8h =
     stabilityPhase === '8_HOURS' || stabilityPhase === '4_AND_8_HOURS';
@@ -542,6 +558,7 @@ export function HandoverFormView({
         setFollowUp('');
         setPalletLocation('');
         setVariant('');
+        setVariantManuallyEdited(false);
         setLeakLine('');
         setIsCompleted(false);
         setStageManuallyPicked(false);
@@ -852,6 +869,7 @@ export function HandoverFormView({
                 setMachine(nextMachine);
                 if (!editingReport) {
                   setPalletManuallyEdited(false);
+                  setVariantManuallyEdited(false);
                   setStageManuallyPicked(false);
                 }
               }}
@@ -922,6 +940,10 @@ export function HandoverFormView({
                 setLeakLine('');
                 setIsCompleted(false);
                 setInformation('OH');
+                setFieldErrors((prev) => ({ ...prev, variant: undefined }));
+                if (!editingReport && !variantManuallyEdited) {
+                  setVariant('');
+                }
               }}
               aria-pressed={activityStage === 'OH'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
@@ -946,6 +968,10 @@ export function HandoverFormView({
                 if (switchingStage || isAutoGeneratedStageInfo(information)) {
                   setInformation('');
                 }
+                setFieldErrors((prev) => ({ ...prev, variant: undefined }));
+                if (!editingReport && !variantManuallyEdited) {
+                  setVariant('');
+                }
               }}
               aria-pressed={activityStage === 'REPAIR'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
@@ -966,6 +992,9 @@ export function HandoverFormView({
                 setActivityStage('MILITARY');
                 setIsCompleted(false);
                 setInformation(buildMilitaryAutoInfo(militaryRound, militaryStatus, leakLine));
+                if (!editingReport && !variantManuallyEdited) {
+                  setVariant('');
+                }
               }}
               aria-pressed={activityStage === 'MILITARY'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
@@ -984,6 +1013,10 @@ export function HandoverFormView({
                 setStageManuallyPicked(true);
                 setManualInfoEdit(false);
                 const nextPhase: StabilityPhase = isOverhaul ? stabilityPhase : '8_HOURS';
+                const inheritedVariant =
+                  activityStage === 'MILITARY' && variant.trim()
+                    ? variant.trim()
+                    : wfContext.lastMilitaryVariant || '';
                 setActivityStage('STABILITY');
                 if (!isOverhaul) {
                   setStabilityPhase('8_HOURS');
@@ -996,6 +1029,10 @@ export function HandoverFormView({
                   setIsCompleted(false);
                 }
                 setInformation(buildStabilityAutoInfo(nextPhase, stabilityStatus, leakLine));
+                if (!editingReport && !variantManuallyEdited && inheritedVariant) {
+                  setVariant(inheritedVariant);
+                  setFieldErrors((prev) => ({ ...prev, variant: undefined }));
+                }
               }}
               aria-pressed={activityStage === 'STABILITY'}
               className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] whitespace-nowrap ${
@@ -1646,14 +1683,25 @@ export function HandoverFormView({
               htmlFor="input-variant"
               className="block text-xs font-semibold text-ink-muted mb-1.5"
             >
-              Varian <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
+              Varian{' '}
+              {variantRequired ? (
+                <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
+              ) : (
+                <span className="text-ink-subtle font-normal">(Opsional)</span>
+              )}
             </label>
             <VariantAutocompleteInput
               id="input-variant"
               value={variant}
               variants={variants}
-              required
-              onChange={setVariant}
+              required={variantRequired}
+              onChange={(nextVariant) => {
+                setVariantManuallyEdited(true);
+                setVariant(nextVariant);
+                if (fieldErrors.variant) {
+                  setFieldErrors((prev) => ({ ...prev, variant: undefined }));
+                }
+              }}
             />
             {fieldErrors.variant && (
               <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
