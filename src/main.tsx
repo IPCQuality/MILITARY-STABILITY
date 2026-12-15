@@ -20,3 +20,8 @@ createRoot(document.getElementById('root')!).render(
 );
 
 (window as unknown as { __msBooted?: boolean }).__msBooted = true;
+try {
+  window.sessionStorage.removeItem('ms_chunk_retry_v1');
+} catch {
+  // Abaikan jika akses sessionStorage dibatasi
+}

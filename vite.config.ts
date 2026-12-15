@@ -12,17 +12,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: null,
-      includeAssets: [
-        'favicon-32x32.png',
-        'apple-touch-icon.png',
-        'icon.svg',
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'pwa-maskable-512x512.png',
-      ],
       manifest: {
         id: './',
-        name: 'MILITARY & STABILITY — Shift Handover',
+        name: 'MILITARY & STABILITY',
         short_name: 'M&S Handover',
         description:
           'Aplikasi pencatatan dan penerusan laporan pekerjaan antar-shift produksi dengan sinkronisasi Master Data dan ekspor Excel.',

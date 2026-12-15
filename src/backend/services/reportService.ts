@@ -169,7 +169,7 @@ export function subscribeDashboardReportsFirebase(
         const fallbackQuery = query(
           collection(db, reportsPath),
           where('workspaceId', '==', WORKSPACE_ID),
-          limit(DASHBOARD_QUERY_LIMIT)
+          limit(Math.max(DASHBOARD_QUERY_LIMIT, 400))
         );
         fallbackUnsubscribe = onSnapshot(
           fallbackQuery,
@@ -310,7 +310,7 @@ export async function queryHistoryReportsFirebase(
         const fallbackQuery = query(
           collection(db, reportsPath),
           where('workspaceId', '==', WORKSPACE_ID),
-          limit(Math.max(limitCount, 250))
+          limit(Math.max(limitCount, 400))
         );
         const snap = await getDocs(fallbackQuery);
         const mapped = filterClientFallback(

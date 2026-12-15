@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   doc,
@@ -53,9 +53,12 @@ import { AuthView } from './pages/AuthView';
 import { DashboardView } from './pages/DashboardView';
 import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
-import { ExportView } from './pages/ExportView';
 import { SettingsView } from './pages/SettingsView';
 import { AdminView } from './pages/AdminView';
+
+const ExportView = lazy(() =>
+  import('./pages/ExportView').then((mod) => ({ default: mod.ExportView }))
+);
 import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { PWAInstallButton } from './ui/PWAInstallButton';
@@ -1481,13 +1484,29 @@ export default function App() {
 
           {activeNav === 'export' && (
             <div key="view-export" className="animate-view-enter">
-              <ExportView
-                reports={allKnownReports}
-                showFilterFields={filterPanelOpen}
-                onRefreshReports={(nextReports) =>
-                  setHistoryReports((prev) => mergeReportsById(prev, nextReports))
+              <Suspense
+                fallback={
+                  <div className="w-full px-3 sm:px-5 lg:px-6 py-8">
+                    <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-sm text-ink-muted shadow-xs">
+                      <div
+                        aria-hidden="true"
+                        className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+                      >
+                        <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+                      </div>
+                      <span>Menyiapkan modul Ekspor Excel...</span>
+                    </div>
+                  </div>
                 }
-              />
+              >
+                <ExportView
+                  reports={allKnownReports}
+                  showFilterFields={filterPanelOpen}
+                  onRefreshReports={(nextReports) =>
+                    setHistoryReports((prev) => mergeReportsById(prev, nextReports))
+                  }
+                />
+              </Suspense>
             </div>
           )}
 

@@ -43,6 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       }
       sessionStorage.removeItem('ms_sw_purged_v1');
       sessionStorage.removeItem('ms_sw_purged_v2');
+      sessionStorage.removeItem('ms_chunk_retry_v1');
     } catch {
       // Abaikan jika pembersihan storage gagal
     }
