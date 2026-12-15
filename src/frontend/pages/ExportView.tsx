@@ -96,7 +96,13 @@ export function ExportView({
     setStatusMsg(null);
     setExporting(true);
     try {
-      const fresh = await loadReportsFirebase();
+      const fresh = await loadReportsFirebase({
+        startDate: startDate || undefined,
+        endDate: endDate || undefined,
+        machine: exportMachine,
+        category: exportCategory === 'ALL' ? undefined : exportCategory,
+        limitCount: 400,
+      });
       if (fresh.error) {
         setStatusMsg({
           ok: false,

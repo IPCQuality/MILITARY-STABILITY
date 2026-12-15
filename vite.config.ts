@@ -1,67 +1,103 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 
-function noCacheShellMiddleware(): Plugin {
-  const applyMiddleware = (
-    middlewares: {
-      use: (
-        fn: (
-          req: { url?: string },
-          res: {
-            statusCode: number;
-            setHeader: (name: string, value: string) => void;
-            end: (body?: string) => void;
+export default defineConfig({
+  base: '/',
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      injectRegister: 'auto',
+      includeAssets: [
+        'favicon-32x32.png',
+        'apple-touch-icon.png',
+        'icon.svg',
+        'pwa-192x192.png',
+        'pwa-512x512.png',
+        'pwa-maskable-512x512.png',
+      ],
+      manifest: {
+        id: '/',
+        name: 'MILITARY & STABILITY — Shift Handover',
+        short_name: 'M&S Handover',
+        description:
+          'Aplikasi pencatatan dan penerusan laporan pekerjaan antar-shift produksi dengan sinkronisasi Master Data dan ekspor Excel.',
+        theme_color: '#0F766E',
+        background_color: '#F3F7F6',
+        display: 'standalone',
+        orientation: 'portrait-primary',
+        start_url: '/',
+        scope: '/',
+        lang: 'id',
+        icons: [
+          {
+            src: '/pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any',
           },
-          next: () => void
-        ) => void
-      ) => void;
-    }
-  ) => {
-    middlewares.use((req, res, next) => {
-      const cleanUrl = (req.url || '/').split('?')[0];
-
-      if (cleanUrl === '/manifest.webmanifest' || cleanUrl === '/manifest.json') {
-        res.statusCode = 410;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
-        res.end('{}');
-        return;
-      }
-
-      if (
-        cleanUrl === '/' ||
-        cleanUrl === '/index.html' ||
-        cleanUrl === '/sw.js' ||
-        cleanUrl === '/dev-sw.js'
-      ) {
-        res.setHeader(
-          'Cache-Control',
-          'no-store, no-cache, must-revalidate, proxy-revalidate'
-        );
-        res.setHeader('Pragma', 'no-cache');
-        res.setHeader('Expires', '0');
-      }
-
-      next();
-    });
-  };
-
-  return {
-    name: 'no-cache-shell-and-pwa-cleanup',
-    configureServer(server) {
-      applyMiddleware(server.middlewares);
-    },
-    configurePreviewServer(server) {
-      applyMiddleware(server.middlewares);
-    },
-  };
-}
-
-export default defineConfig(({ command }) => ({
-  base: command === 'build' ? './' : '/',
-  plugins: [react(), tailwindcss(), noCacheShellMiddleware()],
+          {
+            src: '/pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any',
+          },
+          {
+            src: '/pwa-maskable-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+      },
+      workbox: {
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        navigateFallbackDenylist: [/^\/__\/auth/, /^\/__\/firebase/, /^\/api\//],
+        runtimeCaching: [
+          {
+            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-cache',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'gstatic-fonts-cache',
+              expiration: {
+                maxEntries: 10,
+                maxAgeSeconds: 60 * 60 * 24 * 365,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+        ],
+      },
+      devOptions: {
+        enabled: true,
+        type: 'module',
+      },
+    }),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, '.'),
@@ -77,4 +113,4 @@ export default defineConfig(({ command }) => ({
     // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
     watch: process.env.DISABLE_HMR === 'true' ? null : {},
   },
-}));
+});

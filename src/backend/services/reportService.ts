@@ -5,14 +5,19 @@ import {
   enableNetwork,
   getDocs,
   getDocsFromCache,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
   type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import {
   SHIFTS,
@@ -32,8 +37,10 @@ import {
 } from '../../domain/handover/handoverLogic';
 import {
   buildCreateReportPayload,
+  buildHandoverReportDocId,
   buildUpdateReportPayload,
 } from '../../domain/handover/reportPayload';
+import { DASHBOARD_QUERY_LIMIT } from '../../domain/handover/queryWindow';
 import {
   planBulkBatchOperations,
   type BulkConflictMode,
@@ -115,23 +122,82 @@ function sortReportsNewestFirst(list: HandoverReport[]): HandoverReport[] {
   });
 }
 
-export function subscribeReportsFirebase(
+function isMissingIndexError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return code === 'failed-precondition' || msg.includes('requires an index');
+}
+
+/**
+ * Listener khusus Beranda: hanya memuat jendela operasional terbaru (14 hari terakhir, dibatasi limit)
+ * sehingga laporan lama yang sudah selesai tidak ikut diunduh setiap kali web dibuka.
+ */
+export function subscribeDashboardReportsFirebase(
+  windowStartDate: string,
   onData: (reports: HandoverReport[]) => void,
   onError: (message: string) => void
 ): () => void {
   const reportsPath = 'handover_reports';
-  const q = query(
+  const primaryQuery = query(
     collection(db, reportsPath),
-    where('workspaceId', '==', WORKSPACE_ID)
+    where('workspaceId', '==', WORKSPACE_ID),
+    where('reportDate', '>=', windowStartDate),
+    orderBy('reportDate', 'desc'),
+    limit(DASHBOARD_QUERY_LIMIT)
   );
 
-  return onSnapshot(
-    q,
+  let active = true;
+  let fallbackUnsubscribe: (() => void) | null = null;
+
+  const primaryUnsubscribe = onSnapshot(
+    primaryQuery,
     (snapshot) => {
+      if (!active) return;
       const mapped = snapshot.docs.map((d) => mapDocToReport(d.id, d.data()));
       onData(sortReportsNewestFirst(mapped));
     },
     (error) => {
+      if (!active) return;
+      if (isMissingIndexError(error)) {
+        console.warn(
+          'Indeks komposit (workspaceId, reportDate) belum dibuat; menggunakan mode cadangan terbatas:',
+          error instanceof Error ? error.message : String(error)
+        );
+        const fallbackQuery = query(
+          collection(db, reportsPath),
+          where('workspaceId', '==', WORKSPACE_ID),
+          limit(DASHBOARD_QUERY_LIMIT)
+        );
+        fallbackUnsubscribe = onSnapshot(
+          fallbackQuery,
+          (snapshot) => {
+            if (!active) return;
+            const mapped = snapshot.docs
+              .map((d) => mapDocToReport(d.id, d.data()))
+              .filter((r) => r.reportDate >= windowStartDate);
+            onData(sortReportsNewestFirst(mapped));
+          },
+          (fallbackErr) => {
+            if (!active) return;
+            if (isFirestoreOfflineError(fallbackErr)) {
+              onError(
+                'Koneksi ke server terputus. Menampilkan data tersimpan hingga koneksi pulih.'
+              );
+              return;
+            }
+            try {
+              handleFirestoreError(fallbackErr, OperationType.LIST, reportsPath);
+            } catch (thrown) {
+              onError(formatCaughtError(thrown, 'Gagal memuat data Beranda.'));
+            }
+          }
+        );
+        return;
+      }
+
       if (isFirestoreOfflineError(error)) {
         onError('Koneksi ke server terputus. Menampilkan data tersimpan hingga koneksi pulih.');
         return;
@@ -139,21 +205,87 @@ export function subscribeReportsFirebase(
       try {
         handleFirestoreError(error, OperationType.LIST, reportsPath);
       } catch (thrown) {
-        onError(formatCaughtError(thrown, 'Gagal memuat data handover dari Master Data.'));
+        onError(formatCaughtError(thrown, 'Gagal memuat data handover Beranda.'));
       }
     }
   );
+
+  return () => {
+    active = false;
+    primaryUnsubscribe();
+    fallbackUnsubscribe?.();
+  };
 }
 
-export async function loadReportsFirebase(): Promise<{
+export interface TargetedReportQueryOptions {
+  startDate?: string;
+  endDate?: string;
+  exactDate?: string;
+  machine?: string;
+  category?: CategoryType;
+  limitCount?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+}
+
+export interface TargetedReportQueryResult {
   reports: HandoverReport[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+  usedFallback?: boolean;
   error?: string;
-}> {
+}
+
+export async function queryHistoryReportsFirebase(
+  options: TargetedReportQueryOptions = {}
+): Promise<TargetedReportQueryResult> {
   const reportsPath = 'handover_reports';
-  const q = query(
-    collection(db, reportsPath),
-    where('workspaceId', '==', WORKSPACE_ID)
-  );
+  const limitCount = options.limitCount ?? 180;
+  const constraints: QueryConstraint[] = [where('workspaceId', '==', WORKSPACE_ID)];
+
+  if (options.machine !== undefined) {
+    constraints.push(where('machine', '==', options.machine));
+  }
+  if (options.category !== undefined) {
+    constraints.push(where('category', '==', options.category));
+  }
+  if (options.exactDate) {
+    constraints.push(where('reportDate', '==', options.exactDate));
+  } else {
+    if (options.startDate) {
+      constraints.push(where('reportDate', '>=', options.startDate));
+    }
+    if (options.endDate) {
+      constraints.push(where('reportDate', '<=', options.endDate));
+    }
+  }
+
+  constraints.push(orderBy('reportDate', 'desc'));
+  if (options.cursor) {
+    constraints.push(startAfter(options.cursor));
+  }
+  constraints.push(limit(limitCount));
+
+  const q = query(collection(db, reportsPath), ...constraints);
+
+  const filterClientFallback = (list: HandoverReport[]) =>
+    list.filter((r) => {
+      if (options.machine !== undefined && (r.machine ?? '') !== options.machine) {
+        return false;
+      }
+      if (options.category !== undefined && r.category !== options.category) {
+        return false;
+      }
+      if (options.exactDate && r.reportDate !== options.exactDate) {
+        return false;
+      }
+      if (options.startDate && r.reportDate < options.startDate) {
+        return false;
+      }
+      if (options.endDate && r.reportDate > options.endDate) {
+        return false;
+      }
+      return true;
+    });
 
   try {
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -161,19 +293,56 @@ export async function loadReportsFirebase(): Promise<{
     }
     const snapshot = await getDocs(q);
     const mapped = snapshot.docs.map((d) => mapDocToReport(d.id, d.data()));
-    return { reports: sortReportsNewestFirst(mapped) };
+    const lastDoc =
+      snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null;
+    return {
+      reports: sortReportsNewestFirst(mapped),
+      lastDoc,
+      hasMore: snapshot.docs.length >= limitCount,
+    };
   } catch (err) {
+    if (isMissingIndexError(err)) {
+      console.warn(
+        'Indeks komposit belum tersedia, menjalankan query terbatas sementara:',
+        err instanceof Error ? err.message : String(err)
+      );
+      try {
+        const fallbackQuery = query(
+          collection(db, reportsPath),
+          where('workspaceId', '==', WORKSPACE_ID),
+          limit(Math.max(limitCount, 250))
+        );
+        const snap = await getDocs(fallbackQuery);
+        const mapped = filterClientFallback(
+          snap.docs.map((d) => mapDocToReport(d.id, d.data()))
+        );
+        return {
+          reports: sortReportsNewestFirst(mapped),
+          lastDoc: null,
+          hasMore: false,
+          usedFallback: true,
+        };
+      } catch (fallbackErr) {
+        err = fallbackErr;
+      }
+    }
+
     if (isFirestoreOfflineError(err)) {
       try {
         const cachedSnapshot = await getDocsFromCache(q);
         const mapped = cachedSnapshot.docs.map((d) => mapDocToReport(d.id, d.data()));
         return {
           reports: sortReportsNewestFirst(mapped),
-          error: 'Koneksi ke server Master Data belum tersedia. Menampilkan data tersimpan lokal.',
+          lastDoc: null,
+          hasMore: false,
+          error:
+            'Koneksi ke server Master Data belum tersedia. Menampilkan data tersimpan lokal.',
         };
       } catch {
         return {
           reports: [],
+          lastDoc: null,
+          hasMore: false,
           error: 'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.',
         };
       }
@@ -183,15 +352,49 @@ export async function loadReportsFirebase(): Promise<{
     } catch (thrown) {
       return {
         reports: [],
+        lastDoc: null,
+        hasMore: false,
         error: formatCaughtError(thrown, 'Gagal memuat data laporan dari Master Data.'),
       };
     }
   }
 }
 
+export async function loadReportsFirebase(options?: {
+  startDate?: string;
+  endDate?: string;
+  machine?: string;
+  category?: CategoryType;
+  limitCount?: number;
+}): Promise<{
+  reports: HandoverReport[];
+  error?: string;
+}> {
+  const res = await queryHistoryReportsFirebase({
+    startDate: options?.startDate || undefined,
+    endDate: options?.endDate || undefined,
+    machine:
+      options?.machine && options.machine !== 'ALL'
+        ? options.machine === '__UMUM__'
+          ? ''
+          : options.machine
+        : undefined,
+    category:
+      options?.category && options.category !== ('ALL' as unknown as CategoryType)
+        ? options.category
+        : undefined,
+    limitCount: options?.limitCount ?? 350,
+  });
+  return {
+    reports: res.reports,
+    error: res.error,
+  };
+}
+
 export async function createReportFirebase(
   input: HandoverFormInput,
-  user: UserProfile
+  user: UserProfile,
+  existingIds?: ReadonlySet<string>
 ): Promise<{ report?: HandoverReport; error?: string }> {
   const permission = canSubmitReport({
     user,
@@ -208,10 +411,15 @@ export async function createReportFirebase(
     return { error: firstErr };
   }
 
-  const newDocRef = doc(collection(db, 'handover_reports'));
-  const docPath = `handover_reports/${newDocRef.id}`;
+  const docId = buildHandoverReportDocId({
+    machine: validation.sanitizedMachine,
+    reportDate: input.reportDate,
+    existingIds,
+  });
+  const newDocRef = doc(db, 'handover_reports', docId);
+  const docPath = `handover_reports/${docId}`;
   const { documentData: payload, optimisticReport } = buildCreateReportPayload({
-    id: newDocRef.id,
+    id: docId,
     input,
     user,
     timestampSentinel: serverTimestamp(),
@@ -352,9 +560,9 @@ export async function createBatchReportsFirebase(
     id: user.id,
     fullName: (user.fullName || 'Admin').trim().slice(0, 120) || 'Admin',
   };
-  const batchStamp = Date.now().toString(36);
-  const batchRand = Math.random().toString(36).slice(2, 6);
-  const nowIso = new Date().toISOString();
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
+  const usedIds = new Set<string>(existingReports.map((r) => r.id));
 
   type BatchOp =
     | {
@@ -399,7 +607,14 @@ export async function createBatchReportsFirebase(
 
   for (let idx = 0; idx < plan.creates.length; idx += 1) {
     const input = plan.creates[idx];
-    const docId = `bulk_${batchStamp}_${String(idx).padStart(3, '0')}_${batchRand}`;
+    const docId = buildHandoverReportDocId({
+      machine: input.machine,
+      reportDate: input.reportDate,
+      now: nowDate,
+      existingIds: usedIds,
+    });
+    usedIds.add(docId);
+
     const { documentData, optimisticReport } = buildCreateReportPayload({
       id: docId,
       input,

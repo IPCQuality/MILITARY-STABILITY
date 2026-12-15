@@ -10,6 +10,70 @@ import {
 
 export const WORKSPACE_ID = 'military-stability';
 
+export function sanitizeMachineForDocId(machine?: string | null): string {
+  const trimmed = (machine ?? '').trim();
+  if (!trimmed) return 'UMUM';
+  const cleaned = trimmed
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+  return cleaned || 'UMUM';
+}
+
+export function formatTimeForDocId(now: Date = new Date()): string {
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  return `${hh}${mm}${ss}`;
+}
+
+export function formatDateToDdmmyyyy(
+  reportDate: string,
+  fallbackNow: Date = new Date()
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((reportDate ?? '').trim());
+  if (match) {
+    return `${match[3]}${match[2]}${match[1]}`;
+  }
+  const dd = String(fallbackNow.getDate()).padStart(2, '0');
+  const mm = String(fallbackNow.getMonth() + 1).padStart(2, '0');
+  const yyyy = String(fallbackNow.getFullYear());
+  return `${dd}${mm}${yyyy}`;
+}
+
+/**
+ * Format ID dokumen handover_reports: namamesin_jam_tanggalbulantahun
+ * Contoh: AST-50-16L_143522_15122026
+ * Menambahkan akhiran -01, -02, dst hanya bila terjadi benturan di detik yang sama.
+ */
+export function buildHandoverReportDocId(params: {
+  machine?: string | null;
+  reportDate: string;
+  now?: Date;
+  existingIds?: ReadonlySet<string>;
+}): string {
+  const { machine, reportDate, now = new Date(), existingIds } = params;
+  const machinePart = sanitizeMachineForDocId(machine);
+  const timePart = formatTimeForDocId(now);
+  const datePart = formatDateToDdmmyyyy(reportDate, now);
+  const baseId = `${machinePart}_${timePart}_${datePart}`.slice(0, 120);
+
+  if (!existingIds || !existingIds.has(baseId)) {
+    return baseId;
+  }
+
+  for (let seq = 1; seq <= 999; seq += 1) {
+    const candidate = `${baseId}-${String(seq).padStart(2, '0')}`.slice(0, 128);
+    if (!existingIds.has(candidate)) {
+      return candidate;
+    }
+  }
+
+  return `${baseId}-${Date.now().toString(36)}`.slice(0, 128);
+}
+
 export function isReportLeakStage(
   input: Pick<HandoverFormInput, 'activityStage' | 'militaryStatus' | 'stabilityStatus'>
 ): boolean {

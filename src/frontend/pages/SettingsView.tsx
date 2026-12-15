@@ -18,13 +18,14 @@ import type {
 import {
   createOrUpdateProductVariantFirebase,
   deleteProductVariantFirebase,
-  subscribeUsersForAdmin,
+  getPendingUsersCountForAdmin,
   syncGoogleProfilePhotoFirebase,
 } from '../../backend/services';
 import {
   canManageProductVariants,
   searchProductVariants,
 } from '../../domain/handover/variantCatalog';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { UserAvatar } from '../ui/UserAvatar';
 
 interface SettingsViewProps {
@@ -33,6 +34,7 @@ interface SettingsViewProps {
   onLogout: () => void;
   onOpenAdmin?: () => void;
   onUserUpdated?: (user: UserProfile) => void;
+  onVariantsChanged?: () => void;
 }
 
 function formatRoleLabel(role: UserRole): string {
@@ -47,6 +49,7 @@ export function SettingsView({
   onLogout,
   onOpenAdmin,
   onUserUpdated,
+  onVariantsChanged,
 }: SettingsViewProps) {
   const hasFullAccess = currentUser.canEditAll || currentUser.role !== 'pengawas';
   const isAdmin = currentUser.role === 'admin';
@@ -68,16 +71,12 @@ export function SettingsView({
 
   useEffect(() => {
     if (!isAdmin) return;
-    const unsubscribe = subscribeUsersForAdmin(
-      (list) => {
-        setPendingCount(list.filter((u) => u.approvalStatus === 'pending').length);
-      },
-      () => {
-        // Abaikan error transient saat menghitung badge pending
-      }
-    );
+    let active = true;
+    void getPendingUsersCountForAdmin().then((count) => {
+      if (active) setPendingCount(count);
+    });
     return () => {
-      unsubscribe();
+      active = false;
     };
   }, [isAdmin]);
 
@@ -134,6 +133,7 @@ export function SettingsView({
       });
       setMidInput('');
       setDescInput('');
+      onVariantsChanged?.();
     } finally {
       setSavingVariant(false);
     }
@@ -156,6 +156,7 @@ export function SettingsView({
         ok: true,
         text: `MID ${item.mid} (${item.description}) dihapus dari Master Data.`,
       });
+      onVariantsChanged?.();
     } finally {
       setDeletingId(null);
       setConfirmDeleteVariantId(null);
@@ -212,6 +213,9 @@ export function SettingsView({
           </div>
         )}
       </section>
+
+      {/* Kartu Instalasi PWA (otomatis tersembunyi jika sudah berjalan di mode aplikasi/standalone) */}
+      <PWAInstallButton variant="card" />
 
       {/* Detail Profil */}
       <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
@@ -518,4 +522,3 @@ export function SettingsView({
     </div>
   );
 }
-

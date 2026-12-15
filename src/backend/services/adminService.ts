@@ -1,9 +1,12 @@
 import {
   collection,
   doc,
+  getCountFromServer,
   onSnapshot,
+  query,
   serverTimestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import { db } from '../config/firebase';
@@ -21,6 +24,19 @@ import {
 export interface AdminManagedUser extends UserProfile {
   createdAt: string;
   updatedAt: string;
+}
+
+export async function getPendingUsersCountForAdmin(): Promise<number> {
+  try {
+    const q = query(
+      collection(db, 'users'),
+      where('approvalStatus', '==', 'pending')
+    );
+    const snap = await getCountFromServer(q);
+    return snap.data().count;
+  } catch {
+    return 0;
+  }
 }
 
 export function subscribeUsersForAdmin(

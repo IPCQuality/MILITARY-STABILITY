@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
+import {
+  doc,
+  onSnapshot,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
 import {
   ArrowLeft,
   Clock,
@@ -33,14 +38,15 @@ import {
   deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
+  loadProductVariantsFirebase,
   normalizeApprovalStatus,
   normalizePhotoUrl,
   normalizeUserRole,
   PRIMARY_ADMIN_EMAIL,
+  queryHistoryReportsFirebase,
   seedInitialVariantsToMasterData,
   signOutFirebase,
-  subscribeProductVariantsFirebase,
-  subscribeReportsFirebase,
+  subscribeDashboardReportsFirebase,
   updateReportFirebase,
 } from '../backend/services';
 import { AuthView } from './pages/AuthView';
@@ -52,6 +58,7 @@ import { SettingsView } from './pages/SettingsView';
 import { AdminView } from './pages/AdminView';
 import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
+import { PWAInstallButton } from './ui/PWAInstallButton';
 import { ReportDetailModal } from './ui/ReportDetailModal';
 import { UserAvatar } from './ui/UserAvatar';
 import {
@@ -61,7 +68,17 @@ import {
   useBodyScrollLock,
 } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
-import { getCurrentShiftStatus, mapAuthErrorMessage } from '../domain/handover/handoverLogic';
+import {
+  formatDisplayDate,
+  getCurrentShiftStatus,
+  mapAuthErrorMessage,
+} from '../domain/handover/handoverLogic';
+import {
+  buildHistoryQueryPlan,
+  createDefaultHistoryFilters,
+  getDashboardWindowStartDate,
+  mergeReportsById,
+} from '../domain/handover/queryWindow';
 import {
   createHistoryEntry,
   isAppHistoryEntry,
@@ -89,23 +106,22 @@ export default function App() {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
-  const [reports, setReports] = useState<HandoverReport[]>([]);
+  const [dashboardReports, setDashboardReports] = useState<HandoverReport[]>([]);
+  const [historyReports, setHistoryReports] = useState<HandoverReport[]>([]);
   const [masterVariants, setMasterVariants] = useState<ProductVariant[]>([]);
-  const [loadingReports, setLoadingReports] = useState(false);
+  const [loadingDashboard, setLoadingDashboard] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyCursor, setHistoryCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [selectedReport, setSelectedReport] = useState<HandoverReport | null>(null);
   const [editingReport, setEditingReport] = useState<HandoverReport | null>(null);
   const [formPreset, setFormPreset] = useState<Partial<HandoverFormInput> | null>(null);
 
-  const [historyFilters, setHistoryFilters] = useState<HistoryFilters>({
-    date: '',
-    startDate: '',
-    endDate: '',
-    shift: 'ALL',
-    category: 'ALL',
-    machine: 'ALL',
-    status: 'ALL',
-    keyword: '',
-  });
+  const [historyFilters, setHistoryFilters] = useState<HistoryFilters>(() =>
+    createDefaultHistoryFilters()
+  );
+  const [debouncedHistoryKeyword, setDebouncedHistoryKeyword] = useState('');
 
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
@@ -119,11 +135,26 @@ export default function App() {
   );
   const inAppStackRef = useRef<AppHistoryEntry[]>([createHistoryEntry('dashboard', 0)]);
   const pendingScrollRestoreRef = useRef<{ nav: NavSection; scrollY: number } | null>(null);
-  const reportsRef = useRef<HandoverReport[]>(reports);
-  reportsRef.current = reports;
+  const allKnownReports = useMemo(
+    () => mergeReportsById(dashboardReports, historyReports),
+    [dashboardReports, historyReports]
+  );
+  const reportsRef = useRef<HandoverReport[]>(allKnownReports);
+  reportsRef.current = allKnownReports;
   const activeNavRef = useRef<NavSection>(activeNav);
   activeNavRef.current = activeNav;
   const variantSeedInFlightRef = useRef(false);
+  const variantsLoadedRef = useRef(false);
+  const historyCacheRef = useRef<
+    Map<
+      string,
+      {
+        reports: HandoverReport[];
+        lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+        hasMore: boolean;
+      }
+    >
+  >(new Map());
 
   useBodyScrollLock(
     Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input',
@@ -390,7 +421,12 @@ export default function App() {
 
       if (!firebaseUser) {
         setCurrentUser(null);
-        setReports([]);
+        setDashboardReports([]);
+        setHistoryReports([]);
+        historyCacheRef.current.clear();
+        setHistoryCursor(null);
+        setHistoryHasMore(false);
+        variantsLoadedRef.current = false;
         setAuthReady(true);
         setInitializing(false);
         return;
@@ -398,7 +434,12 @@ export default function App() {
 
       if (!firebaseUser.emailVerified) {
         setCurrentUser(null);
-        setReports([]);
+        setDashboardReports([]);
+        setHistoryReports([]);
+        historyCacheRef.current.clear();
+        setHistoryCursor(null);
+        setHistoryHasMore(false);
+        variantsLoadedRef.current = false;
         setSessionNotice(
           'Email akun Anda belum diverifikasi. Cek inbox email Anda untuk mengaktifkan akun.'
         );
@@ -496,22 +537,24 @@ export default function App() {
     };
   }, [authReady, currentUser?.id, currentUser?.email, currentUser?.fullName]);
 
-  // Pasang real-time listener Firestore hanya setelah auth siap & user disetujui Admin
+  // Beranda: real-time listener dibatasi hanya 14 hari operasional terakhir (limit 200) agar kuota tetap hemat
   useEffect(() => {
     if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
-      setReports([]);
-      setLoadingReports(false);
+      setDashboardReports([]);
+      setLoadingDashboard(false);
       return;
     }
 
-    setLoadingReports(true);
-    const unsubscribe = subscribeReportsFirebase(
+    setLoadingDashboard(true);
+    const windowStartDate = getDashboardWindowStartDate();
+    const unsubscribe = subscribeDashboardReportsFirebase(
+      windowStartDate,
       (nextReports) => {
-        setReports(nextReports);
-        setLoadingReports(false);
+        setDashboardReports(nextReports);
+        setLoadingDashboard(false);
       },
       (errMessage) => {
-        setLoadingReports(false);
+        setLoadingDashboard(false);
         showToast(false, errMessage);
       }
     );
@@ -521,22 +564,131 @@ export default function App() {
     };
   }, [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]);
 
-  // Dengarkan katalog varian produk (MID & Deskripsi) di Master Data setelah akun disetujui
+  // Debounce kata kunci pencarian History (400ms) agar tidak memicu baca server berulang tiap ketikan
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
-      setMasterVariants([]);
+    const trimmed = historyFilters.keyword.trim();
+    if (!trimmed) {
+      setDebouncedHistoryKeyword('');
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setDebouncedHistoryKeyword(historyFilters.keyword);
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [historyFilters.keyword]);
+
+  const effectiveHistoryFilters = useMemo<HistoryFilters>(
+    () => ({
+      ...historyFilters,
+      keyword: debouncedHistoryKeyword,
+    }),
+    [historyFilters, debouncedHistoryKeyword]
+  );
+
+  const historyQueryPlan = useMemo(
+    () => buildHistoryQueryPlan(effectiveHistoryFilters),
+    [effectiveHistoryFilters]
+  );
+
+  const historyRangeLabel = useMemo(() => {
+    if (historyQueryPlan.mode === 'targeted_search') {
+      return historyQueryPlan.machine || historyQueryPlan.category || historyQueryPlan.shift
+        ? 'Pencarian terarah'
+        : 'Pencarian cepat';
+    }
+    if (historyQueryPlan.mode === 'date_range') {
+      if (historyQueryPlan.exactDate) {
+        return formatDisplayDate(historyQueryPlan.exactDate);
+      }
+      if (historyQueryPlan.startDate && historyQueryPlan.endDate) {
+        return `${formatDisplayDate(historyQueryPlan.startDate)} – ${formatDisplayDate(historyQueryPlan.endDate)}`;
+      }
+      if (historyQueryPlan.startDate) {
+        return `Dari ${formatDisplayDate(historyQueryPlan.startDate)}`;
+      }
+      if (historyQueryPlan.endDate) {
+        return `S/d ${formatDisplayDate(historyQueryPlan.endDate)}`;
+      }
+    }
+    return '7 hari terakhir';
+  }, [historyQueryPlan]);
+
+  // Riwayat: hanya dimuat saat tab History dibuka (default 7 hari terakhir, pencarian terarah, atau rentang filter user)
+  useEffect(() => {
+    if (
+      !authReady ||
+      !currentUser ||
+      currentUser.approvalStatus !== 'approved' ||
+      activeNav !== 'history'
+    ) {
       return;
     }
 
-    const SEED_FLAG_KEY = 'ms_varian_master_seeded_v1';
+    const cached = historyCacheRef.current.get(historyQueryPlan.cacheKey);
+    if (cached) {
+      setHistoryReports(cached.reports);
+      setHistoryCursor(cached.lastDoc);
+      setHistoryHasMore(cached.hasMore);
+      setLoadingHistory(false);
+      return;
+    }
 
-    const unsubscribe = subscribeProductVariantsFirebase((nextVariants, meta) => {
-      setMasterVariants(nextVariants);
+    let cancelled = false;
+    setLoadingHistory(true);
+    void queryHistoryReportsFirebase({
+      startDate: historyQueryPlan.startDate,
+      endDate: historyQueryPlan.endDate,
+      exactDate: historyQueryPlan.exactDate,
+      machine: historyQueryPlan.machine,
+      category: historyQueryPlan.category,
+      limitCount: historyQueryPlan.limitCount,
+    }).then((res) => {
+      if (cancelled) return;
+      setLoadingHistory(false);
+      if (res.error) {
+        showToast(false, res.error);
+      }
+      setHistoryReports(res.reports);
+      setHistoryCursor(res.lastDoc);
+      setHistoryHasMore(res.hasMore);
+      if (!res.error) {
+        historyCacheRef.current.set(historyQueryPlan.cacheKey, {
+          reports: res.reports,
+          lastDoc: res.lastDoc,
+          hasMore: res.hasMore,
+        });
+      }
+    });
 
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authReady,
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    activeNav,
+    historyQueryPlan,
+    showToast,
+  ]);
+
+  const refreshVariants = useCallback(
+    async (forceRefresh = false) => {
+      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+        return;
+      }
+      const res = await loadProductVariantsFirebase(forceRefresh);
+      variantsLoadedRef.current = true;
+      setMasterVariants(res.variants);
+      if (res.error) {
+        showToast(false, res.error);
+        return;
+      }
+
+      const SEED_FLAG_KEY = 'ms_varian_master_seeded_v1';
       if (
         (currentUser.role === 'admin' || currentUser.role === 'supervisor') &&
-        meta &&
-        !meta.fromCache &&
+        !res.fromCache &&
         !variantSeedInFlightRef.current
       ) {
         let alreadySeeded = false;
@@ -548,39 +700,48 @@ export default function App() {
         if (alreadySeeded) return;
 
         variantSeedInFlightRef.current = true;
-        void seedInitialVariantsToMasterData(currentUser, nextVariants)
-          .then((res) => {
-            if (!res.error) {
-              try {
-                window.localStorage.setItem(SEED_FLAG_KEY, 'done');
-              } catch {
-                // Abaikan jika penyimpanan lokal dibatasi
-              }
-              if (res.insertedCount > 0) {
-                showToast(
-                  true,
-                  `${res.insertedCount} data MID & Deskripsi berhasil dimuat ke Master Data.`
-                );
+        try {
+          const seedRes = await seedInitialVariantsToMasterData(currentUser, res.variants);
+          if (!seedRes.error) {
+            try {
+              window.localStorage.setItem(SEED_FLAG_KEY, 'done');
+            } catch {
+              // Abaikan jika penyimpanan lokal dibatasi
+            }
+            if (seedRes.insertedCount > 0) {
+              showToast(
+                true,
+                `${seedRes.insertedCount} data MID & Deskripsi berhasil dimuat ke Master Data.`
+              );
+              const reloaded = await loadProductVariantsFirebase(true);
+              if (!reloaded.error) {
+                setMasterVariants(reloaded.variants);
               }
             }
-          })
-          .finally(() => {
-            variantSeedInFlightRef.current = false;
-          });
+          }
+        } finally {
+          variantSeedInFlightRef.current = false;
+        }
       }
-    });
+    },
+    [authReady, currentUser, showToast]
+  );
 
-    return () => {
-      unsubscribe();
-    };
-  }, [
-    authReady,
-    currentUser?.id,
-    currentUser?.approvalStatus,
-    currentUser?.role,
-    currentUser?.fullName,
-    showToast,
-  ]);
+  // Katalog varian (MID & Deskripsi): hemat kuota, hanya dimuat 1x (+ cache 6 jam) saat halaman Form atau Profil dibuka
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      variantsLoadedRef.current = false;
+      setMasterVariants([]);
+      return;
+    }
+    if (activeNav !== 'input' && activeNav !== 'settings') {
+      return;
+    }
+    if (variantsLoadedRef.current) {
+      return;
+    }
+    void refreshVariants(false);
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeNav, refreshVariants]);
 
   function handleAuthenticated(user: UserProfile) {
     setSessionNotice(null);
@@ -621,7 +782,12 @@ export default function App() {
   async function handleLogout() {
     await signOutFirebase();
     setCurrentUser(null);
-    setReports([]);
+    setDashboardReports([]);
+    setHistoryReports([]);
+    historyCacheRef.current.clear();
+    setHistoryCursor(null);
+    setHistoryHasMore(false);
+    variantsLoadedRef.current = false;
     setMasterVariants([]);
     setEditingReport(null);
     setSelectedReport(null);
@@ -631,6 +797,44 @@ export default function App() {
     currentHistoryEntryRef.current = initial;
     inAppStackRef.current = [initial];
     setActiveNav('dashboard');
+  }
+
+  async function handleLoadMoreHistory() {
+    if (loadingMoreHistory || !historyHasMore || !historyCursor) return;
+    setLoadingMoreHistory(true);
+    try {
+      const res = await queryHistoryReportsFirebase({
+        startDate: historyQueryPlan.startDate,
+        endDate: historyQueryPlan.endDate,
+        exactDate: historyQueryPlan.exactDate,
+        machine: historyQueryPlan.machine,
+        category: historyQueryPlan.category,
+        limitCount: historyQueryPlan.limitCount,
+        cursor: historyCursor,
+      });
+      if (res.error) {
+        showToast(false, res.error);
+        return;
+      }
+      setHistoryReports((prev) => {
+        const merged = mergeReportsById(prev, res.reports);
+        historyCacheRef.current.set(historyQueryPlan.cacheKey, {
+          reports: merged,
+          lastDoc: res.lastDoc,
+          hasMore: res.hasMore,
+        });
+        return merged;
+      });
+      setHistoryCursor(res.lastDoc);
+      setHistoryHasMore(res.hasMore);
+    } finally {
+      setLoadingMoreHistory(false);
+    }
+  }
+
+  function handleResetHistoryFilters() {
+    setDebouncedHistoryKeyword('');
+    setHistoryFilters(createDefaultHistoryFilters());
   }
 
   async function handleSubmitReport(
@@ -652,6 +856,13 @@ export default function App() {
         showToast(false, res.error || 'Gagal memperbarui laporan.');
         return { ok: false, error: res.error };
       }
+      const updatedReport = res.report;
+      historyCacheRef.current.clear();
+      setHistoryReports((prev) =>
+        prev.some((r) => r.id === updatedReport.id)
+          ? mergeReportsById(prev, [updatedReport])
+          : prev
+      );
       setEditingReport(null);
       setFormPreset(null);
       navigateBack('dashboard');
@@ -659,12 +870,18 @@ export default function App() {
       return { ok: true };
     }
 
-    const res = await createReportFirebase(input, currentUser);
+    const existingIds = new Set(allKnownReports.map((r) => r.id));
+    const res = await createReportFirebase(input, currentUser, existingIds);
     if (res.error || !res.report) {
       showToast(false, res.error || 'Gagal menyimpan laporan.');
       return { ok: false, error: res.error };
     }
 
+    const createdReport = res.report;
+    historyCacheRef.current.clear();
+    setHistoryReports((prev) =>
+      prev.length > 0 ? mergeReportsById(prev, [createdReport]) : prev
+    );
     setFormPreset(null);
     navigateBack('dashboard');
     showToast(true, 'Laporan handover berhasil disimpan.');
@@ -681,6 +898,9 @@ export default function App() {
       showToast(false, res.error || 'Gagal menghapus laporan.');
       return;
     }
+    historyCacheRef.current.clear();
+    setDashboardReports((prev) => prev.filter((r) => r.id !== reportId));
+    setHistoryReports((prev) => prev.filter((r) => r.id !== reportId));
     setSelectedReport(null);
     showToast(true, 'Laporan berhasil dihapus.');
   }
@@ -695,7 +915,7 @@ export default function App() {
 
     const res = await createBatchReportsFirebase(inputs, currentUser, {
       conflictMode: options?.conflictMode ?? 'replace_slots',
-      existingReports: reports,
+      existingReports: allKnownReports,
       targetDate: options?.targetDate,
     });
     if (res.error || !res.reports) {
@@ -703,6 +923,7 @@ export default function App() {
       return { ok: false, error: res.error };
     }
 
+    historyCacheRef.current.clear();
     const summary = res.summary;
     const summaryParts: string[] = [];
     if (summary) {
@@ -854,16 +1075,19 @@ export default function App() {
                 </h1>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
-              title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
-              data-testid="theme-toggle-btn"
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
-            >
-              {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton variant="compact" />
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
+                title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+                data-testid="theme-toggle-btn"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
+              >
+                {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
+              </button>
+            </div>
           </div>
 
           <div className="bg-surface rounded-2xl border border-line p-6 space-y-5 shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45">
@@ -1118,6 +1342,7 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton variant="compact" />
             {(activeNav === 'history' || activeNav === 'export') && (
               <button
                 type="button"
@@ -1180,8 +1405,8 @@ export default function App() {
           {activeNav === 'dashboard' && (
             <div key="view-dashboard" className="animate-view-enter">
               <DashboardView
-                reports={reports}
-                loading={loadingReports}
+                reports={dashboardReports}
+                loading={loadingDashboard}
                 currentUser={currentUser}
                 onSelectReport={handleOpenReportDetail}
                 onCreatePreset={handleCreatePreset}
@@ -1218,7 +1443,7 @@ export default function App() {
                 )}
                 <HandoverFormView
                   currentUser={currentUser}
-                  reports={reports}
+                  reports={allKnownReports}
                   variants={masterVariants}
                   editingReport={editingReport}
                   presetValues={formPreset}
@@ -1235,12 +1460,19 @@ export default function App() {
           {activeNav === 'history' && (
             <div key="view-history" className="animate-view-enter">
               <HistoryView
-                reports={reports}
-                loading={loadingReports}
+                reports={historyReports}
+                loading={loadingHistory}
+                loadingMore={loadingMoreHistory}
+                hasMore={historyHasMore}
+                rangeLabel={historyRangeLabel}
                 currentUser={currentUser}
                 filters={historyFilters}
                 showFilterFields={filterPanelOpen}
                 onChangeFilters={setHistoryFilters}
+                onResetFilters={handleResetHistoryFilters}
+                onLoadMore={() => {
+                  void handleLoadMoreHistory();
+                }}
                 onSelectReport={handleOpenReportDetail}
                 onEditReport={handleStartEdit}
               />
@@ -1250,9 +1482,11 @@ export default function App() {
           {activeNav === 'export' && (
             <div key="view-export" className="animate-view-enter">
               <ExportView
-                reports={reports}
+                reports={allKnownReports}
                 showFilterFields={filterPanelOpen}
-                onRefreshReports={setReports}
+                onRefreshReports={(nextReports) =>
+                  setHistoryReports((prev) => mergeReportsById(prev, nextReports))
+                }
               />
             </div>
           )}
@@ -1264,6 +1498,9 @@ export default function App() {
                 variants={masterVariants}
                 onLogout={handleLogout}
                 onUserUpdated={setCurrentUser}
+                onVariantsChanged={() => {
+                  void refreshVariants(true);
+                }}
                 onOpenAdmin={
                   currentUser.role === 'admin'
                     ? () => {
@@ -1346,7 +1583,7 @@ export default function App() {
       <ReportDetailModal
         report={selectedReport}
         currentUser={currentUser}
-        reports={reports}
+        reports={allKnownReports}
         onClose={handleCloseReportDetail}
         onEdit={handleStartEdit}
         onDelete={handleDeleteReport}

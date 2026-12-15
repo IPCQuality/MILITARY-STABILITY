@@ -3,8 +3,8 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
-  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -34,6 +34,8 @@ import {
 } from './firebaseShared';
 
 const COLLECTION_NAME = 'varian';
+const VARIANT_CACHE_KEY = 'ms_varian_catalog_cache_v1';
+const VARIANT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
 
 function mapDocToProductVariant(id: string, data: DocumentData): ProductVariant {
   return {
@@ -57,36 +59,95 @@ function sortVariantsNewestFirst(items: ProductVariant[]): ProductVariant[] {
   });
 }
 
-export function subscribeProductVariantsFirebase(
-  onData: (variants: ProductVariant[], meta?: { fromCache: boolean }) => void,
-  onError?: (message: string) => void
-): () => void {
+function readCachedVariants(): ProductVariant[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(VARIANT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; items?: ProductVariant[] };
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !Array.isArray(parsed.items)
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > VARIANT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.items;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedVariants(items: ProductVariant[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      VARIANT_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), items })
+    );
+  } catch {
+    // Abaikan kuota storage
+  }
+}
+
+export function invalidateProductVariantsCache(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(VARIANT_CACHE_KEY);
+  } catch {
+    // Abaikan
+  }
+}
+
+/**
+ * Mengambil katalog varian secara hemat (1x getDocs + cache lokal 6 jam, bukan onSnapshot terus-menerus).
+ * Hanya dimuat saat pengguna membuka halaman Form atau Profil/Kelola Varian.
+ */
+export async function loadProductVariantsFirebase(
+  forceRefresh = false
+): Promise<{ variants: ProductVariant[]; fromCache: boolean; error?: string }> {
+  if (!forceRefresh) {
+    const cached = readCachedVariants();
+    if (cached) {
+      return { variants: cached, fromCache: true };
+    }
+  }
+
   const q = query(
     collection(db, COLLECTION_NAME),
     where('workspaceId', '==', WORKSPACE_ID),
     limit(1000)
   );
 
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const mapped = snapshot.docs.map((d) => mapDocToProductVariant(d.id, d.data()));
-      onData(sortVariantsNewestFirst(mapped), {
-        fromCache: snapshot.metadata.fromCache,
-      });
-    },
-    (error) => {
-      if (isFirestoreOfflineError(error)) {
-        onError?.('Katalog varian sedang offline; coba muat ulang saat tersambung internet.');
-        return;
-      }
-      try {
-        handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
-      } catch (thrown) {
-        onError?.(formatCaughtError(thrown, 'Gagal memuat katalog varian dari Master Data.'));
-      }
+  try {
+    const snapshot = await getDocs(q);
+    const mapped = sortVariantsNewestFirst(
+      snapshot.docs.map((d) => mapDocToProductVariant(d.id, d.data()))
+    );
+    writeCachedVariants(mapped);
+    return { variants: mapped, fromCache: false };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      const cached = readCachedVariants();
+      return {
+        variants: cached ?? [],
+        fromCache: true,
+        error: 'Katalog varian sedang offline; menampilkan data tersimpan.',
+      };
     }
-  );
+    try {
+      handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+    } catch (thrown) {
+      return {
+        variants: [],
+        fromCache: false,
+        error: formatCaughtError(thrown, 'Gagal memuat katalog varian dari Master Data.'),
+      };
+    }
+  }
 }
 
 export async function seedInitialVariantsToMasterData(
@@ -132,6 +193,7 @@ export async function seedInitialVariantsToMasterData(
       await batch.commit();
     }
 
+    invalidateProductVariantsCache();
     return {
       insertedCount: itemsToInsert.length,
       skippedCount: existingVariants.length,
@@ -184,6 +246,7 @@ export async function createOrUpdateProductVariantFirebase(
         updatedByName: actorName,
         updatedAt: serverTimestamp(),
       });
+      invalidateProductVariantsCache();
       const existingData = existingSnap.data();
       return {
         updatedExisting: true,
@@ -214,6 +277,7 @@ export async function createOrUpdateProductVariantFirebase(
       updatedAt: serverTimestamp(),
     });
 
+    invalidateProductVariantsCache();
     return {
       updatedExisting: false,
       variant: {
@@ -249,6 +313,7 @@ export async function deleteProductVariantFirebase(
   const docPath = `${COLLECTION_NAME}/${variantId}`;
   try {
     await deleteDoc(doc(db, COLLECTION_NAME, variantId));
+    invalidateProductVariantsCache();
     return { ok: true };
   } catch (err) {
     try {

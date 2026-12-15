@@ -26,6 +26,7 @@ export {
 } from './authService';
 
 export {
+  getPendingUsersCountForAdmin,
   subscribeUsersForAdmin,
   updateUserApprovalByAdmin,
   type AdminManagedUser,
@@ -35,8 +36,11 @@ export {
   createBatchReportsFirebase,
   createReportFirebase,
   loadReportsFirebase,
-  subscribeReportsFirebase,
+  queryHistoryReportsFirebase,
+  subscribeDashboardReportsFirebase,
   updateReportFirebase,
+  type TargetedReportQueryOptions,
+  type TargetedReportQueryResult,
 } from './reportService';
 
 export { deleteReportFirebase } from './deleteReportService';
@@ -44,7 +48,7 @@ export { deleteReportFirebase } from './deleteReportService';
 export {
   createOrUpdateProductVariantFirebase,
   deleteProductVariantFirebase,
+  invalidateProductVariantsCache,
+  loadProductVariantsFirebase,
   seedInitialVariantsToMasterData,
-  subscribeProductVariantsFirebase,
 } from './variantService';
-

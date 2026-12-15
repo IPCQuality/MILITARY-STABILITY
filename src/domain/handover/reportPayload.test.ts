@@ -7,7 +7,10 @@ import type {
 } from '../../shared/types/handover';
 import {
   buildCreateReportPayload,
+  buildHandoverReportDocId,
   buildUpdateReportPayload,
+  formatDateToDdmmyyyy,
+  sanitizeMachineForDocId,
   WORKSPACE_ID,
 } from './reportPayload';
 
@@ -222,3 +225,37 @@ test('buildCreateReportPayload hanya menyertakan militaryLeakBoxes, leakLine, da
   assert.equal(createdRepair.optimisticReport.leakLine, undefined);
   assert.equal(createdRepair.optimisticReport.variant, undefined);
 });
+
+test('buildHandoverReportDocId menghasilkan format namamesin_jam_tanggalbulantahun yang valid untuk Firestore', () => {
+  const sampleTime = new Date(2026, 11, 15, 14, 35, 9);
+  assert.equal(sanitizeMachineForDocId('AST 50-16L'), 'AST-50-16L');
+  assert.equal(sanitizeMachineForDocId('  Mesin / Line #1  '), 'Mesin-Line-1');
+  assert.equal(sanitizeMachineForDocId(''), 'UMUM');
+  assert.equal(formatDateToDdmmyyyy('2026-12-15'), '15122026');
+
+  const id1 = buildHandoverReportDocId({
+    machine: 'AST 50-16L',
+    reportDate: '2026-12-15',
+    now: sampleTime,
+  });
+  assert.equal(id1, 'AST-50-16L_143509_15122026');
+  assert.match(id1, /^[a-zA-Z0-9_-]{1,128}$/);
+
+  const existing = new Set([id1]);
+  const id2 = buildHandoverReportDocId({
+    machine: 'AST 50-16L',
+    reportDate: '2026-12-15',
+    now: sampleTime,
+    existingIds: existing,
+  });
+  assert.equal(id2, 'AST-50-16L_143509_15122026-01');
+  assert.match(id2, /^[a-zA-Z0-9_-]{1,128}$/);
+
+  const umumId = buildHandoverReportDocId({
+    machine: null,
+    reportDate: '2026-12-15',
+    now: sampleTime,
+  });
+  assert.equal(umumId, 'UMUM_143509_15122026');
+});
+

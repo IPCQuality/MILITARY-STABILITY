@@ -8,6 +8,7 @@ import {
   signUpFirebase,
 } from '../../backend/services';
 import { BrandLogo } from '../ui/BrandLogo';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { resetDocumentScrollPosition } from '../hooks/useBodyScrollLock';
 import { useTheme } from '../hooks/useTheme';
 
@@ -164,16 +165,19 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
                 </h1>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
-              title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
-              data-testid="theme-toggle-btn"
-              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
-            >
-              {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <PWAInstallButton variant="compact" />
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
+                title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+                data-testid="theme-toggle-btn"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm inline-flex items-center justify-center shrink-0 transition-all active:scale-[0.96]"
+              >
+                {isDark ? <Sun className="w-4 h-4 text-accent-text" /> : <Moon className="w-4 h-4 text-accent-text" />}
+              </button>
+            </div>
           </div>
           <p className="mt-2.5 text-xs text-ink-muted leading-relaxed">
             Masuk menggunakan akun terdaftar untuk mencatat &amp; memantau handover antar-shift.
