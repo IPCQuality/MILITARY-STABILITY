@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { X, Pencil, Trash2 } from 'lucide-react';
 import type { HandoverReport, UserProfile } from '../../shared/types/handover';
 import {
+  canDeleteReport,
   canEditReport,
   computeCaseDurations,
   formatDateTimeId,
@@ -10,6 +11,7 @@ import {
   formatReportInformationDisplay,
   formatWorkflowBadge,
   getEpisodeReportsForReport,
+  getReportStatusDisplay,
 } from '../../domain/handover/handoverLogic';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
@@ -73,7 +75,9 @@ export function ReportDetailModal({
   if (!report) return null;
 
   const editable = canEditReport(report, currentUser);
+  const deletable = canDeleteReport(report, currentUser);
   const wfBadge = formatWorkflowBadge(report);
+  const statusDisplay = getReportStatusDisplay(report);
 
   return (
     <div
@@ -112,13 +116,9 @@ export function ReportDetailModal({
                 {report.machine || 'Umum / Non-Mesin'}
               </h2>
               <span
-                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${
-                  report.isCompleted
-                    ? 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]'
-                    : 'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]'
-                }`}
+                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-lg border ${statusDisplay.badgeClass}`}
               >
-                {report.isCompleted ? 'Selesai (OK)' : 'Berjalan'}
+                {statusDisplay.uiLabel}
               </span>
             </div>
           </div>
@@ -369,7 +369,7 @@ export function ReportDetailModal({
                   : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
               </p>
               <div className="flex items-center gap-2 shrink-0">
-                  {(currentUser.role === 'admin' || currentUser.role === 'supervisor') && onDelete && (
+                  {deletable && onDelete && (
                     <button
                       type="button"
                       onClick={() => setShowDeleteConfirm(true)}

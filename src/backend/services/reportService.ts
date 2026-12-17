@@ -180,7 +180,7 @@ export function subscribeDashboardReportsFirebase(
         const fallbackQuery = query(
           collection(db, reportsPath),
           where('workspaceId', '==', WORKSPACE_ID),
-          limit(Math.max(DASHBOARD_QUERY_LIMIT, 400))
+          limit(Math.min(DASHBOARD_QUERY_LIMIT, 80))
         );
         fallbackUnsubscribe = onSnapshot(
           fallbackQuery,
@@ -286,7 +286,7 @@ export async function loadDashboardReportsFirebase(options: {
         const fallbackQuery = query(
           collection(db, reportsPath),
           where('workspaceId', '==', WORKSPACE_ID),
-          limit(Math.max(DASHBOARD_QUERY_LIMIT, 400))
+          limit(Math.min(DASHBOARD_QUERY_LIMIT, 80))
         );
         const snap = await getDocs(fallbackQuery);
         const mapped = sortReportsNewestFirst(
@@ -472,7 +472,7 @@ export async function queryHistoryReportsFirebase(
         const fallbackQuery = query(
           collection(db, reportsPath),
           where('workspaceId', '==', WORKSPACE_ID),
-          limit(Math.max(limitCount, 400))
+          limit(Math.min(limitCount, 80))
         );
         const snap = await getDocs(fallbackQuery);
         const mapped = filterClientFallback(
@@ -545,7 +545,7 @@ export async function loadReportsFirebase(options?: {
       options?.category && options.category !== ('ALL' as unknown as CategoryType)
         ? options.category
         : undefined,
-    limitCount: options?.limitCount ?? 350,
+    limitCount: options?.limitCount ?? 250,
   });
   return {
     reports: res.reports,

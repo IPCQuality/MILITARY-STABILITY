@@ -501,6 +501,64 @@ export function isShiftResultOk(reports: Pick<HandoverReport, 'isCompleted'>[]):
   return reports.some((r) => Boolean(r.isCompleted));
 }
 
+export type ReportStatusTone = 'success' | 'danger' | 'warning';
+
+export interface ReportStatusDisplay {
+  excelLabel: string;
+  uiLabel: string;
+  historyLabel: string | null;
+  tone: ReportStatusTone;
+  badgeClass: string;
+}
+
+export function getReportStatusDisplay(
+  report: Pick<HandoverReport, 'category' | 'routineStabilityPercent' | 'isCompleted'>
+): ReportStatusDisplay {
+  if (
+    report.category === 'STABILITY RUTIN' &&
+    typeof report.routineStabilityPercent === 'number'
+  ) {
+    if (report.routineStabilityPercent < ROUTINE_STABILITY_ESCALATION_THRESHOLD) {
+      return {
+        excelLabel: 'OK (Selesai)',
+        uiLabel: 'OK (Selesai)',
+        historyLabel: 'OK (Selesai)',
+        tone: 'success',
+        badgeClass:
+          'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]',
+      };
+    }
+    return {
+      excelLabel: 'Gagal',
+      uiLabel: 'Gagal',
+      historyLabel: 'Gagal',
+      tone: 'danger',
+      badgeClass:
+        'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]',
+    };
+  }
+
+  if (report.isCompleted) {
+    return {
+      excelLabel: 'OK (Selesai)',
+      uiLabel: 'Selesai (OK)',
+      historyLabel: 'Selesai',
+      tone: 'success',
+      badgeClass:
+        'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]',
+    };
+  }
+
+  return {
+    excelLabel: 'Berlanjut',
+    uiLabel: 'Berjalan',
+    historyLabel: null,
+    tone: 'warning',
+    badgeClass:
+      'bg-[#FDF5E6] text-[#8A5311] border-[#EED29F] dark:bg-[#271F12] dark:text-[#F0C67F] dark:border-[#4A3A20]',
+  };
+}
+
 export interface DashboardShiftRow {
   key: string;
   shift: ShiftType;
@@ -955,6 +1013,20 @@ export function canEditReport(
 ): boolean {
   if (!user) return false;
   if (hasFullShiftAccess(user)) {
+    return true;
+  }
+  return report.createdBy === user.id;
+}
+
+export function canDeleteReport(
+  report: Pick<HandoverReport, 'createdBy'>,
+  user: UserProfile | null
+): boolean {
+  if (!user) return false;
+  if (user.approvalStatus && user.approvalStatus !== 'approved') {
+    return false;
+  }
+  if (user.role === 'admin' || user.role === 'supervisor') {
     return true;
   }
   return report.createdBy === user.id;

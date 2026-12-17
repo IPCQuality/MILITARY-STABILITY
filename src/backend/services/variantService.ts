@@ -34,6 +34,7 @@ import {
 } from './firebaseShared';
 
 const COLLECTION_NAME = 'varian';
+const BUNDLE_COLLECTION_NAME = 'varian_catalog';
 const VARIANT_CACHE_KEY = 'ms_varian_catalog_cache_v1';
 const VARIANT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
 
@@ -48,6 +49,58 @@ function mapDocToProductVariant(id: string, data: DocumentData): ProductVariant 
     createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
     updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
   };
+}
+
+function mapCatalogBundleToVariants(data: DocumentData): ProductVariant[] {
+  const rawItems = Array.isArray(data.items) ? data.items : [];
+  const updatedAt = data.updatedAt ? toIsoString(data.updatedAt) : undefined;
+  const out: ProductVariant[] = [];
+  for (const entry of rawItems) {
+    if (!entry || typeof entry !== 'object') continue;
+    const mid = String((entry as Record<string, unknown>).mid ?? '').trim();
+    const deskripsi = String(
+      (entry as Record<string, unknown>).deskripsi ??
+        (entry as Record<string, unknown>).description ??
+        ''
+    ).trim();
+    if (!mid || !deskripsi) continue;
+    out.push({
+      id: mid,
+      mid,
+      description: deskripsi,
+      source: 'firebase',
+      updatedAt,
+    });
+  }
+  return out;
+}
+
+async function syncVarianCatalogBundle(
+  variants: readonly ProductVariant[],
+  actorUser: UserProfile
+): Promise<void> {
+  if (!canManageProductVariants(actorUser)) return;
+  const fallbackActor = actorUser.role === 'supervisor' ? 'Supervisor' : 'Admin';
+  const actorName = (actorUser.fullName || fallbackActor).trim().slice(0, 120) || fallbackActor;
+  const deduped = new Map<string, { mid: string; deskripsi: string }>();
+  for (const v of variants) {
+    const mid = v.mid.trim();
+    const deskripsi = v.description.trim();
+    if (!mid || !deskripsi) continue;
+    deduped.set(mid, { mid, deskripsi });
+  }
+  const items = Array.from(deduped.values())
+    .sort((a, b) => a.mid.localeCompare(b.mid, 'id'))
+    .slice(0, 2000);
+
+  await setDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID), {
+    id: WORKSPACE_ID,
+    workspaceId: WORKSPACE_ID,
+    items,
+    updatedBy: actorUser.id,
+    updatedByName: actorName,
+    updatedAt: serverTimestamp(),
+  });
 }
 
 function sortVariantsNewestFirst(items: ProductVariant[]): ProductVariant[] {
@@ -103,17 +156,43 @@ export function invalidateProductVariantsCache(): void {
 }
 
 /**
- * Mengambil katalog varian secara hemat (1x getDocs + cache lokal 6 jam, bukan onSnapshot terus-menerus).
- * Hanya dimuat saat pengguna membuka halaman Form atau Profil/Kelola Varian.
+ * Mengambil katalog varian secara super hemat:
+ * 1. Baca cache localStorage (6 jam, 0 read)
+ * 2. Baca 1 dokumen bundel /varian_catalog/military-stability (1 read saja untuk semua varian)
+ * 3. Fallback ke koleksi /varian hanya bila bundel belum pernah dibuat, lalu backfill otomatis bila Admin/Supervisor.
  */
 export async function loadProductVariantsFirebase(
-  forceRefresh = false
+  forceRefresh = false,
+  actorUser?: UserProfile | null
 ): Promise<{ variants: ProductVariant[]; fromCache: boolean; error?: string }> {
   if (!forceRefresh) {
     const cached = readCachedVariants();
     if (cached) {
       return { variants: cached, fromCache: true };
     }
+  }
+
+  try {
+    const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
+    if (bundleSnap.exists()) {
+      const mappedBundle = sortVariantsNewestFirst(
+        mapCatalogBundleToVariants(bundleSnap.data())
+      );
+      if (mappedBundle.length > 0) {
+        writeCachedVariants(mappedBundle);
+        return { variants: mappedBundle, fromCache: false };
+      }
+    }
+  } catch (bundleErr) {
+    if (isFirestoreOfflineError(bundleErr)) {
+      const cached = readCachedVariants();
+      return {
+        variants: cached ?? [],
+        fromCache: true,
+        error: 'Katalog varian sedang offline; menampilkan data tersimpan.',
+      };
+    }
+    // Jika bundle belum diizinkan/tersedia sementara, lanjut cek fallback koleksi /varian
   }
 
   const q = query(
@@ -128,6 +207,9 @@ export async function loadProductVariantsFirebase(
       snapshot.docs.map((d) => mapDocToProductVariant(d.id, d.data()))
     );
     writeCachedVariants(mapped);
+    if (mapped.length > 0 && actorUser && canManageProductVariants(actorUser)) {
+      void syncVarianCatalogBundle(mapped, actorUser).catch(() => undefined);
+    }
     return { variants: mapped, fromCache: false };
   } catch (error) {
     if (isFirestoreOfflineError(error)) {
@@ -193,7 +275,17 @@ export async function seedInitialVariantsToMasterData(
       await batch.commit();
     }
 
-    invalidateProductVariantsCache();
+    const mergedForBundle: ProductVariant[] = [
+      ...existingVariants,
+      ...itemsToInsert.map((item) => ({
+        id: item.mid,
+        mid: item.mid,
+        description: item.description,
+        source: 'firebase' as const,
+      })),
+    ];
+    await syncVarianCatalogBundle(mergedForBundle, actorUser).catch(() => undefined);
+    writeCachedVariants(sortVariantsNewestFirst(mergedForBundle));
     return {
       insertedCount: itemsToInsert.length,
       skippedCount: existingVariants.length,
@@ -246,20 +338,27 @@ export async function createOrUpdateProductVariantFirebase(
         updatedByName: actorName,
         updatedAt: serverTimestamp(),
       });
-      invalidateProductVariantsCache();
       const existingData = existingSnap.data();
+      const savedVariant: ProductVariant = {
+        id: docId,
+        mid: validation.mid,
+        description: validation.description,
+        source: 'firebase',
+        createdBy: String(existingData.createdBy ?? actorUser.id),
+        createdByName: String(existingData.createdByName ?? actorName),
+        createdAt: existingData.createdAt ? toIsoString(existingData.createdAt) : nowIso,
+        updatedAt: nowIso,
+      };
+      const baseVariants = readCachedVariants() ?? [];
+      const nextBundle = [
+        savedVariant,
+        ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
+      ];
+      await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+      writeCachedVariants(sortVariantsNewestFirst(nextBundle));
       return {
         updatedExisting: true,
-        variant: {
-          id: docId,
-          mid: validation.mid,
-          description: validation.description,
-          source: 'firebase',
-          createdBy: String(existingData.createdBy ?? actorUser.id),
-          createdByName: String(existingData.createdByName ?? actorName),
-          createdAt: existingData.createdAt ? toIsoString(existingData.createdAt) : nowIso,
-          updatedAt: nowIso,
-        },
+        variant: savedVariant,
       };
     }
 
@@ -277,19 +376,26 @@ export async function createOrUpdateProductVariantFirebase(
       updatedAt: serverTimestamp(),
     });
 
-    invalidateProductVariantsCache();
+    const createdVariant: ProductVariant = {
+      id: docId,
+      mid: validation.mid,
+      description: validation.description,
+      source: 'firebase',
+      createdBy: actorUser.id,
+      createdByName: actorName,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    const baseVariants = readCachedVariants() ?? [];
+    const nextBundle = [
+      createdVariant,
+      ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
+    ];
+    await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    writeCachedVariants(sortVariantsNewestFirst(nextBundle));
     return {
       updatedExisting: false,
-      variant: {
-        id: docId,
-        mid: validation.mid,
-        description: validation.description,
-        source: 'firebase',
-        createdBy: actorUser.id,
-        createdByName: actorName,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      },
+      variant: createdVariant,
     };
   } catch (err) {
     try {
@@ -313,7 +419,12 @@ export async function deleteProductVariantFirebase(
   const docPath = `${COLLECTION_NAME}/${variantId}`;
   try {
     await deleteDoc(doc(db, COLLECTION_NAME, variantId));
-    invalidateProductVariantsCache();
+    const baseVariants = readCachedVariants() ?? [];
+    const nextBundle = baseVariants.filter(
+      (v) => v.id !== variantId && v.mid !== variantId
+    );
+    await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    writeCachedVariants(sortVariantsNewestFirst(nextBundle));
     return { ok: true };
   } catch (err) {
     try {

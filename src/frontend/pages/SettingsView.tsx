@@ -251,12 +251,14 @@ export function SettingsView({
               {formatRoleLabel(currentUser.role)}
             </dd>
           </div>
-          <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <dt className="text-xs font-medium text-ink-muted">Hak Akses</dt>
-            <dd className="font-semibold text-ink">
-              {hasFullAccess ? 'Akses Penuh' : 'Akses Terbatas'}
-            </dd>
-          </div>
+          {isAdmin && (
+            <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+              <dt className="text-xs font-medium text-ink-muted">Hak Akses</dt>
+              <dd className="font-semibold text-ink">
+                {hasFullAccess ? 'Akses Penuh' : 'Akses Terbatas'}
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
 

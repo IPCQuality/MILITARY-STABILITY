@@ -35,6 +35,15 @@
         { "fieldPath": "category", "order": "ASCENDING" },
         { "fieldPath": "reportDate", "order": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "handover_reports",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "workspaceId", "order": "ASCENDING" },
+        { "fieldPath": "isCompleted", "order": "ASCENDING" },
+        { "fieldPath": "reportDate", "order": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

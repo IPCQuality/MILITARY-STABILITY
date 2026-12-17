@@ -162,6 +162,49 @@ test('History persistent cache menjaga batas entri MRU dan menyinkronkan entri d
   });
   assert.equal(afterDel?.reports.length, 1);
   assert.equal(afterDel?.reports[0].id, 'rep-routine');
+
+  // Pastikan entri date_range & targeted_search tidak terhapus saat menyimpan laporan baru, dan date_range yang cocok ikut tersinkron
+  const dateRangeKey = JSON.stringify({
+    mode: 'date_range',
+    exactDate: null,
+    startDate: '2026-12-10',
+    endDate: '2026-12-16',
+    machine: null,
+    category: 'STABILITY RUTIN',
+  });
+  const searchKey = JSON.stringify({
+    mode: 'targeted_search',
+    machine: 'AST 20-16L',
+    category: null,
+    shift: null,
+    kw: '',
+  });
+  writeHistoryCacheEntry(
+    storage,
+    { cacheKey: dateRangeKey, reports: [initialReport], hasMore: false },
+    baseNow + 11000
+  );
+  writeHistoryCacheEntry(
+    storage,
+    { cacheKey: searchKey, reports: [initialReport], hasMore: false },
+    baseNow + 11000
+  );
+
+  const matchingRoutine = makeReport({
+    id: 'rep-routine-match',
+    reportDate: '2026-12-16',
+    category: 'STABILITY RUTIN',
+  });
+  upsertReportsInPersistentCaches(storage, [matchingRoutine], '2026-12-03', baseNow + 12000);
+
+  const dateRangeHit = readHistoryCacheEntry(storage, dateRangeKey, {
+    nowMs: baseNow + 13000,
+  });
+  const searchHit = readHistoryCacheEntry(storage, searchKey, {
+    nowMs: baseNow + 13000,
+  });
+  assert.equal(dateRangeHit?.reports.length, 2);
+  assert.equal(searchHit?.reports.length, 1);
 });
 
 test('Admin user cache & clearAllPersistentCaches bekerja bersih dan terisolasi saat logout', () => {

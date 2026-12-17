@@ -209,6 +209,40 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidVarianCatalogItem(item) {
+      return item is map
+        && item.keys().hasAll(['mid', 'deskripsi'])
+        && item.keys().hasOnly(['mid', 'deskripsi'])
+        && isValidMidId(item.mid)
+        && item.deskripsi is string && item.deskripsi.size() >= 1 && item.deskripsi.size() <= 200;
+    }
+
+    function isValidVarianCatalog(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'items',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'items',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && data.items is list && data.items.size() <= 2000
+        && (data.items.size() == 0 || isValidVarianCatalogItem(data.items[0]))
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
@@ -293,9 +327,9 @@ service cloud.firestore {
         ]);
 
       allow delete: if isValidId(reportId)
-        && isVerifiedUser()
+        && isApprovedUser()
         && existing().workspaceId == 'military-stability'
-        && isSupervisorOrAdmin();
+        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
     }
 
     match /varian/{midId} {
@@ -338,6 +372,41 @@ service cloud.firestore {
         && isVerifiedUser()
         && existing().workspaceId == 'military-stability'
         && isSupervisorOrAdmin();
+    }
+
+    match /varian_catalog/{docId} {
+      allow get: if isValidId(docId)
+        && docId == 'military-stability'
+        && isApprovedUser()
+        && (resource == null || existing().workspaceId == 'military-stability');
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && docId == 'military-stability'
+        && isValidVarianCatalog(incoming(), docId)
+        && isSupervisorOrAdmin()
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && docId == 'military-stability'
+        && isValidVarianCatalog(incoming(), docId)
+        && isSupervisorOrAdmin()
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'items',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
   }
 }

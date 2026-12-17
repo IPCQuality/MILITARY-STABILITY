@@ -162,7 +162,7 @@ export function writeHistoryCacheEntry(
   writeHistoryStore(storage, [nextEntry, ...remaining]);
 }
 
-function doesReportMatchCachedHistoryKey(
+export function doesReportMatchCachedHistoryKey(
   cacheKey: string,
   report: HandoverReport
 ): boolean {
@@ -178,7 +178,8 @@ function doesReportMatchCachedHistoryKey(
       kw?: string;
     };
     if (!parsed || typeof parsed !== 'object') return false;
-    if (parsed.mode === 'default_7d') {
+    if (parsed.mode === 'default_7d' || parsed.mode === 'date_range') {
+      if (parsed.exactDate && report.reportDate !== parsed.exactDate) return false;
       if (parsed.startDate && report.reportDate < parsed.startDate) return false;
       if (parsed.endDate && report.reportDate > parsed.endDate) return false;
       if (
@@ -223,8 +224,8 @@ export function upsertReportsInPersistentCaches(
 
   const store = readHistoryStore(storage);
   if (store.entries.length > 0) {
-    const updatedEntries: HistoryCacheEntry[] = [];
-    for (const entry of store.entries) {
+    let anyChanged = false;
+    const updatedEntries: HistoryCacheEntry[] = store.entries.map((entry) => {
       const updatedIds = entry.reports.map((rep) => {
         const replacement = incomingReports.find((inc) => inc.id === rep.id);
         return replacement ?? rep;
@@ -232,15 +233,21 @@ export function upsertReportsInPersistentCaches(
       const matchingNew = incomingReports.filter((inc) =>
         doesReportMatchCachedHistoryKey(entry.cacheKey, inc)
       );
-      if (matchingNew.length > 0 || updatedIds.some((r, idx) => r !== entry.reports[idx])) {
-        updatedEntries.push({
-          ...entry,
-          savedAt: nowMs,
-          reports: mergeReportsById(updatedIds, matchingNew),
-        });
+      const changed =
+        matchingNew.length > 0 || updatedIds.some((r, idx) => r !== entry.reports[idx]);
+      if (!changed) {
+        return entry;
       }
+      anyChanged = true;
+      return {
+        ...entry,
+        savedAt: nowMs,
+        reports: mergeReportsById(updatedIds, matchingNew),
+      };
+    });
+    if (anyChanged) {
+      writeHistoryStore(storage, updatedEntries);
     }
-    writeHistoryStore(storage, updatedEntries);
   }
 }
 

@@ -5,6 +5,7 @@ import {
   buildMilitaryAutoInfo,
   buildStabilityAutoInfo,
   calculateShiftSpan,
+  canDeleteReport,
   canEditReport,
   canSubmitReport,
   categoryRequiresMachine,
@@ -30,6 +31,7 @@ import {
   getEpisodeReportsForReport,
   getOpenOperatorShiftSlots,
   getOperationalDateString,
+  getReportStatusDisplay,
   groupActiveDashboardCases,
   hasFullShiftAccess,
   hasOpenEpisodeStartedRepair,
@@ -3617,6 +3619,153 @@ test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda 
   const nonRoutineExport = buildHandoverExportDataset([sampleReports[0]]);
   assert.equal(nonRoutineExport.dataRows[0][12], '-');
 });
+
+test('STABILITY RUTIN status: < 5% OK (Selesai) hijau, >= 5% Gagal (merah) & kolom ringkasan Excel (-)', () => {
+  const rutinUnder: HandoverReport = {
+    ...sampleReports[0],
+    id: 'rutin-under-5',
+    reportDate: '2026-12-16',
+    shift: 'Shift 1',
+    category: 'STABILITY RUTIN',
+    machine: 'AST 20-16L',
+    variant: 'Boom Cinta',
+    routineStabilityPercent: 4.5,
+    information: 'Hasil stability rutin 24 jam: 4,5%',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: true,
+  };
+
+  const rutinOver: HandoverReport = {
+    ...sampleReports[0],
+    id: 'rutin-over-5',
+    reportDate: '2026-12-16',
+    shift: 'Shift 2',
+    category: 'STABILITY RUTIN',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Fresh',
+    routineStabilityPercent: 5,
+    information: 'Hasil stability rutin 24 jam: 5%',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: true,
+  };
+
+  const escalatedTinggi: HandoverReport = {
+    ...sampleReports[0],
+    id: 'tinggi-from-rutin',
+    reportDate: '2026-12-16',
+    shift: 'Shift 2',
+    category: 'STABILITY TINGGI',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Fresh',
+    routineStabilityPercent: 5,
+    activityStage: 'OH',
+    information: 'Stability tinggi 5%',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: false,
+    isRepairStart: false,
+  };
+
+  const underDisplay = getReportStatusDisplay(rutinUnder);
+  assert.equal(underDisplay.excelLabel, 'OK (Selesai)');
+  assert.equal(underDisplay.uiLabel, 'OK (Selesai)');
+  assert.equal(underDisplay.historyLabel, 'OK (Selesai)');
+  assert.equal(underDisplay.tone, 'success');
+  assert.match(underDisplay.badgeClass, /#E9F6F0|#115E46/);
+
+  const overDisplay = getReportStatusDisplay(rutinOver);
+  assert.equal(overDisplay.excelLabel, 'Gagal');
+  assert.equal(overDisplay.uiLabel, 'Gagal');
+  assert.equal(overDisplay.historyLabel, 'Gagal');
+  assert.equal(overDisplay.tone, 'danger');
+  assert.match(overDisplay.badgeClass, /#FDF0F1|#9F2433/);
+
+  const tinggiDisplay = getReportStatusDisplay(escalatedTinggi);
+  assert.equal(tinggiDisplay.excelLabel, 'Berlanjut');
+  assert.equal(tinggiDisplay.uiLabel, 'Berjalan');
+  assert.equal(tinggiDisplay.tone, 'warning');
+
+  const dataset = buildHandoverExportDataset([rutinUnder, rutinOver, escalatedTinggi]);
+  const underRowIdx = dataset.sortedReports.findIndex((r) => r.id === 'rutin-under-5');
+  const overRowIdx = dataset.sortedReports.findIndex((r) => r.id === 'rutin-over-5');
+  const tinggiRowIdx = dataset.sortedReports.findIndex((r) => r.id === 'tinggi-from-rutin');
+  assert.ok(underRowIdx >= 0 && overRowIdx >= 0 && tinggiRowIdx >= 0);
+
+  for (const idx of [underRowIdx, overRowIdx]) {
+    const row = dataset.dataRows[idx];
+    assert.equal(row[14], '-');
+    assert.equal(row[15], '-');
+    assert.equal(row[16], '-');
+    assert.equal(row[17], '-');
+  }
+  assert.equal(dataset.dataRows[underRowIdx][13], 'OK (Selesai)');
+  assert.equal(dataset.dataRows[overRowIdx][13], 'Gagal');
+  assert.equal(dataset.dataRows[tinggiRowIdx][13], 'Berlanjut');
+  assert.equal(dataset.dataRows[tinggiRowIdx][14], '0 Shift');
+
+  const wb = buildHandoverWorkbook([rutinUnder, rutinOver, escalatedTinggi]);
+  const ws = wb.Sheets['DETAIL DATA'];
+  const underExcelRow = 2 + underRowIdx;
+  const overExcelRow = 2 + overRowIdx;
+  const underStatusCell = ws[XLSX.utils.encode_cell({ r: underExcelRow, c: 13 })];
+  const overStatusCell = ws[XLSX.utils.encode_cell({ r: overExcelRow, c: 13 })];
+  assert.equal(underStatusCell.s.fill.fgColor.rgb, 'BBF7D0');
+  assert.equal(underStatusCell.s.font.color.rgb, '14532D');
+  assert.equal(overStatusCell.s.fill.fgColor.rgb, 'FFE4E6');
+  assert.equal(overStatusCell.s.font.color.rgb, '9F1239');
+
+  for (const c of [14, 15, 16, 17]) {
+    const cell = ws[XLSX.utils.encode_cell({ r: underExcelRow, c })];
+    assert.equal(cell.v, '-');
+    assert.equal(cell.s.font.color.rgb, '64748B');
+    assert.equal(cell.s.numFmt, undefined);
+  }
+});
+
+test('canDeleteReport: pengawas hanya dapat menghapus laporan sendiri, admin & supervisor semua', () => {
+  const pengawasUser: UserProfile = {
+    id: 'u-pengawas-1',
+    email: 'pengawas@example.com',
+    fullName: 'Pengawas Satu',
+    role: 'pengawas',
+    canEditAll: false,
+    approvalStatus: 'approved',
+  };
+  const supervisorUser: UserProfile = {
+    id: 'u-spv-1',
+    email: 'spv@example.com',
+    fullName: 'Supervisor Satu',
+    role: 'supervisor',
+    canEditAll: true,
+    approvalStatus: 'approved',
+  };
+  const adminUser: UserProfile = {
+    id: 'u-admin-1',
+    email: 'admin@example.com',
+    fullName: 'Admin Satu',
+    role: 'admin',
+    canEditAll: true,
+    approvalStatus: 'approved',
+  };
+
+  const ownReport = { createdBy: 'u-pengawas-1' };
+  const otherReport = { createdBy: 'u-pengawas-2' };
+
+  assert.equal(canDeleteReport(ownReport, pengawasUser), true);
+  assert.equal(canDeleteReport(otherReport, pengawasUser), false);
+  assert.equal(canDeleteReport(otherReport, supervisorUser), true);
+  assert.equal(canDeleteReport(otherReport, adminUser), true);
+
+  const pendingPengawas: UserProfile = {
+    ...pengawasUser,
+    approvalStatus: 'pending',
+  };
+  assert.equal(canDeleteReport(ownReport, pendingPengawas), false);
+  assert.equal(canDeleteReport(ownReport, null), false);
+});
+
 
 
 

@@ -13,6 +13,12 @@ import {
   computeCaseDurations,
   filterAndSortReports,
 } from '../../domain/handover/handoverLogic';
+import {
+  EXPORT_QUERY_LIMIT,
+  getExportDefaultDateRange,
+  isExportFilterCoveredByFetchedRange,
+  type ExportQueryWindow,
+} from '../../domain/handover/queryWindow';
 import { HandoverFilterBar, type UniformFilterPatch } from '../ui/HandoverFilterBar';
 
 interface ExportViewProps {
@@ -28,28 +34,79 @@ export function ExportView({
   refreshNonce = 0,
   onRefreshReports,
 }: ExportViewProps) {
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const initialRange = useMemo(() => getExportDefaultDateRange(), []);
+  const [startDate, setStartDate] = useState(() => initialRange.startDate);
+  const [endDate, setEndDate] = useState(() => initialRange.endDate);
   const [exportCategory, setExportCategory] = useState<CategoryType | 'ALL'>('ALL');
   const [exportMachine, setExportMachine] = useState<string>('ALL');
-  const [keyword, setKeyword] = useState('');
   const [loadingDirect, setLoadingDirect] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [hasFreshSnapshot, setHasFreshSnapshot] = useState(false);
+  const [fetchedWindow, setFetchedWindow] = useState<ExportQueryWindow | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const onRefreshReportsRef = useRef(onRefreshReports);
   onRefreshReportsRef.current = onRefreshReports;
 
-  // Halaman Ekspor dikecualikan dari cache-first: selalu mengambil data terbaru langsung dari Firebase saat dibuka / di-refresh
+  const draftWindow = useMemo<ExportQueryWindow>(
+    () => ({
+      startDate,
+      endDate,
+      machine: exportMachine,
+      category: exportCategory,
+    }),
+    [startDate, endDate, exportMachine, exportCategory]
+  );
+
+  const draftWindowRef = useRef(draftWindow);
+  draftWindowRef.current = draftWindow;
+
+  const needsServerFetch = useMemo(
+    () => !hasFreshSnapshot || !isExportFilterCoveredByFetchedRange(draftWindow, fetchedWindow),
+    [hasFreshSnapshot, draftWindow, fetchedWindow]
+  );
+
+  async function fetchServerExportReports(
+    targetWindow: ExportQueryWindow,
+    options?: { notifyOnSuccess?: boolean }
+  ) {
+    setLoadingDirect(true);
+    try {
+      const fresh = await loadReportsFirebase({
+        startDate: targetWindow.startDate || undefined,
+        endDate: targetWindow.endDate || undefined,
+        machine: targetWindow.machine,
+        category: targetWindow.category === 'ALL' ? undefined : targetWindow.category,
+        limitCount: EXPORT_QUERY_LIMIT,
+      });
+      if (fresh.error) {
+        setStatusMsg({ ok: false, text: fresh.error });
+        return fresh;
+      }
+      setFetchedWindow(targetWindow);
+      setHasFreshSnapshot(true);
+      onRefreshReportsRef.current(fresh.reports);
+      if (options?.notifyOnSuccess) {
+        setStatusMsg({ ok: true, text: 'Data ekspor terbaru berhasil dimuat dari server.' });
+      }
+      return fresh;
+    } finally {
+      setLoadingDirect(false);
+    }
+  }
+
+  // Halaman Ekspor mengambil snapshot 30 hari terakhir saat dibuka / tombol Refresh header ditekan;
+  // perubahan filter selanjutnya difilter di memori selama masih tercakup rentang yang sudah dimuat.
   useEffect(() => {
     let cancelled = false;
+    const targetWindow = draftWindowRef.current;
     setLoadingDirect(true);
     void loadReportsFirebase({
-      startDate: startDate || undefined,
-      endDate: endDate || undefined,
-      machine: exportMachine,
-      category: exportCategory === 'ALL' ? undefined : exportCategory,
-      limitCount: 400,
+      startDate: targetWindow.startDate || undefined,
+      endDate: targetWindow.endDate || undefined,
+      machine: targetWindow.machine,
+      category: targetWindow.category === 'ALL' ? undefined : targetWindow.category,
+      limitCount: EXPORT_QUERY_LIMIT,
     }).then((fresh) => {
       if (cancelled) return;
       setLoadingDirect(false);
@@ -57,6 +114,8 @@ export function ExportView({
         setStatusMsg({ ok: false, text: fresh.error });
         return;
       }
+      setFetchedWindow(targetWindow);
+      setHasFreshSnapshot(true);
       onRefreshReportsRef.current(fresh.reports);
       if (refreshNonce > 0) {
         setStatusMsg({ ok: true, text: 'Data ekspor terbaru berhasil dimuat dari server.' });
@@ -65,7 +124,7 @@ export function ExportView({
     return () => {
       cancelled = true;
     };
-  }, [refreshNonce, startDate, endDate, exportMachine, exportCategory]);
+  }, [refreshNonce]);
 
   const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
 
@@ -78,9 +137,9 @@ export function ExportView({
         shift: 'ALL',
         category: exportCategory,
         machine: exportMachine,
-        keyword,
+        keyword: '',
       }),
-    [reports, startDate, endDate, exportCategory, exportMachine, keyword]
+    [reports, startDate, endDate, exportCategory, exportMachine]
   );
 
   const exportMetrics = useMemo(() => {
@@ -114,46 +173,41 @@ export function ExportView({
     if (patch.endDate !== undefined) setEndDate(patch.endDate);
     if (patch.machine !== undefined) setExportMachine(patch.machine);
     if (patch.category !== undefined) setExportCategory(patch.category);
-    if (patch.keyword !== undefined) setKeyword(patch.keyword);
   }
 
   function handleResetFilters() {
-    setStartDate('');
-    setEndDate('');
+    const defaultRange = getExportDefaultDateRange();
+    setStartDate(defaultRange.startDate);
+    setEndDate(defaultRange.endDate);
     setExportMachine('ALL');
     setExportCategory('ALL');
-    setKeyword('');
   }
 
   async function handleExportXlsx() {
     setStatusMsg(null);
     setExporting(true);
     try {
-      const fresh = await loadReportsFirebase({
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
-        machine: exportMachine,
-        category: exportCategory === 'ALL' ? undefined : exportCategory,
-        limitCount: 400,
-      });
-      if (fresh.error) {
-        setStatusMsg({
-          ok: false,
-          text: `Gagal mengambil data terbaru sebelum ekspor: ${fresh.error}`,
-        });
-        return;
+      let sourceReports = reports;
+      if (needsServerFetch) {
+        const fresh = await fetchServerExportReports(draftWindow);
+        if (!fresh || fresh.error) {
+          setStatusMsg({
+            ok: false,
+            text: `Gagal mengambil data terbaru sebelum ekspor: ${fresh?.error ?? 'Kesalahan jaringan'}`,
+          });
+          return;
+        }
+        sourceReports = fresh.reports;
       }
 
-      onRefreshReports(fresh.reports);
-
-      const filteredForExport = filterAndSortReports(fresh.reports, {
+      const filteredForExport = filterAndSortReports(sourceReports, {
         date: '',
         startDate,
         endDate,
         shift: 'ALL',
         category: exportCategory,
         machine: exportMachine,
-        keyword,
+        keyword: '',
       });
 
       if (filteredForExport.length === 0) {
@@ -165,7 +219,7 @@ export function ExportView({
       }
 
       const filename = buildHandoverFilename();
-      const res = downloadHandoverExcel(filteredForExport, filename, fresh.reports);
+      const res = downloadHandoverExcel(filteredForExport, filename, sourceReports);
       setStatusMsg({
         ok: true,
         text: `File "${res.filename}" berhasil diunduh (${res.rowCount} baris laporan).`,
@@ -190,8 +244,16 @@ export function ExportView({
         endDate={endDate}
         machine={exportMachine}
         category={exportCategory}
-        keyword={keyword}
+        keyword=""
         showFilterFields={showFilterFields}
+        showSearch={false}
+        showApplyButton={needsServerFetch}
+        applyButtonLabel="Muat Data"
+        applyDisabled={loadingDirect || exporting}
+        onApplyFilters={() => {
+          setStatusMsg(null);
+          void fetchServerExportReports(draftWindow, { notifyOnSuccess: true });
+        }}
         onChange={handleFilterChange}
         onReset={handleResetFilters}
         summaryNode={
@@ -202,6 +264,9 @@ export function ExportView({
               <>
                 <span className="font-bold text-ink">{previewRows.length}</span>{' '}
                 siap ekspor
+                {needsServerFetch && hasFreshSnapshot && (
+                  <span className="text-ink-subtle"> · rentang baru</span>
+                )}
               </>
             )}
           </p>
@@ -271,10 +336,18 @@ export function ExportView({
           </div>
 
           {/* Excel (.xlsx) Export Footer */}
-          <div className="px-4 py-3 border-t border-line bg-subtle flex items-center justify-end">
+          <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {needsServerFetch && hasFreshSnapshot ? (
+              <p className="text-xs text-ink-muted">
+                Filter mencakup tanggal di luar data yang dimuat. Klik{' '}
+                <span className="font-semibold text-ink">Muat Data</span> atau langsung unduh Excel.
+              </p>
+            ) : (
+              <span className="hidden sm:block" aria-hidden="true" />
+            )}
             <button
               type="button"
-              disabled={exporting || previewRows.length === 0}
+              disabled={exporting || loadingDirect || (!needsServerFetch && previewRows.length === 0)}
               onClick={handleExportXlsx}
               data-testid="export-xlsx-btn"
               className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"

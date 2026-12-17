@@ -16,6 +16,7 @@ import {
   formatRoutineLotNumber,
   formatRoutineStabilityPercent,
   formatStabilityPhaseLabel,
+  getReportStatusDisplay,
   shouldEscalateRoutineStability,
   type CaseDurationItem,
 } from './handoverLogic';
@@ -243,14 +244,30 @@ export function buildHandoverExportDataset(
   const headers = [...SPREADSHEET_HEADERS];
 
   const dataRows: (string | number)[][] = sortedReports.map((r, idx) => {
+    const isRoutineCategory = r.category === 'STABILITY RUTIN';
     const dur = durationByCountedReportId.get(r.id);
-    const durLabel =
-      dur && dur.durationShifts > 0 ? `${dur.durationShifts} Shift` : '0 Shift';
+    const durLabel = isRoutineCategory
+      ? '-'
+      : dur && dur.durationShifts > 0
+        ? `${dur.durationShifts} Shift`
+        : '0 Shift';
     const rowMilitaryCount = countMilitaryInReport(r);
     const rowStabilityCount = countStabilityInReport(r);
-    const totalMilitary = dur ? dur.totalMilitary : 0;
-    const totalStability = dur ? dur.totalStability : 0;
-    const totalStabilityTests = dur ? dur.totalStabilityTests : 0;
+    const totalMilitary: string | number = isRoutineCategory
+      ? '-'
+      : dur
+        ? dur.totalMilitary
+        : 0;
+    const totalStability: string | number = isRoutineCategory
+      ? '-'
+      : dur
+        ? dur.totalStability
+        : 0;
+    const totalStabilityTests: string | number = isRoutineCategory
+      ? '-'
+      : dur
+        ? dur.totalStabilityTests
+        : 0;
     const displayPair = dedupeInfoAndFollowUp(
       formatReportInformationDisplay(r.information),
       r.followUp
@@ -299,6 +316,7 @@ export function buildHandoverExportDataset(
       r.category === 'STABILITY RUTIN' || typeof r.routineStabilityPercent === 'number'
         ? formatRoutineLotNumber(r.reportDate, r.shift)
         : '-';
+    const statusDisplay = getReportStatusDisplay(r);
 
     return [
       idx + 1,
@@ -314,7 +332,7 @@ export function buildHandoverExportDataset(
       r.palletLocation || '-',
       r.variant?.trim() || '-',
       lotValue,
-      r.isCompleted ? 'OK (Selesai)' : 'Berlanjut',
+      statusDisplay.excelLabel,
       durLabel,
       totalMilitary,
       totalStability,
@@ -471,10 +489,16 @@ export function buildHandoverWorkbook(
 
     const rowData = dataRows[i];
     const durItem = durationByCountedReportId.get(report.id);
+    const statusDisplay = getReportStatusDisplay(report);
     const isCompleted = Boolean(report.isCompleted);
     const caseCompleted = durItem ? durItem.isCompleted : isCompleted;
     const hasStartedDur = Boolean(durItem && durItem.durationShifts > 0);
-    const baseBg = isCompleted ? 'F0FDF4' : i % 2 === 0 ? 'FFFFFF' : 'F8FAFC';
+    const baseBg =
+      statusDisplay.tone === 'success'
+        ? 'F0FDF4'
+        : i % 2 === 0
+          ? 'FFFFFF'
+          : 'F8FAFC';
 
     for (let c = 0; c < colCount; c += 1) {
       const rawVal = String(rowData[c] ?? '');
@@ -562,7 +586,10 @@ export function buildHandoverWorkbook(
       } else if (c === 13) {
         horizontal = 'center';
         bold = true;
-        if (isCompleted) {
+        if (statusDisplay.tone === 'danger') {
+          fillRgb = 'FFE4E6';
+          fontColor = '9F1239';
+        } else if (statusDisplay.tone === 'success') {
           fillRgb = 'BBF7D0';
           fontColor = '14532D';
         } else {
@@ -571,29 +598,53 @@ export function buildHandoverWorkbook(
         }
       } else if (c === 14) {
         horizontal = 'center';
-        bold = hasStartedDur;
-        if (!hasStartedDur) {
+        if (isMutedDash) {
+          bold = false;
           fillRgb = baseBg;
           fontColor = '64748B';
         } else {
-          fillRgb = caseCompleted ? 'DCFCE7' : 'CCFBF1';
-          fontColor = caseCompleted ? '14532D' : '115E59';
+          bold = hasStartedDur;
+          if (!hasStartedDur) {
+            fillRgb = baseBg;
+            fontColor = '64748B';
+          } else {
+            fillRgb = caseCompleted ? 'DCFCE7' : 'CCFBF1';
+            fontColor = caseCompleted ? '14532D' : '115E59';
+          }
         }
       } else if (c === 15) {
         horizontal = 'center';
-        bold = numVal > 0;
-        fillRgb = numVal > 0 ? 'E0E7FF' : baseBg;
-        fontColor = numVal > 0 ? '3730A3' : '94A3B8';
+        if (isMutedDash) {
+          bold = false;
+          fillRgb = baseBg;
+          fontColor = '64748B';
+        } else {
+          bold = numVal > 0;
+          fillRgb = numVal > 0 ? 'E0E7FF' : baseBg;
+          fontColor = numVal > 0 ? '3730A3' : '94A3B8';
+        }
       } else if (c === 16) {
         horizontal = 'center';
-        bold = numVal > 0;
-        fillRgb = numVal > 0 ? 'CCFBF1' : baseBg;
-        fontColor = numVal > 0 ? '115E59' : '94A3B8';
+        if (isMutedDash) {
+          bold = false;
+          fillRgb = baseBg;
+          fontColor = '64748B';
+        } else {
+          bold = numVal > 0;
+          fillRgb = numVal > 0 ? 'CCFBF1' : baseBg;
+          fontColor = numVal > 0 ? '115E59' : '94A3B8';
+        }
       } else if (c === 17) {
         horizontal = 'center';
-        bold = numVal > 0;
-        fillRgb = numVal > 0 ? 'E0F2FE' : baseBg;
-        fontColor = numVal > 0 ? '075985' : '94A3B8';
+        if (isMutedDash) {
+          bold = false;
+          fillRgb = baseBg;
+          fontColor = '64748B';
+        } else {
+          bold = numVal > 0;
+          fillRgb = numVal > 0 ? 'E0F2FE' : baseBg;
+          fontColor = numVal > 0 ? '075985' : '94A3B8';
+        }
       } else if (c === 19) {
         fontColor = '475569';
       }
@@ -620,7 +671,7 @@ export function buildHandoverWorkbook(
         },
         ...(c === 6 && typeof rowData[c] === 'number'
           ? { numFmt: '0" Box"' }
-          : c === 15 || c === 16 || c === 17
+          : (c === 15 || c === 16 || c === 17) && typeof rowData[c] === 'number'
             ? { numFmt: '0' }
             : {}),
         border: rowBorder,

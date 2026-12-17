@@ -8,17 +8,29 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebaseShared';
-import type { UserProfile } from '../../shared/types/handover';
+import { canDeleteReport } from '../../domain/handover/handoverLogic';
+import type { HandoverReport, UserProfile } from '../../shared/types/handover';
 
 export async function deleteReportFirebase(
   reportId: string,
-  user: UserProfile
+  user: UserProfile,
+  existingReport?: Pick<HandoverReport, 'createdBy'> | null
 ): Promise<{ ok: boolean; error?: string }> {
-  if (user.role !== 'admin' && user.role !== 'supervisor') {
+  if (user.approvalStatus && user.approvalStatus !== 'approved') {
     return {
       ok: false,
-      error: 'Hanya Admin atau Supervisor yang memiliki izin untuk menghapus laporan.',
+      error: 'Akun Anda belum disetujui untuk menghapus laporan.',
     };
+  }
+
+  if (existingReport) {
+    if (!canDeleteReport(existingReport, user)) {
+      return {
+        ok: false,
+        error:
+          'Anda hanya dapat menghapus laporan yang Anda buat sendiri. Hubungi Supervisor atau Admin untuk laporan lain.',
+      };
+    }
   }
 
   const docPath = `handover_reports/${reportId}`;
@@ -35,7 +47,7 @@ export async function deleteReportFirebase(
         ok: false,
         error: formatCaughtError(
           thrown,
-          'Gagal menghapus laporan. Pastikan izin Master Data mengizinkan Admin/Supervisor.'
+          'Gagal menghapus laporan. Pengawas hanya dapat menghapus laporan milik sendiri.'
         ),
       };
     }

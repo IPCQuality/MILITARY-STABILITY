@@ -27,6 +27,11 @@ interface HandoverFilterBarProps {
   category: CategoryType | 'ALL';
   keyword: string;
   showFilterFields?: boolean;
+  showSearch?: boolean;
+  showApplyButton?: boolean;
+  applyButtonLabel?: string;
+  applyDisabled?: boolean;
+  onApplyFilters?: () => void;
   onChange: (patch: UniformFilterPatch) => void;
   onReset: () => void;
   summaryNode?: ReactNode;
@@ -42,6 +47,11 @@ export function HandoverFilterBar({
   category,
   keyword,
   showFilterFields = true,
+  showSearch = true,
+  showApplyButton = false,
+  applyButtonLabel = 'Terapkan',
+  applyDisabled = false,
+  onApplyFilters,
   onChange,
   onReset,
   summaryNode,
@@ -81,7 +91,7 @@ export function HandoverFilterBar({
     Boolean(endDate) ||
     (machine !== '' && machine !== 'ALL') ||
     category !== 'ALL' ||
-    Boolean(keyword.trim());
+    Boolean(showSearch && keyword.trim());
 
   function handleOpenDatePicker(target: HTMLInputElement) {
     try {
@@ -269,26 +279,48 @@ export function HandoverFilterBar({
             )}
           </div>
 
-          <div className="relative flex-1 max-w-[175px] sm:max-w-[280px] md:max-w-[360px] lg:max-w-[460px] min-w-[130px] shrink-0">
-            <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              id={`${idPrefix}-keyword`}
-              aria-label="Cari PH, line, palet, atau operator"
-              type="text"
-              value={keyword}
-              onChange={(e) => onChange({ keyword: e.target.value })}
-              placeholder="Cari PH, operator..."
-              className="w-full min-h-[36px] pl-8 pr-7 py-1.5 text-xs sm:text-sm border border-line rounded-xl bg-subtle text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-input focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
-            />
-            {keyword && (
+          <div className="flex items-center gap-2 shrink-0">
+            {showApplyButton && onApplyFilters && (
               <button
                 type="button"
-                onClick={() => onChange({ keyword: '' })}
-                aria-label="Hapus pencarian"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full text-ink-subtle hover:text-ink hover:bg-hover inline-flex items-center justify-center transition-colors"
+                disabled={applyDisabled}
+                onClick={onApplyFilters}
+                data-testid={`${idPrefix}-apply-filters-btn`}
+                className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-xs active:scale-[0.97] transition-all whitespace-nowrap"
               >
-                <X className="w-3 h-3" />
+                {applyButtonLabel}
               </button>
+            )}
+
+            {showSearch && (
+              <div className="relative flex-1 max-w-[175px] sm:max-w-[280px] md:max-w-[360px] lg:max-w-[460px] min-w-[130px] shrink-0">
+                <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  id={`${idPrefix}-keyword`}
+                  aria-label="Cari PH, line, palet, atau operator"
+                  type="text"
+                  value={keyword}
+                  onChange={(e) => onChange({ keyword: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && onApplyFilters) {
+                      e.preventDefault();
+                      onApplyFilters();
+                    }
+                  }}
+                  placeholder="Cari PH, operator..."
+                  className="w-full min-h-[36px] pl-8 pr-7 py-1.5 text-xs sm:text-sm border border-line rounded-xl bg-subtle text-ink placeholder:text-ink-subtle focus:outline-none focus:bg-input focus:ring-2 focus:ring-accent/25 focus:border-accent transition-colors"
+                />
+                {keyword && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ keyword: '' })}
+                    aria-label="Hapus pencarian"
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full text-ink-subtle hover:text-ink hover:bg-hover inline-flex items-center justify-center transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>

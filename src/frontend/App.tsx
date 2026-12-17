@@ -74,6 +74,7 @@ import {
 } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
 import {
+  canDeleteReport,
   findMatchingEscalatedRoutineReport,
   formatDisplayDate,
   getCurrentShiftStatus,
@@ -87,6 +88,7 @@ import {
 } from '../domain/handover/queryWindow';
 import {
   clearAllPersistentCaches,
+  doesReportMatchCachedHistoryKey,
   getBrowserLocalStorage,
   removeReportFromPersistentCaches,
   upsertReportsInPersistentCaches,
@@ -133,7 +135,9 @@ export default function App() {
   const [historyFilters, setHistoryFilters] = useState<HistoryFilters>(() =>
     createDefaultHistoryFilters()
   );
-  const [debouncedHistoryKeyword, setDebouncedHistoryKeyword] = useState('');
+  const [appliedHistoryFilters, setAppliedHistoryFilters] = useState<HistoryFilters>(() =>
+    createDefaultHistoryFilters()
+  );
 
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
@@ -583,36 +587,20 @@ export default function App() {
     [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]
   );
 
-  // Beranda: cache-first 14 hari operasional terakhir (hemat token saat web dibuka; perbarui lewat tombol Refresh header)
+  // Beranda: cache-first 7 hari operasional terakhir (hemat token saat web dibuka; perbarui lewat tombol Refresh header)
   useEffect(() => {
     void refreshDashboard(false);
   }, [refreshDashboard]);
 
-  // Debounce kata kunci pencarian History (400ms) agar tidak memicu baca server berulang tiap ketikan
-  useEffect(() => {
-    const trimmed = historyFilters.keyword.trim();
-    if (!trimmed) {
-      setDebouncedHistoryKeyword('');
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      setDebouncedHistoryKeyword(historyFilters.keyword);
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [historyFilters.keyword]);
-
-  const effectiveHistoryFilters = useMemo<HistoryFilters>(
-    () => ({
-      ...historyFilters,
-      keyword: debouncedHistoryKeyword,
-    }),
-    [historyFilters, debouncedHistoryKeyword]
-  );
-
   const historyQueryPlan = useMemo(
-    () => buildHistoryQueryPlan(effectiveHistoryFilters),
-    [effectiveHistoryFilters]
+    () => buildHistoryQueryPlan(appliedHistoryFilters),
+    [appliedHistoryFilters]
   );
+
+  const hasPendingHistoryServerQuery = useMemo(() => {
+    const draftPlan = buildHistoryQueryPlan(historyFilters);
+    return draftPlan.cacheKey !== historyQueryPlan.cacheKey;
+  }, [historyFilters, historyQueryPlan]);
 
   const historyRangeLabel = useMemo(() => {
     if (historyQueryPlan.mode === 'targeted_search') {
@@ -703,7 +691,7 @@ export default function App() {
       if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
         return;
       }
-      const res = await loadProductVariantsFirebase(forceRefresh);
+      const res = await loadProductVariantsFirebase(forceRefresh, currentUser);
       variantsLoadedRef.current = true;
       setMasterVariants(res.variants);
       if (res.error) {
@@ -739,7 +727,7 @@ export default function App() {
                 true,
                 `${seedRes.insertedCount} data MID & Deskripsi berhasil dimuat ke Master Data.`
               );
-              const reloaded = await loadProductVariantsFirebase(true);
+              const reloaded = await loadProductVariantsFirebase(true, currentUser);
               if (!reloaded.error) {
                 setMasterVariants(reloaded.variants);
               }
@@ -830,15 +818,30 @@ export default function App() {
     if (loadingMoreHistory || !historyHasMore) return;
     setLoadingMoreHistory(true);
     try {
+      const oldestLoadedDate = historyReports[historyReports.length - 1]?.reportDate;
+      const newestLoadedDate = historyReports[0]?.reportDate;
+      const canPageByDate =
+        !historyCursor &&
+        Boolean(oldestLoadedDate) &&
+        Boolean(newestLoadedDate) &&
+        oldestLoadedDate < newestLoadedDate;
+
+      const pagedEndDate = canPageByDate
+        ? historyQueryPlan.endDate && historyQueryPlan.endDate < oldestLoadedDate
+          ? historyQueryPlan.endDate
+          : oldestLoadedDate
+        : historyQueryPlan.endDate;
+
       const res = await queryHistoryReportsFirebase({
         startDate: historyQueryPlan.startDate,
-        endDate: historyQueryPlan.endDate,
+        endDate: pagedEndDate,
         exactDate: historyQueryPlan.exactDate,
         machine: historyQueryPlan.machine,
         category: historyQueryPlan.category,
-        limitCount: historyCursor
-          ? historyQueryPlan.limitCount
-          : historyReports.length + historyQueryPlan.limitCount,
+        limitCount:
+          historyCursor || canPageByDate
+            ? historyQueryPlan.limitCount
+            : historyReports.length + historyQueryPlan.limitCount,
         cursor: historyCursor,
       });
       if (res.error) {
@@ -862,8 +865,9 @@ export default function App() {
   }
 
   function handleResetHistoryFilters() {
-    setDebouncedHistoryKeyword('');
-    setHistoryFilters(createDefaultHistoryFilters());
+    const defaults = createDefaultHistoryFilters();
+    setHistoryFilters(defaults);
+    setAppliedHistoryFilters(defaults);
   }
 
   function syncSavedReportsLocally(savedReports: readonly HandoverReport[]) {
@@ -878,7 +882,24 @@ export default function App() {
     if (relevantDash.length > 0) {
       setDashboardReports((prev) => mergeReportsById(prev, relevantDash));
     }
-    historyCacheRef.current.clear();
+    historyCacheRef.current.forEach((cachedEntry, cacheKey) => {
+      const updatedExisting = cachedEntry.reports.map((rep) => {
+        const replacement = savedReports.find((inc) => inc.id === rep.id);
+        return replacement ?? rep;
+      });
+      const matchingNew = savedReports.filter((inc) =>
+        doesReportMatchCachedHistoryKey(cacheKey, inc)
+      );
+      const changed =
+        matchingNew.length > 0 ||
+        updatedExisting.some((rep, idx) => rep !== cachedEntry.reports[idx]);
+      if (changed) {
+        historyCacheRef.current.set(cacheKey, {
+          ...cachedEntry,
+          reports: mergeReportsById(updatedExisting, matchingNew),
+        });
+      }
+    });
     setHistoryReports((prev) =>
       prev.length > 0 ? mergeReportsById(prev, savedReports) : prev
     );
@@ -962,18 +983,40 @@ export default function App() {
   }
 
   async function handleDeleteReport(reportId: string) {
-    if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'supervisor')) {
-      showToast(false, 'Hanya Admin atau Supervisor yang dapat menghapus laporan.');
+    if (!currentUser) {
+      showToast(false, 'Anda harus masuk untuk menghapus laporan.');
       return;
     }
-    const res = await deleteReportFirebase(reportId, currentUser);
+    const targetReport =
+      (selectedReport?.id === reportId ? selectedReport : null) ??
+      allKnownReports.find((r) => r.id === reportId) ??
+      null;
+    const allowed = targetReport
+      ? canDeleteReport(targetReport, currentUser)
+      : currentUser.role === 'admin' || currentUser.role === 'supervisor';
+    if (!allowed) {
+      showToast(
+        false,
+        'Anda hanya dapat menghapus laporan yang Anda buat sendiri (kecuali Admin atau Supervisor).'
+      );
+      return;
+    }
+    const res = await deleteReportFirebase(reportId, currentUser, targetReport);
     if (!res.ok) {
       showToast(false, res.error || 'Gagal menghapus laporan.');
       return;
     }
     const windowStartDate = getDashboardWindowStartDate();
     removeReportFromPersistentCaches(getBrowserLocalStorage(), reportId, windowStartDate);
-    historyCacheRef.current.clear();
+    historyCacheRef.current.forEach((cachedEntry, cacheKey) => {
+      const filtered = cachedEntry.reports.filter((r) => r.id !== reportId);
+      if (filtered.length !== cachedEntry.reports.length) {
+        historyCacheRef.current.set(cacheKey, {
+          ...cachedEntry,
+          reports: filtered,
+        });
+      }
+    });
     setDashboardReports((prev) => prev.filter((r) => r.id !== reportId));
     setHistoryReports((prev) => prev.filter((r) => r.id !== reportId));
     setSelectedReport(null);
@@ -1035,7 +1078,7 @@ export default function App() {
     setRefreshingHeader(true);
     try {
       let ok = true;
-      if (auth.currentUser) {
+      if (auth.currentUser && (activeNav === 'settings' || activeNav === 'admin')) {
         try {
           const freshProfile = await ensureFirebaseUserProfile(
             auth.currentUser,
@@ -1628,11 +1671,13 @@ export default function App() {
                 loading={loadingHistory}
                 loadingMore={loadingMoreHistory}
                 hasMore={historyHasMore}
+                hasPendingServerQuery={hasPendingHistoryServerQuery}
                 rangeLabel={historyRangeLabel}
                 currentUser={currentUser}
                 filters={historyFilters}
                 showFilterFields={filterPanelOpen}
                 onChangeFilters={setHistoryFilters}
+                onApplyFilters={() => setAppliedHistoryFilters(historyFilters)}
                 onResetFilters={handleResetHistoryFilters}
                 onLoadMore={() => {
                   void handleLoadMoreHistory();

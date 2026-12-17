@@ -14,6 +14,7 @@ import {
   formatDisplayDate,
   formatLeakLineDisplay,
   formatReportInformationDisplay,
+  getReportStatusDisplay,
 } from '../../domain/handover/handoverLogic';
 import { createDefaultHistoryFilters } from '../../domain/handover/queryWindow';
 import { HandoverFilterBar } from '../ui/HandoverFilterBar';
@@ -23,11 +24,13 @@ interface HistoryViewProps {
   loading: boolean;
   loadingMore?: boolean;
   hasMore?: boolean;
+  hasPendingServerQuery?: boolean;
   rangeLabel?: string;
   currentUser: UserProfile;
   filters: HistoryFilters;
   showFilterFields?: boolean;
   onChangeFilters: (next: HistoryFilters) => void;
+  onApplyFilters?: () => void;
   onResetFilters?: () => void;
   onLoadMore?: () => void;
   onSelectReport: (report: HandoverReport) => void;
@@ -39,11 +42,13 @@ export function HistoryView({
   loading,
   loadingMore = false,
   hasMore = false,
+  hasPendingServerQuery = false,
   rangeLabel = '7 hari terakhir',
   currentUser,
   filters,
   showFilterFields = true,
   onChangeFilters,
+  onApplyFilters,
   onResetFilters,
   onLoadMore,
   onSelectReport,
@@ -101,6 +106,10 @@ export function HistoryView({
         category={filters.category}
         keyword={filters.keyword}
         showFilterFields={showFilterFields}
+        showApplyButton={Boolean(onApplyFilters) && hasPendingServerQuery}
+        applyButtonLabel="Cari Server"
+        applyDisabled={loading}
+        onApplyFilters={onApplyFilters}
         onChange={(patch) => onChangeFilters({ ...filters, ...patch })}
         onReset={resetFilters}
         summaryNode={
@@ -129,6 +138,15 @@ export function HistoryView({
               Tidak ada laporan yang cocok dengan filter ({rangeLabel}).
             </p>
             <div className="flex flex-wrap items-center justify-center gap-2">
+              {hasPendingServerQuery && onApplyFilters && (
+                <button
+                  type="button"
+                  onClick={onApplyFilters}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-accent hover:bg-accent-hover text-xs font-semibold text-white shadow-xs inline-flex items-center gap-1.5 transition-all"
+                >
+                  Cari di Server
+                </button>
+              )}
               {hasMore && onLoadMore && (
                 <button
                   type="button"
@@ -158,6 +176,8 @@ export function HistoryView({
                 const editable = canEditReport(rep, currentUser);
                 const durationShifts = durationByReportId.get(rep.id);
                 const badge = formatCompactWorkflowBadge(rep);
+                const statusDisplay = getReportStatusDisplay(rep);
+                const isRoutineCategory = rep.category === 'STABILITY RUTIN';
                 const isLeakReport =
                   (rep.activityStage === 'MILITARY' && rep.militaryStatus === 'LEAK') ||
                   (rep.activityStage === 'STABILITY' && rep.stabilityStatus === 'LEAK');
@@ -209,13 +229,20 @@ export function HistoryView({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {badge ? (
+                            {badge && (
                               <span
                                 className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${badge.badgeClass}`}
                               >
                                 {badge.badgeLabel}
                               </span>
-                            ) : rep.isCompleted ? (
+                            )}
+                            {isRoutineCategory && statusDisplay.historyLabel ? (
+                              <span
+                                className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${statusDisplay.badgeClass}`}
+                              >
+                                {statusDisplay.historyLabel}
+                              </span>
+                            ) : !badge && rep.isCompleted ? (
                               <span className="inline-block px-2.5 py-0.5 rounded-lg border bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B] text-[11px] font-semibold whitespace-nowrap">
                                 Selesai
                               </span>

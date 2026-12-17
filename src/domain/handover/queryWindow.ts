@@ -9,11 +9,14 @@ import {
 } from '../../shared/types/handover';
 import { getOperationalDateString, getTodayDateString } from './handoverLogic';
 
-export const DASHBOARD_WINDOW_DAYS = 14;
-export const DASHBOARD_QUERY_LIMIT = 200;
+export const DASHBOARD_WINDOW_DAYS = 7;
+export const DASHBOARD_QUERY_LIMIT = 100;
 export const HISTORY_DEFAULT_DAYS = 7;
-export const HISTORY_QUERY_LIMIT = 180;
-export const HISTORY_SEARCH_LIMIT = 80;
+export const HISTORY_QUERY_LIMIT = 50;
+export const HISTORY_SEARCH_LIMIT = 40;
+export const HISTORY_DATE_RANGE_LIMIT = 100;
+export const EXPORT_DEFAULT_DAYS = 30;
+export const EXPORT_QUERY_LIMIT = 250;
 
 function shiftDateDays(baseYmd: string, deltaDays: number): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseYmd);
@@ -42,6 +45,46 @@ export function getHistoryDefaultDateRange(now: Date = new Date()): {
   const endDate = getOperationalDateString(now);
   const startDate = shiftDateDays(endDate, -(HISTORY_DEFAULT_DAYS - 1));
   return { startDate, endDate };
+}
+
+export function getExportDefaultDateRange(now: Date = new Date()): {
+  startDate: string;
+  endDate: string;
+} {
+  const endDate = getOperationalDateString(now);
+  const startDate = shiftDateDays(endDate, -(EXPORT_DEFAULT_DAYS - 1));
+  return { startDate, endDate };
+}
+
+export interface ExportQueryWindow {
+  startDate: string;
+  endDate: string;
+  machine: string;
+  category: CategoryType | 'ALL';
+}
+
+export function isExportFilterCoveredByFetchedRange(
+  draft: ExportQueryWindow,
+  fetched: ExportQueryWindow | null
+): boolean {
+  if (!fetched) return false;
+  if (fetched.machine !== 'ALL' && draft.machine !== fetched.machine) {
+    return false;
+  }
+  if (fetched.category !== 'ALL' && draft.category !== fetched.category) {
+    return false;
+  }
+  if (fetched.startDate) {
+    if (!draft.startDate || draft.startDate < fetched.startDate) {
+      return false;
+    }
+  }
+  if (fetched.endDate) {
+    if (!draft.endDate || draft.endDate > fetched.endDate) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function createDefaultHistoryFilters(): HistoryFilters {
@@ -168,7 +211,7 @@ export function buildHistoryQueryPlan(
       machine: resolvedMachine,
       category: resolvedCategory,
       shift: resolvedShift,
-      limitCount: 300,
+      limitCount: HISTORY_DATE_RANGE_LIMIT,
       hasExplicitDateFilter: true,
       cacheKey,
     };

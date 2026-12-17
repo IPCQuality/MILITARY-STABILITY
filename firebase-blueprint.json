@@ -329,6 +329,74 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "VarianCatalog": {
+      "title": "VarianCatalog",
+      "description": "Dokumen ringkasan/bundel katalog varian pada /varian_catalog/{docId} untuk menghemat kuota baca (1x getDoc untuk seluruh katalog).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID dokumen bundel katalog (military-stability).",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Lingkup plant handover.",
+          "enum": ["military-stability"]
+        },
+        "items": {
+          "type": "array",
+          "description": "Daftar entri MID & deskripsi varian produk.",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "mid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32,
+                "pattern": "^[0-9]{1,32}$"
+              },
+              "deskripsi": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["mid", "deskripsi"]
+          }
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID Admin atau Supervisor terakhir yang menyinkronkan bundel.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "description": "Nama Admin atau Supervisor terakhir yang menyinkronkan bundel.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan bundel dari server.",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "items",
+        "updatedBy",
+        "updatedByName",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -343,6 +411,10 @@
     "/varian/{midId}": {
       "schema": { "$ref": "#/entities/Varian" },
       "description": "Koleksi varian produk dengan ID dokumen nomor MID dan field deskripsi, dikelola oleh Admin dan Supervisor."
+    },
+    "/varian_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/VarianCatalog" },
+      "description": "Dokumen bundel katalog varian untuk pembacaan 1x read pada workspace military-stability."
     }
   }
 }
