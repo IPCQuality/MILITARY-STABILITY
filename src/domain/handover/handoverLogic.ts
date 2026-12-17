@@ -1,5 +1,6 @@
 import {
   CATEGORIES,
+  DASHBOARD_CATEGORIES,
   OVERHAUL_MACHINES,
   SHIFTS,
   type ActivityStage,
@@ -15,6 +16,7 @@ import {
 } from '../../shared/types/handover';
 
 export const SHIFT_INPUT_GRACE_HOURS = 4;
+export const ROUTINE_STABILITY_ESCALATION_THRESHOLD = 5;
 
 export function getTodayDateString(now: Date = new Date()): string {
   const year = now.getFullYear();
@@ -62,13 +64,185 @@ export function stageRequiresVariant(activityStage?: ActivityStage): boolean {
   return activityStage !== 'OH' && activityStage !== 'REPAIR';
 }
 
+export function isRoutineStabilityReportInput(
+  input: Pick<HandoverFormInput, 'category' | 'routineStabilityPercent'>
+): boolean {
+  return (
+    input.category === 'STABILITY RUTIN' ||
+    typeof input.routineStabilityPercent === 'number'
+  );
+}
+
+export function parseRoutineStabilityPercent(
+  raw: string | number | null | undefined
+): number | null {
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw) || raw < 0 || raw > 100) return null;
+    return Math.round(raw * 100) / 100;
+  }
+  const cleaned = (raw ?? '')
+    .trim()
+    .replace(/%+$/g, '')
+    .trim()
+    .replace(',', '.');
+  if (!cleaned || !/^\d+(?:\.\d+)?$/.test(cleaned)) {
+    return null;
+  }
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+    return null;
+  }
+  return Math.round(parsed * 100) / 100;
+}
+
+export function formatRoutineStabilityPercent(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  const rounded = Math.round(value * 100) / 100;
+  return String(rounded).replace('.', ',');
+}
+
+export function formatRoutineLotNumber(
+  reportDate: string,
+  shift: ShiftType
+): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((reportDate ?? '').trim());
+  if (!match) return '-';
+  const yy = match[1].slice(-2);
+  const mm = match[2];
+  const dd = match[3];
+  const shiftNum =
+    shift === 'Shift 1' ? '1' : shift === 'Shift 2' ? '2' : shift === 'Shift 3' ? '3' : '';
+  return shiftNum ? `${dd}${mm}${yy} ${shiftNum}` : `${dd}${mm}${yy}`;
+}
+
+export function shouldEscalateRoutineStability(
+  percent: number | null | undefined
+): boolean {
+  return (
+    typeof percent === 'number' &&
+    Number.isFinite(percent) &&
+    percent >= ROUTINE_STABILITY_ESCALATION_THRESHOLD
+  );
+}
+
+export function buildRoutineStabilityAutoInfo(
+  percent: number,
+  targetCategory?: CategoryType
+): string {
+  const pctLabel = formatRoutineStabilityPercent(percent);
+  if (
+    targetCategory === 'STABILITY TINGGI' ||
+    (!targetCategory && shouldEscalateRoutineStability(percent))
+  ) {
+    return `Stability tinggi ${pctLabel}%`;
+  }
+  return `Hasil Stability Rutin (24 Jam): ${pctLabel}%.`;
+}
+
+export function prepareRoutineStabilitySubmitPayload(params: {
+  reportDate: string;
+  shift: ShiftType;
+  machine: string | null;
+  variant: string;
+  routineStabilityPercent: number;
+  reports?: HandoverReport[];
+  editingReport?: HandoverReport | null;
+}): {
+  payload: HandoverFormInput;
+  routinePayload: HandoverFormInput;
+  escalatedPayload: HandoverFormInput | null;
+  escalatedToHighStability: boolean;
+} {
+  const {
+    reportDate,
+    shift,
+    machine,
+    variant,
+    routineStabilityPercent,
+  } = params;
+  const escalated = shouldEscalateRoutineStability(routineStabilityPercent);
+  const normalizedPercent = Math.round(routineStabilityPercent * 100) / 100;
+  const sanitizedMachine = machine?.trim() || null;
+  const sanitizedVariant = variant.trim() || undefined;
+
+  const routinePayload: HandoverFormInput = {
+    reportDate,
+    shift,
+    category: 'STABILITY RUTIN',
+    machine: sanitizedMachine,
+    information: buildRoutineStabilityAutoInfo(
+      normalizedPercent,
+      'STABILITY RUTIN'
+    ),
+    followUp: '',
+    palletLocation: '',
+    variant: sanitizedVariant,
+    routineStabilityPercent: normalizedPercent,
+    isCompleted: true,
+    isRepairStart: false,
+  };
+
+  const escalatedPayload: HandoverFormInput | null = escalated
+    ? {
+        reportDate,
+        shift,
+        category: 'STABILITY TINGGI',
+        machine: sanitizedMachine,
+        information: buildRoutineStabilityAutoInfo(
+          normalizedPercent,
+          'STABILITY TINGGI'
+        ),
+        followUp: '',
+        palletLocation: '',
+        variant: sanitizedVariant,
+        routineStabilityPercent: normalizedPercent,
+        activityStage: 'OH',
+        isCompleted: false,
+        isRepairStart: false,
+      }
+    : null;
+
+  return {
+    escalatedToHighStability: escalated,
+    payload: escalatedPayload ?? routinePayload,
+    routinePayload,
+    escalatedPayload,
+  };
+}
+
+export function findMatchingEscalatedRoutineReport(
+  reports: readonly HandoverReport[],
+  params: {
+    reportDate: string;
+    shift: ShiftType;
+    machine: string | null;
+    excludeId?: string | null;
+  }
+): HandoverReport | null {
+  const normMachine = (params.machine ?? '').trim().toUpperCase();
+  if (!normMachine || !params.reportDate) return null;
+
+  return (
+    reports.find(
+      (r) =>
+        r.id !== params.excludeId &&
+        r.category === 'STABILITY TINGGI' &&
+        r.reportDate === params.reportDate &&
+        r.shift === params.shift &&
+        (r.machine ?? '').trim().toUpperCase() === normMachine &&
+        typeof r.routineStabilityPercent === 'number'
+    ) ?? null
+  );
+}
+
 export function validateHandoverInput(
   input: HandoverFormInput,
   options?: { requireVariant?: boolean }
 ): ValidationResult {
   const requireVariant = options?.requireVariant ?? true;
+  const isRoutine = isRoutineStabilityReportInput(input);
   const requireVariantForStage =
-    requireVariant && stageRequiresVariant(input.activityStage);
+    requireVariant && (isRoutine || stageRequiresVariant(input.activityStage));
   const errors: Partial<Record<keyof HandoverFormInput, string>> = {};
 
   if (!input.reportDate || !/^\d{4}-\d{2}-\d{2}$/.test(input.reportDate)) {
@@ -122,6 +296,18 @@ export function validateHandoverInput(
   }
 
   if (
+    isRoutine &&
+    (typeof input.routineStabilityPercent !== 'number' ||
+      !Number.isFinite(input.routineStabilityPercent) ||
+      input.routineStabilityPercent < 0 ||
+      input.routineStabilityPercent > 100)
+  ) {
+    errors.routineStabilityPercent =
+      'Hasil stability rutin (24 jam) wajib diisi dengan angka valid (0% - 100%).';
+  }
+
+  if (
+    !isRoutine &&
     input.activityStage !== undefined &&
     !(['OH', 'REPAIR', 'MILITARY', 'STABILITY'] as const).includes(input.activityStage)
   ) {
@@ -239,6 +425,7 @@ export function computeDashboardSummary(
     'STABILITY TINGGI': 0,
     'CASE PERBAIKAN PART': 0,
     'COMMISSIONING / TRIAL / CHANGE OVER': 0,
+    'STABILITY RUTIN': 0,
   };
 
   const byShiftToday: Record<ShiftType, number> = {
@@ -417,7 +604,8 @@ export function groupActiveDashboardCases(
     result[category] = [];
   }
 
-  for (const category of CATEGORIES) {
+  // Hasil STABILITY RUTIN (< 5%) tidak ditampilkan di Beranda; hanya hasil >= 5% yang berpindah kategori ke STABILITY TINGGI yang tampil di Beranda.
+  for (const category of DASHBOARD_CATEGORIES) {
     // Kelompokkan semua laporan kategori ini berdasarkan mesin
     const byMachine = new Map<
       string,
@@ -891,7 +1079,8 @@ export interface SubmissionPermissionResult {
 
 export function canSubmitReport(params: {
   user: UserProfile | null;
-  input: Pick<HandoverFormInput, 'reportDate' | 'shift'>;
+  input: Pick<HandoverFormInput, 'reportDate' | 'shift'> &
+    Partial<Pick<HandoverFormInput, 'category' | 'routineStabilityPercent'>>;
   editingReport?: HandoverReport | null;
   now?: Date;
 }): SubmissionPermissionResult {
@@ -906,6 +1095,10 @@ export function canSubmitReport(params: {
     return { allowed: true };
   }
 
+  const isRoutine =
+    input.category === 'STABILITY RUTIN' ||
+    typeof input.routineStabilityPercent === 'number';
+
   // Pengeditan: bisa kapanpun selama dilakukan oleh pembuat laporan yang sama (atau Admin/Supervisor)
   if (editingReport) {
     if (!canEditReport(editingReport, user)) {
@@ -913,6 +1106,17 @@ export function canSubmitReport(params: {
         allowed: false,
         reason: 'Hanya pembuat laporan atau Admin/Supervisor yang dapat mengedit laporan ini.',
       };
+    }
+
+    if (isRoutine) {
+      const maxAllowedDate = getTodayDateString(now);
+      if (input.reportDate && input.reportDate > maxAllowedDate) {
+        return {
+          allowed: false,
+          reason: 'Tanggal pengambilan / LOT tidak boleh melebihi hari ini.',
+        };
+      }
+      return { allowed: true };
     }
 
     const unchangedTarget =
@@ -925,6 +1129,18 @@ export function canSubmitReport(params: {
       };
     }
 
+    return { allowed: true };
+  }
+
+  // Stability Rutin (24 Jam): sample LOT bisa berasal dari tanggal & shift sebelumnya
+  if (isRoutine) {
+    const maxAllowedDate = getTodayDateString(now);
+    if (input.reportDate && input.reportDate > maxAllowedDate) {
+      return {
+        allowed: false,
+        reason: 'Tanggal pengambilan / LOT tidak boleh melebihi hari ini.',
+      };
+    }
     return { allowed: true };
   }
 
@@ -1232,7 +1448,9 @@ export function calculateShiftSpan(
 export function isOhOnlyInformation(info: string): boolean {
   const normalized = info.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!normalized) return false;
-  return /^(status|update|masih|posisi)?\s*oh[\s.,:;\-()]*$/.test(normalized);
+  return /^(status|update|masih|posisi)?\s*(oh|menunggu perbaikan)[\s.,:;\-()]*$/.test(
+    normalized
+  );
 }
 
 const LEGACY_MILITARY_WORD_REGEX = /\bmill?itar(?:y|i)\b/i;
@@ -1244,6 +1462,7 @@ export function requiresPalletLocation(
   information: string,
   activityStage?: ActivityStage
 ): boolean {
+  if (category === 'STABILITY RUTIN') return false;
   if (activityStage === 'MILITARY' || activityStage === 'STABILITY') return true;
   if (activityStage === 'OH' || activityStage === 'REPAIR') return false;
   if (category === 'STABILITY TINGGI') return true;
@@ -1992,11 +2211,33 @@ export function formatWorkflowBadge(
     | 'militaryLeakBoxes'
     | 'stabilityPhase'
     | 'stabilityStatus'
-  >
+    | 'routineStabilityPercent'
+  > & { category?: CategoryType }
 ): {
   badgeLabel: string;
   badgeClass: string;
 } | null {
+  if (report.activityStage === 'OH') {
+    const isEscalatedRoutine =
+      typeof report.routineStabilityPercent === 'number' &&
+      shouldEscalateRoutineStability(report.routineStabilityPercent);
+    return {
+      badgeLabel: report.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan',
+      badgeClass: isEscalatedRoutine
+        ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+        : 'bg-subtle text-ink-muted border-line-strong',
+    };
+  }
+  if (typeof report.routineStabilityPercent === 'number') {
+    const pctLabel = formatRoutineStabilityPercent(report.routineStabilityPercent);
+    const escalated = shouldEscalateRoutineStability(report.routineStabilityPercent);
+    return {
+      badgeLabel: `Stability Rutin 24J: ${pctLabel}%`,
+      badgeClass: escalated
+        ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+        : 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]',
+    };
+  }
   if (report.activityStage === 'MILITARY') {
     const roundStr = report.militaryRound ? ` #${report.militaryRound}` : '';
     if (report.militaryStatus === 'PENDING') {
@@ -2039,13 +2280,6 @@ export function formatWorkflowBadge(
           : 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]',
     };
   }
-  if (report.activityStage === 'OH') {
-    return {
-      badgeLabel: 'OH (Belum Perbaikan)',
-      badgeClass:
-        'bg-subtle text-ink-muted border-line-strong',
-    };
-  }
   if (report.activityStage === 'REPAIR') {
     return {
       badgeLabel: 'Perbaikan / Setting',
@@ -2064,11 +2298,33 @@ export function formatCompactWorkflowBadge(
     | 'militaryStatus'
     | 'stabilityPhase'
     | 'stabilityStatus'
-  >
+    | 'routineStabilityPercent'
+  > & { category?: CategoryType }
 ): {
   badgeLabel: string;
   badgeClass: string;
 } | null {
+  if (report.activityStage === 'OH') {
+    const isEscalatedRoutine =
+      typeof report.routineStabilityPercent === 'number' &&
+      shouldEscalateRoutineStability(report.routineStabilityPercent);
+    return {
+      badgeLabel: report.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan',
+      badgeClass: isEscalatedRoutine
+        ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+        : 'bg-subtle text-ink-muted border-line-strong',
+    };
+  }
+  if (typeof report.routineStabilityPercent === 'number') {
+    const pctLabel = formatRoutineStabilityPercent(report.routineStabilityPercent);
+    const escalated = shouldEscalateRoutineStability(report.routineStabilityPercent);
+    return {
+      badgeLabel: `Stab Rutin ${pctLabel}%`,
+      badgeClass: escalated
+        ? 'bg-[#FDF0F1] text-[#9F2433] border-[#F0C2C8] dark:bg-[#2B1519] dark:text-[#F2A6B0] dark:border-[#4D232A]'
+        : 'bg-[#E9F6F0] text-[#115E46] border-[#B6DFCD] dark:bg-[#122921] dark:text-[#8CD9BC] dark:border-[#224A3B]',
+    };
+  }
   if (report.activityStage === 'MILITARY') {
     const roundStr = report.militaryRound ? ` #${report.militaryRound}` : '';
     const badgeClass =
@@ -2093,12 +2349,6 @@ export function formatCompactWorkflowBadge(
     return {
       badgeLabel: `Stability ${phaseStr}`,
       badgeClass,
-    };
-  }
-  if (report.activityStage === 'OH') {
-    return {
-      badgeLabel: 'OH',
-      badgeClass: 'bg-subtle text-ink-muted border-line-strong',
     };
   }
   if (report.activityStage === 'REPAIR') {

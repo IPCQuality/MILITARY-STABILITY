@@ -27,6 +27,7 @@ const ALLOWED_UPDATE_KEYS = new Set([
   'followUp',
   'palletLocation',
   'variant',
+  'routineStabilityPercent',
   'isCompleted',
   'isRepairStart',
   'activityStage',
@@ -258,4 +259,56 @@ test('buildHandoverReportDocId menghasilkan format namamesin_jam_tanggalbulantah
   });
   assert.equal(umumId, 'UMUM_143509_15122026');
 });
+
+test('buildCreateReportPayload dan buildUpdateReportPayload menangani routineStabilityPercent sesuai rules Firestore', () => {
+  const routineInput: HandoverFormInput = {
+    reportDate: '2026-12-15',
+    shift: 'Shift 1',
+    category: 'STABILITY RUTIN',
+    machine: 'AST 20-16L',
+    information: 'Hasil Stability Rutin (24 Jam): 4,5%.',
+    followUp: '',
+    palletLocation: '',
+    variant: 'Boom Cinta Liq Pch 510Ml Lavender',
+    routineStabilityPercent: 4.5,
+    isCompleted: true,
+    isRepairStart: false,
+  };
+
+  const created = buildCreateReportPayload({
+    id: 'AST-20-16L_100000_15122026',
+    input: routineInput,
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal(created.documentData.routineStabilityPercent, 4.5);
+  assert.equal(created.optimisticReport.routineStabilityPercent, 4.5);
+
+  const nonRoutineUpdate = buildUpdateReportPayload({
+    reportId: 'AST-20-16L_100000_15122026',
+    input: {
+      reportDate: '2026-12-15',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 20-16L',
+      information: 'Perbaikan setting',
+      followUp: '',
+      palletLocation: '',
+      activityStage: 'REPAIR',
+      isCompleted: false,
+      isRepairStart: true,
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+  });
+
+  assert.equal(nonRoutineUpdate.documentUpdates.routineStabilityPercent, DELETE_SENTINEL);
+  assert.equal(nonRoutineUpdate.optimisticReport.routineStabilityPercent, undefined);
+  for (const key of Object.keys(nonRoutineUpdate.documentUpdates)) {
+    assert.ok(ALLOWED_UPDATE_KEYS.has(key));
+  }
+});
+
 

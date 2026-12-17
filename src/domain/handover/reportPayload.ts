@@ -108,6 +108,11 @@ export function buildCreateReportPayload<TStamp>(params: {
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
   const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
   const cleanVariant = (input.variant ?? '').trim().slice(0, 200);
+  const routinePercent =
+    typeof input.routineStabilityPercent === 'number' &&
+    Number.isFinite(input.routineStabilityPercent)
+      ? Math.round(input.routineStabilityPercent * 100) / 100
+      : undefined;
 
   const documentData: Record<string, unknown> = {
     id,
@@ -120,6 +125,9 @@ export function buildCreateReportPayload<TStamp>(params: {
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
     ...(cleanVariant ? { variant: cleanVariant } : {}),
+    ...(typeof routinePercent === 'number'
+      ? { routineStabilityPercent: routinePercent }
+      : {}),
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     ...(input.activityStage ? { activityStage: input.activityStage } : {}),
@@ -155,6 +163,7 @@ export function buildCreateReportPayload<TStamp>(params: {
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
     variant: cleanVariant || undefined,
+    routineStabilityPercent: routinePercent,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,
@@ -211,6 +220,11 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
   const cleanPallet = (input.palletLocation ?? '').trim().slice(0, 200);
   const cleanVariant = (input.variant ?? '').trim().slice(0, 200);
+  const routinePercent =
+    typeof input.routineStabilityPercent === 'number' &&
+    Number.isFinite(input.routineStabilityPercent)
+      ? Math.round(input.routineStabilityPercent * 100) / 100
+      : undefined;
 
   const documentUpdates: Record<string, unknown> = {
     reportDate: input.reportDate,
@@ -222,6 +236,8 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
     variant: cleanVariant ? cleanVariant : deleteSentinel,
+    routineStabilityPercent:
+      typeof routinePercent === 'number' ? routinePercent : deleteSentinel,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage ? input.activityStage : deleteSentinel,
@@ -259,6 +275,7 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     followUp: cleanFollowUp,
     palletLocation: cleanPallet,
     variant: cleanVariant || undefined,
+    routineStabilityPercent: routinePercent,
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,

@@ -113,8 +113,10 @@ Note :
 - ast 45 16L bocor l4n7 pH setting ganti nozzle. Closed 
 - ast 24 12L bocor l3,4,5,6,11,12 pH dominan line 11. Ganti naple`;
 
-function getStageLabel(stage?: ActivityStage): string {
-  if (stage === 'OH') return 'OH (Off / Belum Perbaikan)';
+function getStageLabel(stage?: ActivityStage, category?: CategoryType): string {
+  if (stage === 'OH') {
+    return category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan';
+  }
   if (stage === 'MILITARY') return 'Ambil Military';
   if (stage === 'STABILITY') return 'Uji Stability';
   return 'Perbaikan / Setting';
@@ -213,7 +215,10 @@ export function AdminBulkImportPanel({
     }
     const stage = nextInput.activityStage ?? 'REPAIR';
     if (stage === 'OH') {
-      return { ...nextInput, information: 'OH' };
+      return {
+        ...nextInput,
+        information: nextInput.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan',
+      };
     }
     if (stage === 'MILITARY') {
       return {
@@ -1079,7 +1084,7 @@ export function AdminBulkImportPanel({
                           >
                             {ACTIVITY_STAGES.map((st) => (
                               <option key={st} value={st}>
-                                {getStageLabel(st)}
+                                {getStageLabel(st, item.input.category)}
                               </option>
                             ))}
                           </select>
@@ -1588,7 +1593,7 @@ export function AdminBulkImportPanel({
                                 onClick={() => switchItemStage(item.localId, 'OH')}
                                 className="px-2 py-1 rounded-md border border-line-strong bg-subtle text-[10px] font-semibold text-ink hover:bg-hover"
                               >
-                                Ubah → OH
+                                Ubah → {item.input.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan'}
                               </button>
                             )}
                           </div>

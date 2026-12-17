@@ -107,18 +107,4 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', () => {
     void enableNetwork(db).catch(() => undefined);
   });
-
-  // Tunda probe awal sesaat agar tidak berbenturan dengan reload pembersihan SW/cache saat boot
-  const runInitialCheck = () => {
-    window.setTimeout(() => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      void testFirestoreConnection();
-    }, 800);
-  };
-
-  if (document.readyState === 'complete') {
-    runInitialCheck();
-  } else {
-    window.addEventListener('load', runInitialCheck, { once: true });
-  }
 }

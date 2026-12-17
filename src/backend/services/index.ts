@@ -27,6 +27,7 @@ export {
 
 export {
   getPendingUsersCountForAdmin,
+  loadUsersForAdminFirebase,
   subscribeUsersForAdmin,
   updateUserApprovalByAdmin,
   type AdminManagedUser,
@@ -35,8 +36,11 @@ export {
 export {
   createBatchReportsFirebase,
   createReportFirebase,
+  loadDashboardReportsFirebase,
+  loadHistoryReportsCacheFirstFirebase,
   loadReportsFirebase,
   queryHistoryReportsFirebase,
+  saveRoutineEscalationFirebase,
   subscribeDashboardReportsFirebase,
   updateReportFirebase,
   type TargetedReportQueryOptions,

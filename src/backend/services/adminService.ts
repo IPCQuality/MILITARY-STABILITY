@@ -2,17 +2,28 @@ import {
   collection,
   doc,
   getCountFromServer,
+  getDocs,
   onSnapshot,
-  query,
   serverTimestamp,
   updateDoc,
   where,
+  query,
+  type QuerySnapshot,
+  type DocumentData,
 } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
+import {
+  getBrowserLocalStorage,
+  readAdminPendingCountCache,
+  readAdminUsersCache,
+  writeAdminPendingCountCache,
+  writeAdminUsersCache,
+} from '../../domain/handover/reportCache';
 import { db } from '../config/firebase';
 import {
   formatCaughtError,
   handleFirestoreError,
+  isFirestoreOfflineError,
   normalizeApprovalStatus,
   normalizePhotoUrl,
   normalizeUserRole,
@@ -26,16 +37,105 @@ export interface AdminManagedUser extends UserProfile {
   updatedAt: string;
 }
 
-export async function getPendingUsersCountForAdmin(): Promise<number> {
+function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUser[] {
+  const mapped: AdminManagedUser[] = snapshot.docs.map((d) => {
+    const data = d.data();
+    const email = String(data.email ?? '');
+    const isPrimaryAdmin = email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+    const role = isPrimaryAdmin
+      ? 'admin'
+      : normalizeUserRole(String(data.role ?? 'pengawas'));
+    return {
+      id: d.id,
+      email,
+      fullName: String(data.fullName ?? 'Pengawas'),
+      role,
+      canEditAll: Boolean(data.canEditAll) || role !== 'pengawas',
+      approvalStatus: normalizeApprovalStatus(
+        typeof data.approvalStatus === 'string' ? data.approvalStatus : undefined,
+        isPrimaryAdmin
+      ),
+      photoURL: normalizePhotoUrl(data.photoURL),
+      createdAt: toIsoString(data.createdAt),
+      updatedAt: toIsoString(data.updatedAt),
+    };
+  });
+
+  const statusRank: Record<ApprovalStatus, number> = {
+    pending: 0,
+    approved: 1,
+    rejected: 2,
+  };
+  mapped.sort((a, b) => {
+    const rankDiff = statusRank[a.approvalStatus] - statusRank[b.approvalStatus];
+    if (rankDiff !== 0) return rankDiff;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  });
+  return mapped;
+}
+
+export async function getPendingUsersCountForAdmin(
+  forceRefresh = false
+): Promise<number> {
+  const storage = getBrowserLocalStorage();
+  if (!forceRefresh) {
+    const cached = readAdminPendingCountCache(storage);
+    if (cached !== null) {
+      return cached;
+    }
+  }
+
   try {
     const q = query(
       collection(db, 'users'),
       where('approvalStatus', '==', 'pending')
     );
     const snap = await getCountFromServer(q);
-    return snap.data().count;
+    const count = snap.data().count;
+    writeAdminPendingCountCache(storage, count);
+    return count;
   } catch {
-    return 0;
+    return readAdminPendingCountCache(storage, { allowExpired: true }) ?? 0;
+  }
+}
+
+export async function loadUsersForAdminFirebase(
+  forceRefresh = false
+): Promise<{ users: AdminManagedUser[]; fromCache: boolean; error?: string }> {
+  const storage = getBrowserLocalStorage();
+  if (!forceRefresh) {
+    const cached = readAdminUsersCache(storage);
+    if (cached) {
+      return { users: cached, fromCache: true };
+    }
+  }
+
+  const usersPath = 'users';
+  try {
+    const snapshot = await getDocs(collection(db, usersPath));
+    const mapped = mapUsersSnapshot(snapshot);
+    writeAdminUsersCache(storage, mapped);
+    const pendingCount = mapped.filter((u) => u.approvalStatus === 'pending').length;
+    writeAdminPendingCountCache(storage, pendingCount);
+    return { users: mapped, fromCache: false };
+  } catch (error) {
+    if (isFirestoreOfflineError(error)) {
+      const stale = readAdminUsersCache(storage, { allowExpired: true });
+      return {
+        users: stale ?? [],
+        fromCache: true,
+        error: 'Daftar pengguna sedang offline; menampilkan data cache lokal.',
+      };
+    }
+    try {
+      handleFirestoreError(error, OperationType.LIST, usersPath);
+    } catch (thrown) {
+      return {
+        users: [],
+        fromCache: false,
+        error: formatCaughtError(thrown, 'Gagal memuat daftar konfirmasi pengguna.'),
+      };
+    }
   }
 }
 
@@ -44,42 +144,12 @@ export function subscribeUsersForAdmin(
   onError: (message: string) => void
 ): () => void {
   const usersPath = 'users';
+  const storage = getBrowserLocalStorage();
   return onSnapshot(
     collection(db, usersPath),
     (snapshot) => {
-      const mapped: AdminManagedUser[] = snapshot.docs.map((d) => {
-        const data = d.data();
-        const email = String(data.email ?? '');
-        const isPrimaryAdmin = email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
-        const role = isPrimaryAdmin
-          ? 'admin'
-          : normalizeUserRole(String(data.role ?? 'pengawas'));
-        return {
-          id: d.id,
-          email,
-          fullName: String(data.fullName ?? 'Pengawas'),
-          role,
-          canEditAll: Boolean(data.canEditAll) || role !== 'pengawas',
-          approvalStatus: normalizeApprovalStatus(
-            typeof data.approvalStatus === 'string' ? data.approvalStatus : undefined,
-            isPrimaryAdmin
-          ),
-          photoURL: normalizePhotoUrl(data.photoURL),
-          createdAt: toIsoString(data.createdAt),
-          updatedAt: toIsoString(data.updatedAt),
-        };
-      });
-
-      const statusRank: Record<ApprovalStatus, number> = {
-        pending: 0,
-        approved: 1,
-        rejected: 2,
-      };
-      mapped.sort((a, b) => {
-        const rankDiff = statusRank[a.approvalStatus] - statusRank[b.approvalStatus];
-        if (rankDiff !== 0) return rankDiff;
-        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-      });
+      const mapped = mapUsersSnapshot(snapshot);
+      writeAdminUsersCache(storage, mapped);
       onData(mapped);
     },
     (error) => {
@@ -105,6 +175,7 @@ export async function updateUserApprovalByAdmin(
   const nextCanEditAll = nextRole !== 'pengawas';
   const userPath = `users/${targetUserId}`;
   const userRef = doc(db, 'users', targetUserId);
+  const storage = getBrowserLocalStorage();
 
   try {
     await updateDoc(userRef, {
@@ -113,6 +184,26 @@ export async function updateUserApprovalByAdmin(
       canEditAll: nextCanEditAll,
       updatedAt: serverTimestamp(),
     });
+
+    const cachedUsers = readAdminUsersCache(storage, { allowExpired: true });
+    if (cachedUsers) {
+      const nowIso = new Date().toISOString();
+      const nextUsers = cachedUsers.map((u) =>
+        u.id === targetUserId
+          ? {
+              ...u,
+              approvalStatus: updates.approvalStatus,
+              role: nextRole,
+              canEditAll: nextCanEditAll,
+              updatedAt: nowIso,
+            }
+          : u
+      );
+      writeAdminUsersCache(storage, nextUsers);
+      const pendingCount = nextUsers.filter((u) => u.approvalStatus === 'pending').length;
+      writeAdminPendingCountCache(storage, pendingCount);
+    }
+
     return { ok: true };
   } catch (err) {
     try {

@@ -18,6 +18,7 @@ import {
   countStabilityInReport,
   extractOAuthErrorFromUrl,
   filterAndSortReports,
+  findMatchingEscalatedRoutineReport,
   formatCompactWorkflowBadge,
   formatLeakLineDisplay,
   formatReportInformationDisplay,
@@ -39,8 +40,13 @@ import {
   isShiftResultOk,
   mapAuthErrorMessage,
   formatDisplayDate,
+  formatRoutineLotNumber,
+  formatRoutineStabilityPercent,
+  parseRoutineStabilityPercent,
+  prepareRoutineStabilitySubmitPayload,
   requiresPalletLocation,
   resolveIsRepairStartForSubmit,
+  shouldEscalateRoutineStability,
   shouldShowRepairStartField,
   stageRequiresVariant,
   toggleOverhaulStabilityPhase,
@@ -354,6 +360,7 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
     'Tindak Lanjut',
     'Lokasi Palet',
     'Varian',
+    'Tanggal pengambilan / LOT',
     'Status',
     'Total Durasi',
     'Total Military',
@@ -368,19 +375,19 @@ test('buildHandoverWorkbook menghasilkan 1 worksheet DETAIL DATA modern berwarna
   assert.equal(detailJson[2][3], 'AST 9-16L');
   assert.equal(detailJson[2][4], 'OVERHAUL');
   assert.equal(detailJson[5][0], 4);
-  assert.equal(detailSheet['!autofilter']?.ref, 'A2:S6');
+  assert.equal(detailSheet['!autofilter']?.ref, 'A2:T6');
   assert.ok(Array.isArray(detailSheet['!merges']) && detailSheet['!merges'].length === 1);
-  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 19);
+  assert.ok(Array.isArray(detailSheet['!cols']) && detailSheet['!cols'].length === 20);
 
   // Verifikasi header teal baru & nilai cell data
   assert.equal(detailSheet['A1'].s?.fill?.fgColor?.rgb, '115E59');
   assert.equal(detailSheet['A2'].s?.fill?.fgColor?.rgb, '0F766E');
   assert.equal(detailSheet['A2'].s?.font?.bold, true);
-  assert.equal(detailSheet['M6'].v, 'OK (Selesai)');
-  assert.equal(detailSheet['M6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
-  assert.equal(detailSheet['N6'].v, '1 Shift');
-  assert.equal(detailSheet['N6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
-  assert.equal(detailSheet['P4'].v, 1); // rep-2 kategori STABILITY TINGGI
+  assert.equal(detailSheet['N6'].v, 'OK (Selesai)');
+  assert.equal(detailSheet['N6'].s?.fill?.fgColor?.rgb, 'BBF7D0');
+  assert.equal(detailSheet['O6'].v, '1 Shift');
+  assert.equal(detailSheet['O6'].s?.fill?.fgColor?.rgb, 'DCFCE7');
+  assert.equal(detailSheet['Q4'].v, 1); // rep-2 kategori STABILITY TINGGI
 
   assert.equal(buildHandoverFilename(), 'Data Military & Stability.xlsx');
 
@@ -891,6 +898,7 @@ test('extractOAuthErrorFromUrl, mapAuthErrorMessage, dan default role pengawas b
 test('perhitungan Total Durasi dimulai setelah update OH atau saat Hari pertama perbaikan = Ya', () => {
   assert.equal(isOhOnlyInformation('OH'), true);
   assert.equal(isOhOnlyInformation('Status OH'), true);
+  assert.equal(isOhOnlyInformation('Menunggu Perbaikan'), true);
   assert.equal(isOhOnlyInformation('Setting PMA sudah press 10T masih bocor L2N3'), false);
 
   // Contoh kasus user:
@@ -1037,15 +1045,15 @@ test('countMilitaryInReport, countStabilityInReport, dan ekspor kolom Total Mili
   // Baris 3 & 4 (idx 2 & 3) berada pada episode OVERHAUL AST 9-16L yang sama:
   // total episode = 3x Military (2 + 1) dan 1x Stability
   assert.equal(rows[2][0], 1);
-  assert.equal(rows[2][14], 3);
-  assert.equal(rows[2][15], 1);
+  assert.equal(rows[2][15], 3);
+  assert.equal(rows[2][16], 1);
   assert.equal(rows[3][0], 2);
-  assert.equal(rows[3][14], 3);
-  assert.equal(rows[3][15], 1);
+  assert.equal(rows[3][15], 3);
+  assert.equal(rows[3][16], 1);
   // Baris 5 (idx 4) -> repStabilityCat: Military = 0, Stability = 1
   assert.equal(rows[4][0], 3);
-  assert.equal(rows[4][14], 0);
-  assert.equal(rows[4][15], 1);
+  assert.equal(rows[4][15], 0);
+  assert.equal(rows[4][16], 1);
   // Tanpa baris TOTAL KESELURUHAN -> total 5 baris (2 header + 3 data)
   assert.equal(rows.length, 5);
 });
@@ -1373,15 +1381,15 @@ test('status PENDING (Belum Diuji) pada Military dan Stability tidak dihitung ga
   // Label per baris tetap mempertahankan status tahap masing-masing baris
   assert.equal(rows[2][5], 'Military #1 [Belum Diuji]');
   assert.equal(rows[4][5], 'Stability 4 Jam [Belum Diuji]');
-  // Kolom Total Military (14) & Total Stability (15) menampilkan total case penuh
-  assert.equal(rows[2][14], 1);
+  // Kolom Total Military (15) & Total Stability (16) menampilkan total case penuh
   assert.equal(rows[2][15], 1);
-  assert.equal(rows[3][14], 1);
+  assert.equal(rows[2][16], 1);
   assert.equal(rows[3][15], 1);
-  assert.equal(rows[4][14], 1);
+  assert.equal(rows[3][16], 1);
   assert.equal(rows[4][15], 1);
-  assert.equal(rows[5][14], 1);
+  assert.equal(rows[4][16], 1);
   assert.equal(rows[5][15], 1);
+  assert.equal(rows[5][16], 1);
   assert.equal(rows.length, 6);
 });
 
@@ -1404,7 +1412,12 @@ test('Opsi A: tahap OH (belum mulai perbaikan) tidak menghitung durasi, tidak me
   assert.equal(requiresPalletLocation('STABILITY TINGGI', 'OH', 'OH'), false);
   assert.equal(countMilitaryInReport(ohReport), 0);
   assert.equal(countStabilityInReport(ohReport), 0);
-  assert.equal(formatWorkflowBadge(ohReport)?.badgeLabel, 'OH (Belum Perbaikan)');
+  assert.equal(formatWorkflowBadge(ohReport)?.badgeLabel, 'OH');
+  assert.equal(formatCompactWorkflowBadge(ohReport)?.badgeLabel, 'OH');
+  assert.equal(
+    formatWorkflowBadge({ ...ohReport, category: 'CASE PERBAIKAN PART' })?.badgeLabel,
+    'Menunggu Perbaikan'
+  );
 
   const ohOnlyDurations = computeCaseDurations(
     [ohReport],
@@ -1457,15 +1470,15 @@ test('Opsi A: tahap OH (belum mulai perbaikan) tidak menghitung durasi, tidak me
   const ws = wb.Sheets['DETAIL DATA'];
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(ws, { header: 1 });
   assert.equal(rows[2][0], 1);
-  assert.equal(rows[2][5], 'OH (Belum Perbaikan)');
-  assert.equal(rows[2][13], '0 Shift');
+  assert.equal(rows[2][5], 'OH');
+  assert.equal(rows[2][14], '0 Shift');
   assert.equal(ws['F3'].s?.fill?.fgColor?.rgb, 'F1F5F9');
   assert.equal(rows[3][0], 2);
   assert.equal(rows[3][5], 'Perbaikan / Setting');
-  assert.equal(rows[3][13], '2 Shift');
+  assert.equal(rows[3][14], '2 Shift');
   assert.equal(rows[4][0], 3);
   assert.equal(rows[4][5], 'Stability 8 Jam [Nihil 0% (OK)]');
-  assert.equal(rows[4][13], '2 Shift');
+  assert.equal(rows[4][14], '2 Shift');
 });
 
 test('Opsi 1 - Siklus ulang SOP Overhaul: Stability 8 Jam Bocor mereset hasPassedMilitary dan hasPassedStability4h', () => {
@@ -1617,7 +1630,7 @@ test('Opsi 1 - Ekspor Excel terfilter Hari Ini tetap memakai durasi riil multi-h
     header: 1,
   });
   assert.equal(rows.length, 3);
-  assert.equal(rows[2][13], '9 Shift');
+  assert.equal(rows[2][14], '9 Shift');
 });
 
 test('Opsi 1 - Validasi input ekstrem sinkron dengan Firestore Rules & SOP', () => {
@@ -2080,6 +2093,7 @@ test('Auto keterangan seragam Nihil 0% (OK) dan toggle Stability 4 & 8 Jam bersa
     'Perbaikan manual: Ada bocor ringan di seal'
   );
   assert.equal(isAutoGeneratedStageInfo('OH'), true);
+  assert.equal(isAutoGeneratedStageInfo('Menunggu Perbaikan'), true);
   assert.equal(isAutoGeneratedStageInfo('Ambil Military Ke-1: Nihil 0% (OK).'), true);
   assert.equal(isAutoGeneratedStageInfo('Uji Stability 4 & 8 Jam: Nihil 0% (OK).'), true);
   assert.equal(isAutoGeneratedStageInfo('Ganti seal nozzle line 2'), false);
@@ -2429,16 +2443,16 @@ test('Audit Sinkronisasi & Pembacaan: resolveIsRepairStartForSubmit, tie-breaker
     header: 1,
   });
   // Baris idx 2 = s1Oh (pra-perbaikan) -> 0 Shift, Total Military 0, Total Stability 0
-  assert.equal(rows[2][13], '0 Shift');
-  assert.equal(rows[2][14], 0);
+  assert.equal(rows[2][14], '0 Shift');
   assert.equal(rows[2][15], 0);
+  assert.equal(rows[2][16], 0);
   // Baris idx 3..6 = seluruh shift dihitung dalam episode -> Total Military = 1, Total Stability = 1 (4 Jam + 8 Jam)
-  assert.equal(rows[5][14], 1);
   assert.equal(rows[5][15], 1);
+  assert.equal(rows[5][16], 1);
   // Baris idx 5 followUp sama persis dgn information -> dibersihkan menjadi '-'
   assert.equal(rows[5][9], '-');
-  assert.equal(rows[6][14], 1);
   assert.equal(rows[6][15], 1);
+  assert.equal(rows[6][16], 1);
 });
 
 test('Dashboard mempertahankan kasus terlama di atas dan menempatkan update/mesin baru di bawah', () => {
@@ -2713,10 +2727,10 @@ test('Audit 03-04 Des 2026 (AST 54-16L Overhaul): Total Durasi = 4 Shift, Total 
   const dataRows = rows.slice(2);
   assert.equal(dataRows.length, 7);
   for (const row of dataRows) {
-    assert.equal(row[13], '4 Shift');
-    assert.equal(row[14], 2);
+    assert.equal(row[14], '4 Shift');
     assert.equal(row[15], 2);
     assert.equal(row[16], 2);
+    assert.equal(row[17], 2);
   }
 });
 
@@ -2832,12 +2846,12 @@ test('Opsi 1: Kasus Overhaul 12 shift (AST 54-16L) dengan 4 Jam + 8 Jam memisahk
   const rows = XLSX.utils.sheet_to_json<(string | number)[]>(wb.Sheets['DETAIL DATA'], {
     header: 1,
   });
-  assert.equal(rows[1][15], 'Total Stability');
-  assert.equal(rows[1][16], 'Total Uji Stability');
-  assert.equal(rows[2][13], '12 Shift');
-  assert.equal(rows[2][14], 2);
+  assert.equal(rows[1][16], 'Total Stability');
+  assert.equal(rows[1][17], 'Total Uji Stability');
+  assert.equal(rows[2][14], '12 Shift');
   assert.equal(rows[2][15], 2);
-  assert.equal(rows[2][16], 4);
+  assert.equal(rows[2][16], 2);
+  assert.equal(rows[2][17], 4);
 });
 
 test('Deteksi keyword legacy Stability (stab, stabilitas, stabilty, inkubasi) berfungsi konsisten', () => {
@@ -3016,7 +3030,7 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   const hasMerge = (r1: number, r2: number, col: number) =>
     merges.some((m) => m.s.r === r1 && m.e.r === r2 && m.s.c === col && m.e.c === col);
 
-  for (const col of [13, 14, 15, 16]) {
+  for (const col of [14, 15, 16, 17]) {
     assert.equal(hasMerge(3, 5, col), true, `AST 54-16L col ${col} should merge rows 3..5`);
     assert.equal(hasMerge(6, 7, col), true, `AST 62-16L col ${col} should merge rows 6..7`);
     assert.equal(hasMerge(8, 9, col), true, `AST 12-16L col ${col} should merge rows 8..9`);
@@ -3064,6 +3078,7 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 19 kolo
     'Tindak Lanjut',
     'Lokasi Palet',
     'Varian',
+    'Tanggal pengambilan / LOT',
     'Status',
     'Total Durasi',
     'Total Military',
@@ -3072,7 +3087,7 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 19 kolo
     'PIC',
     'Waktu Dibuat',
   ]);
-  assert.deepEqual([...MERGE_SUMMARY_COLS], [13, 14, 15, 16]);
+  assert.deepEqual([...MERGE_SUMMARY_COLS], [14, 15, 16, 17]);
 
   // Validasi Stability LEAK wajib punya militaryLeakBoxes 1..500
   const invalidStabilityLeak = validateHandoverInput({
@@ -3135,9 +3150,9 @@ test('Format XLSX baru memakai judul tengah "Data Military & Stability", 19 kolo
   const wb = buildHandoverWorkbook([stabLeak, stabOk]);
   const ws = wb.Sheets['DETAIL DATA'];
   const titleMerge = (ws['!merges'] ?? []).find(
-    (m) => m.s.r === 0 && m.e.r === 0 && m.s.c === 0 && m.e.c === 18
+    (m) => m.s.r === 0 && m.e.r === 0 && m.s.c === 0 && m.e.c === 19
   );
-  assert.ok(titleMerge, 'Judul harus di-merge dari A1 sampai S1');
+  assert.ok(titleMerge, 'Judul harus di-merge dari A1 sampai T1');
   assert.equal(ws['A1'].v, 'Data Military & Stability');
   assert.equal(ws['A1'].s?.alignment?.horizontal, 'center');
   assert.equal(ws['G3'].v, 5);
@@ -3356,6 +3371,253 @@ test('Varian opsional saat OH dan Perbaikan, wajib saat Military/Stability, dan 
   const wfAfterDone = getCaseWorkflowContext(completedEpisode, 'OVERHAUL', 'AST 50-16L');
   assert.equal(wfAfterDone.lastMilitaryVariant, '');
 });
+
+test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda jika < 5%, dan masuk STABILITY TINGGI di Beranda jika >= 5%', () => {
+  // 1. Parsing & formatting persentase
+  assert.equal(parseRoutineStabilityPercent('4,5'), 4.5);
+  assert.equal(parseRoutineStabilityPercent('4,5%'), 4.5);
+  assert.equal(parseRoutineStabilityPercent('5.25%'), 5.25);
+  assert.equal(parseRoutineStabilityPercent('5,0'), 5);
+  assert.equal(parseRoutineStabilityPercent('0'), 0);
+  assert.equal(parseRoutineStabilityPercent('100'), 100);
+  assert.equal(parseRoutineStabilityPercent('101'), null);
+  assert.equal(parseRoutineStabilityPercent('-1'), null);
+  assert.equal(parseRoutineStabilityPercent('abc'), null);
+  assert.equal(parseRoutineStabilityPercent(''), null);
+  assert.equal(formatRoutineStabilityPercent(4.5), '4,5');
+  assert.equal(formatRoutineStabilityPercent(5), '5');
+  assert.equal(shouldEscalateRoutineStability(4.99), false);
+  assert.equal(shouldEscalateRoutineStability(5), true);
+  assert.equal(shouldEscalateRoutineStability(6.2), true);
+
+  // 2. Payload < 5% tetap di STABILITY RUTIN dan tidak menghasilkan escalatedPayload
+  const underFive = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-15',
+    shift: 'Shift 1',
+    machine: 'AST 20-16L',
+    variant: '62750 · Boom Cinta Liq Pch 510Ml Lavender',
+    routineStabilityPercent: 4.5,
+  });
+  assert.equal(underFive.escalatedToHighStability, false);
+  assert.equal(underFive.escalatedPayload, null);
+  assert.equal(underFive.routinePayload.category, 'STABILITY RUTIN');
+  assert.equal(underFive.routinePayload.routineStabilityPercent, 4.5);
+  assert.equal(underFive.routinePayload.isCompleted, true);
+  assert.equal(underFive.payload.category, 'STABILITY RUTIN');
+  assert.equal(validateHandoverInput(underFive.routinePayload).valid, true);
+
+  // 3. Payload >= 5% menyimpan KEDUANYA: routinePayload (STABILITY RUTIN) DAN escalatedPayload (STABILITY TINGGI tahap kerja OH / Menunggu Perbaikan)
+  const atOrOverFive = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-15',
+    shift: 'Shift 2',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 5,
+  });
+  assert.equal(atOrOverFive.escalatedToHighStability, true);
+  assert.equal(atOrOverFive.routinePayload.category, 'STABILITY RUTIN');
+  assert.equal(atOrOverFive.routinePayload.routineStabilityPercent, 5);
+  assert.equal(atOrOverFive.routinePayload.isCompleted, true);
+  assert.equal(
+    atOrOverFive.routinePayload.information,
+    'Hasil Stability Rutin (24 Jam): 5%.'
+  );
+  assert.equal(validateHandoverInput(atOrOverFive.routinePayload).valid, true);
+
+  assert.ok(atOrOverFive.escalatedPayload);
+  assert.equal(atOrOverFive.escalatedPayload.category, 'STABILITY TINGGI');
+  assert.equal(atOrOverFive.escalatedPayload.activityStage, 'OH');
+  assert.equal(atOrOverFive.escalatedPayload.information, 'Stability tinggi 5%');
+  assert.equal(atOrOverFive.escalatedPayload.routineStabilityPercent, 5);
+  assert.equal(atOrOverFive.escalatedPayload.isCompleted, false);
+  assert.equal(atOrOverFive.escalatedPayload.isRepairStart, false);
+  assert.equal(validateHandoverInput(atOrOverFive.escalatedPayload).valid, true);
+
+  const decimalEscalation = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-16',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 6.5,
+  });
+  assert.equal(decimalEscalation.routinePayload.information, 'Hasil Stability Rutin (24 Jam): 6,5%.');
+  assert.equal(decimalEscalation.escalatedPayload?.information, 'Stability tinggi 6,5%');
+  assert.equal(decimalEscalation.escalatedPayload?.activityStage, 'OH');
+
+  const matchedEscalated = findMatchingEscalatedRoutineReport(
+    [
+      {
+        ...sampleReports[0],
+        id: 'rutin-orig',
+        reportDate: '2026-12-15',
+        shift: 'Shift 2',
+        category: 'STABILITY RUTIN',
+        machine: 'AST 21-16L',
+        routineStabilityPercent: 5,
+      },
+      {
+        ...sampleReports[0],
+        id: 'tinggi-copy',
+        reportDate: '2026-12-15',
+        shift: 'Shift 2',
+        category: 'STABILITY TINGGI',
+        machine: 'AST 21-16L',
+        routineStabilityPercent: 5,
+      },
+    ],
+    { reportDate: '2026-12-15', shift: 'Shift 2', machine: 'AST 21-16L', excludeId: 'rutin-orig' }
+  );
+  assert.equal(matchedEscalated?.id, 'tinggi-copy');
+
+  // 4. Validasi tetap mewajibkan Mesin, Varian, dan Hasil stability rutin (%)
+  const missingFields = validateHandoverInput({
+    reportDate: '2026-12-15',
+    shift: 'Shift 1',
+    category: 'STABILITY RUTIN',
+    machine: '',
+    information: 'Hasil Stability Rutin (24 Jam): -',
+    followUp: '',
+    palletLocation: '',
+    variant: '',
+    routineStabilityPercent: undefined,
+  });
+  assert.equal(missingFields.valid, false);
+  assert.ok(missingFields.errors.machine);
+  assert.ok(missingFields.errors.variant);
+  assert.ok(missingFields.errors.routineStabilityPercent);
+
+  // 5. Pengawas boleh memilih tanggal pengambilan / LOT kemarin (tidak diblokir aturan +4 jam shift berjalan), tetapi bukan besok
+  const pengawasUser: UserProfile = {
+    id: 'pengawas-1',
+    email: 'op@example.com',
+    fullName: 'Pengawas Shift',
+    role: 'pengawas',
+    canEditAll: false,
+    approvalStatus: 'approved',
+  };
+  const nowRef = new Date(2026, 11, 16, 10, 0, 0); // 2026-12-16 10:00
+  const allowPastLot = canSubmitReport({
+    user: pengawasUser,
+    input: {
+      reportDate: '2026-12-15',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      routineStabilityPercent: 4.5,
+    },
+    now: nowRef,
+  });
+  assert.equal(allowPastLot.allowed, true);
+
+  const allowEscalatedPastLot = canSubmitReport({
+    user: pengawasUser,
+    input: {
+      reportDate: '2026-12-15',
+      shift: 'Shift 1',
+      category: 'STABILITY TINGGI',
+      routineStabilityPercent: 5.5,
+    },
+    now: nowRef,
+  });
+  assert.equal(allowEscalatedPastLot.allowed, true);
+
+  const blockFutureLot = canSubmitReport({
+    user: pengawasUser,
+    input: {
+      reportDate: '2026-12-17',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      routineStabilityPercent: 4.5,
+    },
+    now: nowRef,
+  });
+  assert.equal(blockFutureLot.allowed, false);
+
+  // 6. Beranda (groupActiveDashboardCases): STABILITY RUTIN tidak tampil, sedangkan hasil >= 5% yg masuk STABILITY TINGGI tampil!
+  const routineReports: HandoverReport[] = [
+    {
+      ...sampleReports[0],
+      id: 'rutin-ok-1',
+      reportDate: '2026-12-16',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      machine: 'AST 20-16L',
+      variant: 'Boom Cinta',
+      routineStabilityPercent: 4.5,
+      information: underFive.payload.information,
+      followUp: '',
+      palletLocation: '',
+      isCompleted: true,
+    },
+    {
+      ...sampleReports[0],
+      id: 'rutin-tinggi-1',
+      reportDate: '2026-12-16',
+      shift: 'Shift 1',
+      category: 'STABILITY TINGGI',
+      machine: 'AST 21-16L',
+      variant: 'Soklin Fresh',
+      routineStabilityPercent: 5,
+      activityStage: atOrOverFive.payload.activityStage,
+      information: atOrOverFive.payload.information,
+      followUp: '',
+      palletLocation: '',
+      isCompleted: false,
+      isRepairStart: false,
+    },
+  ];
+
+  const grouped = groupActiveDashboardCases(routineReports, nowRef, pengawasUser);
+  assert.equal(grouped['STABILITY RUTIN'].length, 0);
+  assert.equal(grouped['STABILITY TINGGI'].length, 1);
+  assert.equal(grouped['STABILITY TINGGI'][0].machineName, 'AST 21-16L');
+  assert.equal(grouped['STABILITY TINGGI'][0].hasStartedRepair, false);
+  assert.equal(grouped['STABILITY TINGGI'][0].durationShifts, 0);
+  assert.equal(
+    formatWorkflowBadge(routineReports[0])?.badgeLabel,
+    'Stability Rutin 24J: 4,5%'
+  );
+  assert.equal(
+    formatCompactWorkflowBadge(routineReports[1])?.badgeLabel,
+    'Menunggu Perbaikan'
+  );
+  assert.equal(
+    formatWorkflowBadge(routineReports[1])?.badgeLabel,
+    'Menunggu Perbaikan'
+  );
+
+  // 7. Riwayat & Excel tetap memuat kedua laporan tersebut
+  const historyAll = filterAndSortReports(routineReports, {
+    date: '',
+    startDate: '',
+    endDate: '',
+    shift: 'ALL',
+    category: 'ALL',
+    keyword: '',
+  });
+  assert.equal(historyAll.length, 2);
+
+  assert.equal(formatRoutineLotNumber('2026-12-16', 'Shift 1'), '161226 1');
+  assert.equal(formatRoutineLotNumber('2026-01-05', 'Shift 2'), '050126 2');
+  assert.equal(formatRoutineLotNumber('2026-12-16', 'Shift 3'), '161226 3');
+
+  const exportDataset = buildHandoverExportDataset(routineReports);
+  const rutinRow = exportDataset.dataRows.find((r) => r[4] === 'STABILITY RUTIN');
+  const tinggiFromRutinRow = exportDataset.dataRows.find(
+    (r) => r[4] === 'STABILITY TINGGI'
+  );
+  assert.ok(rutinRow);
+  assert.ok(tinggiFromRutinRow);
+  assert.equal(rutinRow[5], 'Stability Rutin 24J (4,5%)');
+  assert.equal(rutinRow[12], '161226 1');
+  assert.equal(tinggiFromRutinRow[5], 'Menunggu Perbaikan');
+  assert.equal(tinggiFromRutinRow[8], 'Stability tinggi 5%');
+  assert.equal(tinggiFromRutinRow[12], '161226 1');
+  assert.equal(tinggiFromRutinRow[14], '0 Shift');
+
+  const nonRoutineExport = buildHandoverExportDataset([sampleReports[0]]);
+  assert.equal(nonRoutineExport.dataRows[0][12], '-');
+});
+
 
 
 

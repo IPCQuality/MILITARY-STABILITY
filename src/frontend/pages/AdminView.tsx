@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Save, ShieldCheck, X } from 'lucide-react';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import {
+  loadUsersForAdminFirebase,
   PRIMARY_ADMIN_EMAIL,
-  subscribeUsersForAdmin,
   updateUserApprovalByAdmin,
   type AdminManagedUser,
 } from '../../backend/services';
@@ -12,6 +12,7 @@ import { formatDateTimeId } from '../../domain/handover/handoverLogic';
 
 interface AdminViewProps {
   currentUser: UserProfile;
+  refreshNonce?: number;
 }
 
 const APPROVAL_BADGE: Record<ApprovalStatus, { label: string; className: string }> = {
@@ -38,7 +39,7 @@ function formatRoleLabel(role: UserRole): string {
   return 'Pengawas';
 }
 
-export function AdminView({ currentUser }: AdminViewProps) {
+export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
   const isAdmin = currentUser.role === 'admin';
 
   const [managedUsers, setManagedUsers] = useState<AdminManagedUser[]>([]);
@@ -55,24 +56,23 @@ export function AdminView({ currentUser }: AdminViewProps) {
 
   useEffect(() => {
     if (!isAdmin) return;
+    let cancelled = false;
     setLoadingUsers(true);
     setUsersError(null);
 
-    const unsubscribe = subscribeUsersForAdmin(
-      (list) => {
-        setManagedUsers(list);
-        setLoadingUsers(false);
-      },
-      (msg) => {
-        setUsersError(msg);
-        setLoadingUsers(false);
+    void loadUsersForAdminFirebase(refreshNonce > 0).then((res) => {
+      if (cancelled) return;
+      setLoadingUsers(false);
+      setManagedUsers(res.users);
+      if (res.error) {
+        setUsersError(res.error);
       }
-    );
+    });
 
     return () => {
-      unsubscribe();
+      cancelled = true;
     };
-  }, [isAdmin]);
+  }, [isAdmin, refreshNonce]);
 
   const pendingUsers = useMemo(
     () => managedUsers.filter((u) => u.approvalStatus === 'pending'),
@@ -109,6 +109,19 @@ export function AdminView({ currentUser }: AdminViewProps) {
         });
         return;
       }
+      setManagedUsers((prev) =>
+        prev.map((u) =>
+          u.id === target.id
+            ? {
+                ...u,
+                approvalStatus: nextStatus,
+                role: chosenRole,
+                canEditAll: chosenRole !== 'pengawas',
+                updatedAt: new Date().toISOString(),
+              }
+            : u
+        )
+      );
       const statusText =
         nextStatus === 'approved'
           ? `disetujui sebagai ${formatRoleLabel(chosenRole)}`

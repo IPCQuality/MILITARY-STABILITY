@@ -13,7 +13,10 @@ import {
   dedupeInfoAndFollowUp,
   formatDateTimeId,
   formatReportInformationDisplay,
+  formatRoutineLotNumber,
+  formatRoutineStabilityPercent,
   formatStabilityPhaseLabel,
+  shouldEscalateRoutineStability,
   type CaseDurationItem,
 } from './handoverLogic';
 
@@ -45,6 +48,7 @@ export const CATEGORY_COLORS: Record<CategoryType, { bg: string; fg: string }> =
   'STABILITY TINGGI': { bg: 'DBEAFE', fg: '1E40AF' },
   'CASE PERBAIKAN PART': { bg: 'FFE4E6', fg: '9F1239' },
   'COMMISSIONING / TRIAL / CHANGE OVER': { bg: 'EDE9FE', fg: '5B21B6' },
+  'STABILITY RUTIN': { bg: 'DCFCE7', fg: '14532D' },
 };
 
 export const SPREADSHEET_TITLE = 'Data Military & Stability';
@@ -62,6 +66,7 @@ export const SPREADSHEET_HEADERS = [
   'Tindak Lanjut',
   'Lokasi Palet',
   'Varian',
+  'Tanggal pengambilan / LOT',
   'Status',
   'Total Durasi',
   'Total Military',
@@ -71,7 +76,7 @@ export const SPREADSHEET_HEADERS = [
   'Waktu Dibuat',
 ] as const;
 
-export const MERGE_SUMMARY_COLS = [13, 14, 15, 16] as const;
+export const MERGE_SUMMARY_COLS = [14, 15, 16, 17] as const;
 
 function normalizeMachineKey(machine: string | null | undefined): string {
   const trimmed = (machine ?? '').trim();
@@ -262,7 +267,10 @@ export function buildHandoverExportDataset(
 
     let stageDetail = 'Perbaikan / Setting';
     if (r.activityStage === 'OH') {
-      stageDetail = 'OH (Belum Perbaikan)';
+      stageDetail = r.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan';
+    } else if (typeof r.routineStabilityPercent === 'number') {
+      const pctStr = formatRoutineStabilityPercent(r.routineStabilityPercent);
+      stageDetail = `Stability Rutin 24J (${pctStr}%)`;
     } else if (r.activityStage === 'MILITARY') {
       const roundStr = r.militaryRound ? ` #${r.militaryRound}` : '';
       const statusStr =
@@ -287,6 +295,11 @@ export function buildHandoverExportDataset(
       stageDetail = 'Ambil Stability';
     }
 
+    const lotValue =
+      r.category === 'STABILITY RUTIN' || typeof r.routineStabilityPercent === 'number'
+        ? formatRoutineLotNumber(r.reportDate, r.shift)
+        : '-';
+
     return [
       idx + 1,
       r.reportDate,
@@ -300,6 +313,7 @@ export function buildHandoverExportDataset(
       displayPair.followUp || '-',
       r.palletLocation || '-',
       r.variant?.trim() || '-',
+      lotValue,
       r.isCompleted ? 'OK (Selesai)' : 'Berlanjut',
       durLabel,
       totalMilitary,
@@ -330,13 +344,14 @@ export function buildHandoverExportDataset(
     { min: 22, max: 40 }, // 9: Tindak Lanjut
     { min: 18, max: 28 }, // 10: Lokasi Palet
     { min: 22, max: 38 }, // 11: Varian
-    { min: 14, max: 16 }, // 12: Status
-    { min: 14, max: 16 }, // 13: Total Durasi
-    { min: 14, max: 16 }, // 14: Total Military
-    { min: 14, max: 16 }, // 15: Total Stability
-    { min: 16, max: 18 }, // 16: Total Uji Stability
-    { min: 16, max: 24 }, // 17: PIC
-    { min: 18, max: 22 }, // 18: Waktu Dibuat
+    { min: 24, max: 28 }, // 12: Tanggal pengambilan / LOT
+    { min: 14, max: 16 }, // 13: Status
+    { min: 14, max: 16 }, // 14: Total Durasi
+    { min: 14, max: 16 }, // 15: Total Military
+    { min: 14, max: 16 }, // 16: Total Stability
+    { min: 16, max: 18 }, // 17: Total Uji Stability
+    { min: 16, max: 24 }, // 18: PIC
+    { min: 18, max: 22 }, // 19: Waktu Dibuat
   ]);
 
   const merges: Range[] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: colCount - 1 } }];
@@ -427,7 +442,7 @@ export function buildHandoverWorkbook(
     ensureStyledCell(ws, 0, c, titleStyle);
   }
 
-  const centeredCols = new Set([0, 1, 2, 5, 6, 7, 12, 13, 14, 15, 16]);
+  const centeredCols = new Set([0, 1, 2, 5, 6, 7, 12, 13, 14, 15, 16, 17]);
   for (let c = 0; c < colCount; c += 1) {
     ensureStyledCell(ws, 1, c, {
       font: { name: 'Calibri', sz: 10, bold: true, color: { rgb: 'FFFFFF' } },
@@ -494,7 +509,15 @@ export function buildHandoverWorkbook(
       } else if (c === 5) {
         horizontal = 'center';
         bold = true;
-        if (report.activityStage === 'OH') {
+        if (typeof report.routineStabilityPercent === 'number') {
+          if (shouldEscalateRoutineStability(report.routineStabilityPercent)) {
+            fillRgb = 'FFE4E6';
+            fontColor = '9F1239';
+          } else {
+            fillRgb = 'DCFCE7';
+            fontColor = '14532D';
+          }
+        } else if (report.activityStage === 'OH') {
           fillRgb = 'F1F5F9';
           fontColor = '475569';
         } else if (report.activityStage === 'MILITARY') {
@@ -533,6 +556,11 @@ export function buildHandoverWorkbook(
         }
       } else if (c === 12) {
         horizontal = 'center';
+        if (!isMutedDash) {
+          bold = true;
+        }
+      } else if (c === 13) {
+        horizontal = 'center';
         bold = true;
         if (isCompleted) {
           fillRgb = 'BBF7D0';
@@ -541,7 +569,7 @@ export function buildHandoverWorkbook(
           fillRgb = 'FEF3C7';
           fontColor = '92400E';
         }
-      } else if (c === 13) {
+      } else if (c === 14) {
         horizontal = 'center';
         bold = hasStartedDur;
         if (!hasStartedDur) {
@@ -551,22 +579,22 @@ export function buildHandoverWorkbook(
           fillRgb = caseCompleted ? 'DCFCE7' : 'CCFBF1';
           fontColor = caseCompleted ? '14532D' : '115E59';
         }
-      } else if (c === 14) {
+      } else if (c === 15) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'E0E7FF' : baseBg;
         fontColor = numVal > 0 ? '3730A3' : '94A3B8';
-      } else if (c === 15) {
+      } else if (c === 16) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'CCFBF1' : baseBg;
         fontColor = numVal > 0 ? '115E59' : '94A3B8';
-      } else if (c === 16) {
+      } else if (c === 17) {
         horizontal = 'center';
         bold = numVal > 0;
         fillRgb = numVal > 0 ? 'E0F2FE' : baseBg;
         fontColor = numVal > 0 ? '075985' : '94A3B8';
-      } else if (c === 18) {
+      } else if (c === 19) {
         fontColor = '475569';
       }
 
@@ -592,7 +620,7 @@ export function buildHandoverWorkbook(
         },
         ...(c === 6 && typeof rowData[c] === 'number'
           ? { numFmt: '0" Box"' }
-          : c === 14 || c === 15 || c === 16
+          : c === 15 || c === 16 || c === 17
             ? { numFmt: '0' }
             : {}),
         border: rowBorder,

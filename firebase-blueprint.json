@@ -104,7 +104,8 @@
             "OVERHAUL",
             "STABILITY TINGGI",
             "CASE PERBAIKAN PART",
-            "COMMISSIONING / TRIAL / CHANGE OVER"
+            "COMMISSIONING / TRIAL / CHANGE OVER",
+            "STABILITY RUTIN"
           ]
         },
         "machine": {
@@ -182,6 +183,12 @@
           "description": "Nama varian produk / deskripsi MID terkait (wajib diisi pada form input laporan).",
           "minLength": 1,
           "maxLength": 200
+        },
+        "routineStabilityPercent": {
+          "type": "number",
+          "description": "Persentase hasil uji stability rutin 24 jam (0 sampai 100).",
+          "minimum": 0,
+          "maximum": 100
         },
         "createdBy": {
           "type": "string",

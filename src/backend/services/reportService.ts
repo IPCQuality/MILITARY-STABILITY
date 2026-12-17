@@ -42,6 +42,13 @@ import {
 } from '../../domain/handover/reportPayload';
 import { DASHBOARD_QUERY_LIMIT } from '../../domain/handover/queryWindow';
 import {
+  getBrowserLocalStorage,
+  readDashboardCache,
+  readHistoryCacheEntry,
+  writeDashboardCache,
+  writeHistoryCacheEntry,
+} from '../../domain/handover/reportCache';
+import {
   planBulkBatchOperations,
   type BulkConflictMode,
 } from '../../domain/handover/dailyBulkParser';
@@ -68,6 +75,10 @@ function mapDocToReport(id: string, data: DocumentData): HandoverReport {
     variant:
       typeof data.variant === 'string' && data.variant.trim()
         ? data.variant.trim()
+        : undefined,
+    routineStabilityPercent:
+      typeof data.routineStabilityPercent === 'number'
+        ? data.routineStabilityPercent
         : undefined,
     isCompleted: Boolean(data.isCompleted),
     isRepairStart: typeof data.isRepairStart === 'boolean' ? data.isRepairStart : undefined,
@@ -217,6 +228,121 @@ export function subscribeDashboardReportsFirebase(
   };
 }
 
+/**
+ * Cache-first loader untuk Beranda: membaca localStorage (dan cache IndexedDB Firestore jika ada)
+ * sebelum mengambil dari server Firestore agar kuota baca hemat.
+ */
+export async function loadDashboardReportsFirebase(options: {
+  windowStartDate: string;
+  forceRefresh?: boolean;
+}): Promise<{ reports: HandoverReport[]; fromCache: boolean; error?: string }> {
+  const { windowStartDate, forceRefresh = false } = options;
+  const storage = getBrowserLocalStorage();
+
+  if (!forceRefresh) {
+    const localCached = readDashboardCache(storage, windowStartDate);
+    if (localCached) {
+      return { reports: sortReportsNewestFirst(localCached), fromCache: true };
+    }
+  }
+
+  const reportsPath = 'handover_reports';
+  const primaryQuery = query(
+    collection(db, reportsPath),
+    where('workspaceId', '==', WORKSPACE_ID),
+    where('reportDate', '>=', windowStartDate),
+    orderBy('reportDate', 'desc'),
+    limit(DASHBOARD_QUERY_LIMIT)
+  );
+
+  if (!forceRefresh) {
+    try {
+      const sdkCacheSnap = await getDocsFromCache(primaryQuery);
+      if (!sdkCacheSnap.empty) {
+        const mapped = sortReportsNewestFirst(
+          sdkCacheSnap.docs.map((d) => mapDocToReport(d.id, d.data()))
+        );
+        writeDashboardCache(storage, windowStartDate, mapped);
+        return { reports: mapped, fromCache: true };
+      }
+    } catch {
+      // Cache SDK Firestore belum tersedia
+    }
+  }
+
+  try {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      await enableNetwork(db).catch(() => undefined);
+    }
+    const snapshot = await getDocs(primaryQuery);
+    const mapped = sortReportsNewestFirst(
+      snapshot.docs.map((d) => mapDocToReport(d.id, d.data()))
+    );
+    writeDashboardCache(storage, windowStartDate, mapped);
+    return { reports: mapped, fromCache: false };
+  } catch (err) {
+    if (isMissingIndexError(err)) {
+      try {
+        const fallbackQuery = query(
+          collection(db, reportsPath),
+          where('workspaceId', '==', WORKSPACE_ID),
+          limit(Math.max(DASHBOARD_QUERY_LIMIT, 400))
+        );
+        const snap = await getDocs(fallbackQuery);
+        const mapped = sortReportsNewestFirst(
+          snap.docs
+            .map((d) => mapDocToReport(d.id, d.data()))
+            .filter((r) => r.reportDate >= windowStartDate)
+        );
+        writeDashboardCache(storage, windowStartDate, mapped);
+        return { reports: mapped, fromCache: false };
+      } catch (fallbackErr) {
+        err = fallbackErr;
+      }
+    }
+
+    if (isFirestoreOfflineError(err)) {
+      const staleLocal = readDashboardCache(storage, windowStartDate, {
+        allowExpired: true,
+      });
+      if (staleLocal) {
+        return {
+          reports: sortReportsNewestFirst(staleLocal),
+          fromCache: true,
+          error: 'Koneksi sedang offline. Menampilkan data Beranda dari cache lokal.',
+        };
+      }
+      try {
+        const cachedSnap = await getDocsFromCache(primaryQuery);
+        const mapped = sortReportsNewestFirst(
+          cachedSnap.docs.map((d) => mapDocToReport(d.id, d.data()))
+        );
+        return {
+          reports: mapped,
+          fromCache: true,
+          error: 'Koneksi sedang offline. Menampilkan data tersimpan lokal.',
+        };
+      } catch {
+        return {
+          reports: [],
+          fromCache: false,
+          error: 'Gagal terhubung ke server Master Data. Periksa koneksi internet Anda.',
+        };
+      }
+    }
+
+    try {
+      handleFirestoreError(err, OperationType.LIST, reportsPath);
+    } catch (thrown) {
+      return {
+        reports: [],
+        fromCache: false,
+        error: formatCaughtError(thrown, 'Gagal memuat data Beranda dari Master Data.'),
+      };
+    }
+  }
+}
+
 export interface TargetedReportQueryOptions {
   startDate?: string;
   endDate?: string;
@@ -232,7 +358,43 @@ export interface TargetedReportQueryResult {
   lastDoc: QueryDocumentSnapshot<DocumentData> | null;
   hasMore: boolean;
   usedFallback?: boolean;
+  fromCache?: boolean;
   error?: string;
+}
+
+export async function loadHistoryReportsCacheFirstFirebase(
+  options: TargetedReportQueryOptions & {
+    cacheKey: string;
+    forceRefresh?: boolean;
+  }
+): Promise<TargetedReportQueryResult> {
+  const { cacheKey, forceRefresh = false, ...queryOpts } = options;
+  const storage = getBrowserLocalStorage();
+
+  if (!forceRefresh && !queryOpts.cursor) {
+    const cached = readHistoryCacheEntry(storage, cacheKey);
+    if (cached) {
+      return {
+        reports: sortReportsNewestFirst(cached.reports),
+        lastDoc: null,
+        hasMore: cached.hasMore,
+        fromCache: true,
+      };
+    }
+  }
+
+  const res = await queryHistoryReportsFirebase(queryOpts);
+  if (!res.error && !queryOpts.cursor) {
+    writeHistoryCacheEntry(storage, {
+      cacheKey,
+      reports: res.reports,
+      hasMore: res.hasMore,
+    });
+  }
+  return {
+    ...res,
+    fromCache: false,
+  };
 }
 
 export async function queryHistoryReportsFirebase(
@@ -490,6 +652,220 @@ export async function updateReportFirebase(
   }
 
   return { report: optimisticReport };
+}
+
+export async function saveRoutineEscalationFirebase(params: {
+  routineInput: HandoverFormInput;
+  escalatedInput: HandoverFormInput;
+  user: UserProfile;
+  editingReport?: HandoverReport | null;
+  existingEscalatedReport?: HandoverReport | null;
+  existingIds?: ReadonlySet<string>;
+}): Promise<{ reports?: HandoverReport[]; error?: string }> {
+  const {
+    routineInput,
+    escalatedInput,
+    user,
+    editingReport = null,
+    existingEscalatedReport = null,
+    existingIds,
+  } = params;
+
+  const routinePerm = canSubmitReport({
+    user,
+    input: routineInput,
+    editingReport:
+      editingReport?.category === 'STABILITY RUTIN' ? editingReport : null,
+  });
+  if (!routinePerm.allowed) {
+    return {
+      error:
+        routinePerm.reason ||
+        'Anda tidak memiliki izin menyimpan laporan STABILITY RUTIN.',
+    };
+  }
+
+  const escalatedPerm = canSubmitReport({
+    user,
+    input: escalatedInput,
+    editingReport: existingEscalatedReport ?? null,
+  });
+  if (!escalatedPerm.allowed) {
+    return {
+      error:
+        escalatedPerm.reason ||
+        'Anda tidak memiliki izin menyimpan laporan STABILITY TINGGI.',
+    };
+  }
+
+  const routineValidation = validateHandoverInput(routineInput);
+  if (!routineValidation.valid) {
+    const firstErr =
+      Object.values(routineValidation.errors)[0] ||
+      'Data STABILITY RUTIN tidak valid.';
+    return { error: firstErr };
+  }
+
+  const escalatedValidation = validateHandoverInput(escalatedInput);
+  if (!escalatedValidation.valid) {
+    const firstErr =
+      Object.values(escalatedValidation.errors)[0] ||
+      'Data STABILITY TINGGI tidak valid.';
+    return { error: firstErr };
+  }
+
+  const nowDate = new Date();
+  const nowIso = nowDate.toISOString();
+  const usedIds = new Set<string>(existingIds ?? []);
+  const batch = writeBatch(db);
+  const optimisticReports: HandoverReport[] = [];
+
+  if (editingReport && editingReport.category === 'STABILITY RUTIN') {
+    usedIds.add(editingReport.id);
+    const { documentUpdates, optimisticReport } = buildUpdateReportPayload({
+      reportId: editingReport.id,
+      input: routineInput,
+      user,
+      existingReport: editingReport,
+      timestampSentinel: serverTimestamp(),
+      deleteSentinel: deleteField(),
+      nowIso,
+    });
+    batch.update(doc(db, 'handover_reports', editingReport.id), documentUpdates);
+    optimisticReports.push(optimisticReport);
+
+    if (existingEscalatedReport) {
+      usedIds.add(existingEscalatedReport.id);
+      const escUpdate = buildUpdateReportPayload({
+        reportId: existingEscalatedReport.id,
+        input: escalatedInput,
+        user,
+        existingReport: existingEscalatedReport,
+        timestampSentinel: serverTimestamp(),
+        deleteSentinel: deleteField(),
+        nowIso,
+      });
+      batch.update(
+        doc(db, 'handover_reports', existingEscalatedReport.id),
+        escUpdate.documentUpdates
+      );
+      optimisticReports.push(escUpdate.optimisticReport);
+    } else {
+      const escalatedDocId = buildHandoverReportDocId({
+        machine: escalatedValidation.sanitizedMachine,
+        reportDate: escalatedInput.reportDate,
+        now: nowDate,
+        existingIds: usedIds,
+      });
+      usedIds.add(escalatedDocId);
+      const escCreate = buildCreateReportPayload({
+        id: escalatedDocId,
+        input: escalatedInput,
+        user,
+        timestampSentinel: serverTimestamp(),
+        nowIso,
+      });
+      batch.set(
+        doc(db, 'handover_reports', escalatedDocId),
+        escCreate.documentData
+      );
+      optimisticReports.push(escCreate.optimisticReport);
+    }
+  } else if (editingReport) {
+    // Jika mengedit dokumen non-STABILITY RUTIN lalu diubah menjadi STABILITY RUTIN >= 5%
+    usedIds.add(editingReport.id);
+    const escUpdate = buildUpdateReportPayload({
+      reportId: editingReport.id,
+      input: escalatedInput,
+      user,
+      existingReport: editingReport,
+      timestampSentinel: serverTimestamp(),
+      deleteSentinel: deleteField(),
+      nowIso,
+    });
+    batch.update(
+      doc(db, 'handover_reports', editingReport.id),
+      escUpdate.documentUpdates
+    );
+
+    const routineDocId = buildHandoverReportDocId({
+      machine: routineValidation.sanitizedMachine,
+      reportDate: routineInput.reportDate,
+      now: nowDate,
+      existingIds: usedIds,
+    });
+    usedIds.add(routineDocId);
+    const routineCreate = buildCreateReportPayload({
+      id: routineDocId,
+      input: routineInput,
+      user,
+      timestampSentinel: serverTimestamp(),
+      nowIso,
+    });
+    batch.set(
+      doc(db, 'handover_reports', routineDocId),
+      routineCreate.documentData
+    );
+    optimisticReports.push(routineCreate.optimisticReport, escUpdate.optimisticReport);
+  } else {
+    const routineDocId = buildHandoverReportDocId({
+      machine: routineValidation.sanitizedMachine,
+      reportDate: routineInput.reportDate,
+      now: nowDate,
+      existingIds: usedIds,
+    });
+    usedIds.add(routineDocId);
+
+    const escalatedDocId = buildHandoverReportDocId({
+      machine: escalatedValidation.sanitizedMachine,
+      reportDate: escalatedInput.reportDate,
+      now: nowDate,
+      existingIds: usedIds,
+    });
+    usedIds.add(escalatedDocId);
+
+    const routineCreate = buildCreateReportPayload({
+      id: routineDocId,
+      input: routineInput,
+      user,
+      timestampSentinel: serverTimestamp(),
+      nowIso,
+    });
+    const escCreate = buildCreateReportPayload({
+      id: escalatedDocId,
+      input: escalatedInput,
+      user,
+      timestampSentinel: serverTimestamp(),
+      nowIso,
+    });
+
+    batch.set(
+      doc(db, 'handover_reports', routineDocId),
+      routineCreate.documentData
+    );
+    batch.set(
+      doc(db, 'handover_reports', escalatedDocId),
+      escCreate.documentData
+    );
+    optimisticReports.push(routineCreate.optimisticReport, escCreate.optimisticReport);
+  }
+
+  try {
+    await batch.commit();
+  } catch (err) {
+    try {
+      handleFirestoreError(err, OperationType.WRITE, 'handover_reports');
+    } catch (thrown) {
+      return {
+        error: formatCaughtError(
+          thrown,
+          'Gagal menyimpan laporan Stability Rutin dan Stability Tinggi.'
+        ),
+      };
+    }
+  }
+
+  return { reports: optimisticReports };
 }
 
 export interface BatchReleaseSummary {

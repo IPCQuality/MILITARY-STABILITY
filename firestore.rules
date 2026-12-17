@@ -88,7 +88,8 @@ service cloud.firestore {
         'OVERHAUL',
         'STABILITY TINGGI',
         'CASE PERBAIKAN PART',
-        'COMMISSIONING / TRIAL / CHANGE OVER'
+        'COMMISSIONING / TRIAL / CHANGE OVER',
+        'STABILITY RUTIN'
       ];
     }
 
@@ -126,6 +127,7 @@ service cloud.firestore {
           'followUp',
           'palletLocation',
           'variant',
+          'routineStabilityPercent',
           'isCompleted',
           'isRepairStart',
           'activityStage',
@@ -152,6 +154,7 @@ service cloud.firestore {
         && data.followUp is string && data.followUp.size() <= 2000
         && data.palletLocation is string && data.palletLocation.size() <= 200
         && (!('variant' in data) || (data.variant is string && data.variant.size() <= 200))
+        && (!('routineStabilityPercent' in data) || (data.routineStabilityPercent is number && data.routineStabilityPercent >= 0 && data.routineStabilityPercent <= 100))
         && data.isCompleted is bool
         && (!('isRepairStart' in data) || data.isRepairStart is bool)
         && (!('activityStage' in data) || (data.activityStage is string && data.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
@@ -274,6 +277,7 @@ service cloud.firestore {
           'followUp',
           'palletLocation',
           'variant',
+          'routineStabilityPercent',
           'isCompleted',
           'isRepairStart',
           'activityStage',

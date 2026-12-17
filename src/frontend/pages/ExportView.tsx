@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import type {
   CategoryType,
@@ -18,12 +18,14 @@ import { HandoverFilterBar, type UniformFilterPatch } from '../ui/HandoverFilter
 interface ExportViewProps {
   reports: HandoverReport[];
   showFilterFields?: boolean;
+  refreshNonce?: number;
   onRefreshReports: (nextReports: HandoverReport[]) => void;
 }
 
 export function ExportView({
   reports,
   showFilterFields = true,
+  refreshNonce = 0,
   onRefreshReports,
 }: ExportViewProps) {
   const [startDate, setStartDate] = useState('');
@@ -31,8 +33,39 @@ export function ExportView({
   const [exportCategory, setExportCategory] = useState<CategoryType | 'ALL'>('ALL');
   const [exportMachine, setExportMachine] = useState<string>('ALL');
   const [keyword, setKeyword] = useState('');
+  const [loadingDirect, setLoadingDirect] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const onRefreshReportsRef = useRef(onRefreshReports);
+  onRefreshReportsRef.current = onRefreshReports;
+
+  // Halaman Ekspor dikecualikan dari cache-first: selalu mengambil data terbaru langsung dari Firebase saat dibuka / di-refresh
+  useEffect(() => {
+    let cancelled = false;
+    setLoadingDirect(true);
+    void loadReportsFirebase({
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      machine: exportMachine,
+      category: exportCategory === 'ALL' ? undefined : exportCategory,
+      limitCount: 400,
+    }).then((fresh) => {
+      if (cancelled) return;
+      setLoadingDirect(false);
+      if (fresh.error) {
+        setStatusMsg({ ok: false, text: fresh.error });
+        return;
+      }
+      onRefreshReportsRef.current(fresh.reports);
+      if (refreshNonce > 0) {
+        setStatusMsg({ ok: true, text: 'Data ekspor terbaru berhasil dimuat dari server.' });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshNonce, startDate, endDate, exportMachine, exportCategory]);
 
   const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
 
@@ -163,8 +196,14 @@ export function ExportView({
         onReset={handleResetFilters}
         summaryNode={
           <p className="text-xs text-ink-muted tabular-nums truncate">
-            <span className="font-bold text-ink">{previewRows.length}</span>{' '}
-            siap ekspor
+            {loadingDirect ? (
+              <span>Memuat data server...</span>
+            ) : (
+              <>
+                <span className="font-bold text-ink">{previewRows.length}</span>{' '}
+                siap ekspor
+              </>
+            )}
           </p>
         }
       />
@@ -189,7 +228,7 @@ export function ExportView({
               Ringkasan Ekspor Excel (.xlsx)
             </span>
             <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
-              {previewRows.length} baris
+              {loadingDirect ? 'Menyinkronkan...' : `${previewRows.length} baris`}
             </span>
           </div>
 

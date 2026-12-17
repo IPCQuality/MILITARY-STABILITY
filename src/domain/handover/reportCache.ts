@@ -1,0 +1,381 @@
+import type { HandoverReport, UserProfile } from '../../shared/types/handover';
+import { mergeReportsById } from './queryWindow';
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export const REPORT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
+export const DASHBOARD_CACHE_KEY = 'ms_dashboard_reports_cache_v1';
+export const HISTORY_CACHE_KEY = 'ms_history_reports_cache_v1';
+export const ADMIN_USERS_CACHE_KEY = 'ms_admin_users_cache_v1';
+export const ADMIN_PENDING_COUNT_CACHE_KEY = 'ms_admin_pending_count_v1';
+export const MAX_HISTORY_CACHE_ENTRIES = 8;
+
+export interface DashboardCachePayload {
+  savedAt: number;
+  windowStartDate: string;
+  reports: HandoverReport[];
+}
+
+export interface HistoryCacheEntry {
+  cacheKey: string;
+  savedAt: number;
+  hasMore: boolean;
+  reports: HandoverReport[];
+}
+
+interface HistoryCacheStore {
+  entries: HistoryCacheEntry[];
+}
+
+export function getBrowserLocalStorage(): StorageLike | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function readDashboardCache(
+  storage: StorageLike | null,
+  windowStartDate: string,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): HandoverReport[] | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(DASHBOARD_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<DashboardCachePayload>;
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      typeof parsed.windowStartDate !== 'string' ||
+      !Array.isArray(parsed.reports)
+    ) {
+      return null;
+    }
+    if (parsed.windowStartDate !== windowStartDate) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.reports;
+  } catch {
+    return null;
+  }
+}
+
+export function writeDashboardCache(
+  storage: StorageLike | null,
+  windowStartDate: string,
+  reports: readonly HandoverReport[],
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    const payload: DashboardCachePayload = {
+      savedAt: nowMs,
+      windowStartDate,
+      reports: [...reports],
+    };
+    storage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Abaikan kuota storage browser
+  }
+}
+
+function readHistoryStore(storage: StorageLike | null): HistoryCacheStore {
+  if (!storage) return { entries: [] };
+  try {
+    const raw = storage.getItem(HISTORY_CACHE_KEY);
+    if (!raw) return { entries: [] };
+    const parsed = JSON.parse(raw) as Partial<HistoryCacheStore>;
+    if (!parsed || !Array.isArray(parsed.entries)) {
+      return { entries: [] };
+    }
+    return {
+      entries: parsed.entries.filter(
+        (item): item is HistoryCacheEntry =>
+          Boolean(item) &&
+          typeof item.cacheKey === 'string' &&
+          typeof item.savedAt === 'number' &&
+          typeof item.hasMore === 'boolean' &&
+          Array.isArray(item.reports)
+      ),
+    };
+  } catch {
+    return { entries: [] };
+  }
+}
+
+function writeHistoryStore(
+  storage: StorageLike | null,
+  entries: HistoryCacheEntry[]
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      HISTORY_CACHE_KEY,
+      JSON.stringify({ entries: entries.slice(0, MAX_HISTORY_CACHE_ENTRIES) })
+    );
+  } catch {
+    // Abaikan kuota storage browser
+  }
+}
+
+export function readHistoryCacheEntry(
+  storage: StorageLike | null,
+  cacheKey: string,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): HistoryCacheEntry | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  const store = readHistoryStore(storage);
+  const found = store.entries.find((e) => e.cacheKey === cacheKey);
+  if (!found) return null;
+  if (!options?.allowExpired && nowMs - found.savedAt > REPORT_CACHE_TTL_MS) {
+    return null;
+  }
+  return found;
+}
+
+export function writeHistoryCacheEntry(
+  storage: StorageLike | null,
+  entry: Omit<HistoryCacheEntry, 'savedAt'> & { savedAt?: number },
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  const store = readHistoryStore(storage);
+  const nextEntry: HistoryCacheEntry = {
+    cacheKey: entry.cacheKey,
+    reports: [...entry.reports],
+    hasMore: entry.hasMore,
+    savedAt: entry.savedAt ?? nowMs,
+  };
+  const remaining = store.entries.filter((e) => e.cacheKey !== entry.cacheKey);
+  writeHistoryStore(storage, [nextEntry, ...remaining]);
+}
+
+function doesReportMatchCachedHistoryKey(
+  cacheKey: string,
+  report: HandoverReport
+): boolean {
+  try {
+    const parsed = JSON.parse(cacheKey) as {
+      mode?: string;
+      startDate?: string | null;
+      endDate?: string | null;
+      exactDate?: string | null;
+      machine?: string | null;
+      category?: string | null;
+      shift?: string | null;
+      kw?: string;
+    };
+    if (!parsed || typeof parsed !== 'object') return false;
+    if (parsed.mode === 'default_7d') {
+      if (parsed.startDate && report.reportDate < parsed.startDate) return false;
+      if (parsed.endDate && report.reportDate > parsed.endDate) return false;
+      if (
+        parsed.machine !== null &&
+        parsed.machine !== undefined &&
+        (report.machine ?? '') !== parsed.machine
+      ) {
+        return false;
+      }
+      if (parsed.category && report.category !== parsed.category) return false;
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function upsertReportsInPersistentCaches(
+  storage: StorageLike | null,
+  incomingReports: readonly HandoverReport[],
+  windowStartDate: string,
+  nowMs: number = Date.now()
+): void {
+  if (!storage || incomingReports.length === 0) return;
+
+  const existingDash = readDashboardCache(storage, windowStartDate, {
+    nowMs,
+    allowExpired: true,
+  });
+  if (existingDash) {
+    const relevant = incomingReports.filter((r) => r.reportDate >= windowStartDate);
+    if (relevant.length > 0) {
+      writeDashboardCache(
+        storage,
+        windowStartDate,
+        mergeReportsById(existingDash, relevant),
+        nowMs
+      );
+    }
+  }
+
+  const store = readHistoryStore(storage);
+  if (store.entries.length > 0) {
+    const updatedEntries: HistoryCacheEntry[] = [];
+    for (const entry of store.entries) {
+      const updatedIds = entry.reports.map((rep) => {
+        const replacement = incomingReports.find((inc) => inc.id === rep.id);
+        return replacement ?? rep;
+      });
+      const matchingNew = incomingReports.filter((inc) =>
+        doesReportMatchCachedHistoryKey(entry.cacheKey, inc)
+      );
+      if (matchingNew.length > 0 || updatedIds.some((r, idx) => r !== entry.reports[idx])) {
+        updatedEntries.push({
+          ...entry,
+          savedAt: nowMs,
+          reports: mergeReportsById(updatedIds, matchingNew),
+        });
+      }
+    }
+    writeHistoryStore(storage, updatedEntries);
+  }
+}
+
+export function removeReportFromPersistentCaches(
+  storage: StorageLike | null,
+  reportId: string,
+  windowStartDate: string,
+  nowMs: number = Date.now()
+): void {
+  if (!storage || !reportId) return;
+
+  const existingDash = readDashboardCache(storage, windowStartDate, {
+    nowMs,
+    allowExpired: true,
+  });
+  if (existingDash) {
+    writeDashboardCache(
+      storage,
+      windowStartDate,
+      existingDash.filter((r) => r.id !== reportId),
+      nowMs
+    );
+  }
+
+  const store = readHistoryStore(storage);
+  if (store.entries.length > 0) {
+    const nextEntries = store.entries.map((entry) => ({
+      ...entry,
+      reports: entry.reports.filter((r) => r.id !== reportId),
+    }));
+    writeHistoryStore(storage, nextEntries);
+  }
+}
+
+export function clearAllPersistentCaches(storage: StorageLike | null): void {
+  if (!storage) return;
+  for (const key of [
+    DASHBOARD_CACHE_KEY,
+    HISTORY_CACHE_KEY,
+    ADMIN_USERS_CACHE_KEY,
+    ADMIN_PENDING_COUNT_CACHE_KEY,
+  ]) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Abaikan
+    }
+  }
+}
+
+export interface CachedAdminUser extends UserProfile {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function readAdminUsersCache(
+  storage: StorageLike | null,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): CachedAdminUser[] | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(ADMIN_USERS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; users?: CachedAdminUser[] };
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !Array.isArray(parsed.users)
+    ) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.users;
+  } catch {
+    return null;
+  }
+}
+
+export function writeAdminUsersCache(
+  storage: StorageLike | null,
+  users: readonly CachedAdminUser[],
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      ADMIN_USERS_CACHE_KEY,
+      JSON.stringify({ savedAt: nowMs, users: [...users] })
+    );
+  } catch {
+    // Abaikan
+  }
+}
+
+export function readAdminPendingCountCache(
+  storage: StorageLike | null,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): number | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(ADMIN_PENDING_COUNT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; count?: number };
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      typeof parsed.count !== 'number'
+    ) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.count;
+  } catch {
+    return null;
+  }
+}
+
+export function writeAdminPendingCountCache(
+  storage: StorageLike | null,
+  count: number,
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      ADMIN_PENDING_COUNT_CACHE_KEY,
+      JSON.stringify({ savedAt: nowMs, count })
+    );
+  } catch {
+    // Abaikan
+  }
+}

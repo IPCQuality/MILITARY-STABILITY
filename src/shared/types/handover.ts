@@ -6,8 +6,16 @@ export const CATEGORIES = [
   'STABILITY TINGGI',
   'CASE PERBAIKAN PART',
   'COMMISSIONING / TRIAL / CHANGE OVER',
+  'STABILITY RUTIN',
 ] as const;
 export type CategoryType = (typeof CATEGORIES)[number];
+
+export const DASHBOARD_CATEGORIES: readonly CategoryType[] = [
+  'OVERHAUL',
+  'STABILITY TINGGI',
+  'CASE PERBAIKAN PART',
+  'COMMISSIONING / TRIAL / CHANGE OVER',
+];
 
 export const AST_MACHINES = [
   'AST 2-16L',
@@ -176,6 +184,7 @@ export interface HandoverReport {
   followUp: string;
   palletLocation: string;
   variant?: string;
+  routineStabilityPercent?: number;
   isCompleted: boolean;
   isRepairStart?: boolean;
   activityStage?: ActivityStage;
@@ -202,6 +211,7 @@ export interface HandoverFormInput {
   followUp: string;
   palletLocation: string;
   variant?: string;
+  routineStabilityPercent?: number;
   isCompleted?: boolean;
   isRepairStart?: boolean;
   activityStage?: ActivityStage;

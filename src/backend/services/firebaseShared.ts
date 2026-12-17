@@ -16,6 +16,7 @@ const LEGACY_LOCAL_KEYS = [
 ];
 
 const USER_PROFILE_CACHE_KEY = 'ms_user_profile_cache_v1';
+const USER_PROFILE_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
 
 export function isFirestoreOfflineError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
@@ -34,7 +35,10 @@ export function isFirestoreOfflineError(err: unknown): boolean {
 export function saveCachedUserProfile(profile: UserProfile): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(USER_PROFILE_CACHE_KEY, JSON.stringify(profile));
+    window.localStorage.setItem(
+      USER_PROFILE_CACHE_KEY,
+      JSON.stringify({ savedAt: Date.now(), profile })
+    );
   } catch {
     // ignore storage quota errors
   }
@@ -78,12 +82,31 @@ export function extractPhotoUrlFromFirebaseUser(
   return null;
 }
 
-export function readCachedUserProfile(uid: string): UserProfile | null {
+export function readCachedUserProfile(
+  uid: string,
+  options?: { allowExpired?: boolean }
+): UserProfile | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(USER_PROFILE_CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    const decoded = JSON.parse(raw) as
+      | ({ savedAt?: number; profile?: Partial<UserProfile> } & Partial<UserProfile>)
+      | null;
+    if (!decoded) return null;
+
+    const hasWrapper = 'profile' in decoded && decoded.profile && typeof decoded.savedAt === 'number';
+    if (
+      hasWrapper &&
+      !options?.allowExpired &&
+      Date.now() - (decoded.savedAt as number) > USER_PROFILE_CACHE_TTL_MS
+    ) {
+      return null;
+    }
+
+    const parsed: Partial<UserProfile> | undefined = hasWrapper
+      ? decoded.profile
+      : decoded;
     if (parsed && parsed.id === uid && typeof parsed.email === 'string') {
       return {
         id: parsed.id,

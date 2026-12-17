@@ -31,6 +31,7 @@ import { UserAvatar } from '../ui/UserAvatar';
 interface SettingsViewProps {
   currentUser: UserProfile;
   variants?: readonly ProductVariant[];
+  refreshNonce?: number;
   onLogout: () => void;
   onOpenAdmin?: () => void;
   onUserUpdated?: (user: UserProfile) => void;
@@ -46,6 +47,7 @@ function formatRoleLabel(role: UserRole): string {
 export function SettingsView({
   currentUser,
   variants = [],
+  refreshNonce = 0,
   onLogout,
   onOpenAdmin,
   onUserUpdated,
@@ -72,13 +74,13 @@ export function SettingsView({
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
-    void getPendingUsersCountForAdmin().then((count) => {
+    void getPendingUsersCountForAdmin(refreshNonce > 0).then((count) => {
       if (active) setPendingCount(count);
     });
     return () => {
       active = false;
     };
-  }, [isAdmin]);
+  }, [isAdmin, refreshNonce]);
 
   const filteredCatalog = useMemo(
     () => searchProductVariants(variants, variantSearch, 40),

@@ -68,7 +68,8 @@ async function resolveFirebaseUserPhotoUrl(
 export async function ensureFirebaseUserProfile(
   firebaseUser: User,
   overrideFullName?: string,
-  overridePhotoUrl?: string | null
+  overridePhotoUrl?: string | null,
+  options?: { forceRefresh?: boolean }
 ): Promise<UserProfile> {
   const userEmail = (firebaseUser.email ?? '').trim();
   const isPrimaryAdmin =
@@ -86,31 +87,50 @@ export async function ensureFirebaseUserProfile(
 
   const authPhotoUrl = await resolveFirebaseUserPhotoUrl(firebaseUser, overridePhotoUrl);
 
+  const cachedFreshProfile = readCachedUserProfile(firebaseUser.uid);
+  if (
+    !options?.forceRefresh &&
+    !overrideFullName &&
+    !overridePhotoUrl &&
+    cachedFreshProfile &&
+    cachedFreshProfile.approvalStatus === 'approved'
+  ) {
+    return {
+      ...cachedFreshProfile,
+      role: isPrimaryAdmin ? 'admin' : cachedFreshProfile.role,
+      canEditAll: isPrimaryAdmin ? true : cachedFreshProfile.canEditAll,
+      photoURL: authPhotoUrl ?? normalizePhotoUrl(cachedFreshProfile.photoURL) ?? null,
+    };
+  }
+
   const userPath = `users/${firebaseUser.uid}`;
   const userRef = doc(db, 'users', firebaseUser.uid);
 
   let snapData: DocumentData | undefined;
   let cachedSnapData: DocumentData | undefined;
-  try {
-    const cachedSnap = await getDocFromCache(userRef);
-    if (cachedSnap.exists()) {
-      cachedSnapData = cachedSnap.data();
+  if (!options?.forceRefresh) {
+    try {
+      const cachedSnap = await getDocFromCache(userRef);
+      if (cachedSnap.exists()) {
+        cachedSnapData = cachedSnap.data();
+      }
+    } catch {
+      // Not in Firestore IndexedDB cache yet
     }
-  } catch {
-    // Not in Firestore IndexedDB cache yet
   }
 
-  const cachedLocalProfile = readCachedUserProfile(firebaseUser.uid);
+  const cachedLocalProfile = readCachedUserProfile(firebaseUser.uid, { allowExpired: true });
   const hasFastFallback = Boolean(cachedSnapData || cachedLocalProfile || isPrimaryAdmin);
 
   try {
     const getPromise = getDoc(userRef);
-    const snap = hasFastFallback
-      ? await Promise.race([
-          getPromise,
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
-        ])
-      : await getPromise;
+    const snap =
+      !options?.forceRefresh && hasFastFallback
+        ? await Promise.race([
+            getPromise,
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+          ])
+        : await getPromise;
 
     if (snap) {
       snapData = snap.exists() ? snap.data() : undefined;

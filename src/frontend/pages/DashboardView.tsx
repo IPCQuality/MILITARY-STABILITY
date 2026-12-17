@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
 import {
-  CATEGORIES,
+  DASHBOARD_CATEGORIES,
   type CategoryType,
   type HandoverFormInput,
   type HandoverReport,
@@ -24,7 +24,7 @@ interface DashboardViewProps {
   onCreatePreset: (preset: Partial<HandoverFormInput>) => void;
 }
 
-const OTHER_CATEGORIES: CategoryType[] = CATEGORIES.filter(
+const OTHER_CATEGORIES: CategoryType[] = DASHBOARD_CATEGORIES.filter(
   (category) => category !== 'OVERHAUL'
 );
 
@@ -65,6 +65,13 @@ const CATEGORY_HEADER_STYLES: Record<
     addBtn:
       'bg-[#1D2C29]/75 hover:bg-[#15211F] text-[#F2F7F6] border border-[#47635F] dark:bg-[#273639] dark:hover:bg-[#324548] dark:text-[#D5E2E0] dark:border-[#3E5458]',
   },
+  'STABILITY RUTIN': {
+    headerBg: 'bg-[#115E46] dark:bg-[#122921] border border-[#0D4A37] dark:border-[#224A3B]',
+    titleText: 'text-[#F0FAF5] dark:text-[#8CD9BC]',
+    countText: 'text-[#C6EBD9] dark:text-[#6EC6A5]',
+    addBtn:
+      'bg-[#0D4A37]/75 hover:bg-[#093628] text-[#F0FAF5] border border-[#228566] dark:bg-[#193A2E] dark:hover:bg-[#214B3C] dark:text-[#8CD9BC] dark:border-[#2D624F]',
+  },
 };
 
 function formatDateDmy(dateStr: string): string {
@@ -98,11 +105,11 @@ export function DashboardView({
   const activeOtherCategories = OTHER_CATEGORIES.filter(
     (category) => grouped[category].length > 0
   );
-  const emptyCategories = CATEGORIES.filter(
+  const emptyCategories = DASHBOARD_CATEGORIES.filter(
     (category) => grouped[category].length === 0
   );
   const hasOverhaulActive = grouped['OVERHAUL'].length > 0;
-  const totalActiveMachines = CATEGORIES.reduce(
+  const totalActiveMachines = DASHBOARD_CATEGORIES.reduce(
     (sum, cat) => sum + grouped[cat].length,
     0
   );
@@ -189,7 +196,9 @@ export function DashboardView({
                       ? `Selesai (OK) · ${group.durationShifts} shift`
                       : 'Selesai (OK)'
                     : !group.hasStartedRepair
-                      ? 'Menunggu Perbaikan (OH)'
+                      ? category === 'OVERHAUL'
+                        ? 'OH'
+                        : 'Menunggu Perbaikan'
                       : `Berjalan · ${group.durationShifts} shift`}
                 </span>
               </div>
@@ -432,7 +441,7 @@ export function DashboardView({
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {CATEGORIES.map((category) => (
+            {DASHBOARD_CATEGORIES.map((category) => (
               <button
                 key={category}
                 type="button"

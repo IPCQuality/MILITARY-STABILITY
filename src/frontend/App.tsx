@@ -38,15 +38,17 @@ import {
   deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
+  loadDashboardReportsFirebase,
+  loadHistoryReportsCacheFirstFirebase,
   loadProductVariantsFirebase,
   normalizeApprovalStatus,
   normalizePhotoUrl,
   normalizeUserRole,
   PRIMARY_ADMIN_EMAIL,
   queryHistoryReportsFirebase,
+  saveRoutineEscalationFirebase,
   seedInitialVariantsToMasterData,
   signOutFirebase,
-  subscribeDashboardReportsFirebase,
   updateReportFirebase,
 } from '../backend/services';
 import { AuthView } from './pages/AuthView';
@@ -72,6 +74,7 @@ import {
 } from './hooks/useBodyScrollLock';
 import { useTheme } from './hooks/useTheme';
 import {
+  findMatchingEscalatedRoutineReport,
   formatDisplayDate,
   getCurrentShiftStatus,
   mapAuthErrorMessage,
@@ -82,6 +85,12 @@ import {
   getDashboardWindowStartDate,
   mergeReportsById,
 } from '../domain/handover/queryWindow';
+import {
+  clearAllPersistentCaches,
+  getBrowserLocalStorage,
+  removeReportFromPersistentCaches,
+  upsertReportsInPersistentCaches,
+} from '../domain/handover/reportCache';
 import {
   createHistoryEntry,
   isAppHistoryEntry,
@@ -129,6 +138,8 @@ export default function App() {
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
   const [checkingApproval, setCheckingApproval] = useState(false);
+  const [refreshingHeader, setRefreshingHeader] = useState(false);
+  const [viewRefreshNonce, setViewRefreshNonce] = useState(0);
   const [filterPanelOpen, setFilterPanelOpen] = useState(true);
   const inputScrollRef = useRef<HTMLDivElement | null>(null);
   const historySeqRef = useRef(0);
@@ -423,6 +434,7 @@ export default function App() {
       window.clearTimeout(initFallbackTimer);
 
       if (!firebaseUser) {
+        clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
         setDashboardReports([]);
         setHistoryReports([]);
@@ -479,9 +491,9 @@ export default function App() {
     };
   }, []);
 
-  // Dengarkan perubahan status persetujuan & role akun secara real-time
+  // Dengarkan perubahan status persetujuan hanya saat akun belum approved (hemat kuota baca setelah approved)
   useEffect(() => {
-    if (!authReady || !currentUser?.id) {
+    if (!authReady || !currentUser?.id || currentUser.approvalStatus === 'approved') {
       return;
     }
 
@@ -538,34 +550,43 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [authReady, currentUser?.id, currentUser?.email, currentUser?.fullName]);
+  }, [
+    authReady,
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    currentUser?.email,
+    currentUser?.fullName,
+  ]);
 
-  // Beranda: real-time listener dibatasi hanya 14 hari operasional terakhir (limit 200) agar kuota tetap hemat
-  useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
-      setDashboardReports([]);
-      setLoadingDashboard(false);
-      return;
-    }
-
-    setLoadingDashboard(true);
-    const windowStartDate = getDashboardWindowStartDate();
-    const unsubscribe = subscribeDashboardReportsFirebase(
-      windowStartDate,
-      (nextReports) => {
-        setDashboardReports(nextReports);
+  const refreshDashboard = useCallback(
+    async (forceRefresh = false): Promise<boolean> => {
+      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+        setDashboardReports([]);
         setLoadingDashboard(false);
-      },
-      (errMessage) => {
-        setLoadingDashboard(false);
-        showToast(false, errMessage);
+        return false;
       }
-    );
 
-    return () => {
-      unsubscribe();
-    };
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]);
+      setLoadingDashboard(true);
+      const windowStartDate = getDashboardWindowStartDate();
+      const res = await loadDashboardReportsFirebase({
+        windowStartDate,
+        forceRefresh,
+      });
+      setDashboardReports(res.reports);
+      setLoadingDashboard(false);
+      if (res.error) {
+        showToast(false, res.error);
+        return false;
+      }
+      return true;
+    },
+    [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]
+  );
+
+  // Beranda: cache-first 14 hari operasional terakhir (hemat token saat web dibuka; perbarui lewat tombol Refresh header)
+  useEffect(() => {
+    void refreshDashboard(false);
+  }, [refreshDashboard]);
 
   // Debounce kata kunci pencarian History (400ms) agar tidak memicu baca server berulang tiap ketikan
   useEffect(() => {
@@ -616,7 +637,7 @@ export default function App() {
     return '7 hari terakhir';
   }, [historyQueryPlan]);
 
-  // Riwayat: hanya dimuat saat tab History dibuka (default 7 hari terakhir, pencarian terarah, atau rentang filter user)
+  // Riwayat: cache-first (in-memory + localStorage 6 jam) sebelum membaca Firebase (default 7 hari terakhir, pencarian terarah, atau rentang filter)
   useEffect(() => {
     if (
       !authReady ||
@@ -638,13 +659,15 @@ export default function App() {
 
     let cancelled = false;
     setLoadingHistory(true);
-    void queryHistoryReportsFirebase({
+    void loadHistoryReportsCacheFirstFirebase({
+      cacheKey: historyQueryPlan.cacheKey,
       startDate: historyQueryPlan.startDate,
       endDate: historyQueryPlan.endDate,
       exactDate: historyQueryPlan.exactDate,
       machine: historyQueryPlan.machine,
       category: historyQueryPlan.category,
       limitCount: historyQueryPlan.limitCount,
+      forceRefresh: false,
     }).then((res) => {
       if (cancelled) return;
       setLoadingHistory(false);
@@ -784,6 +807,7 @@ export default function App() {
 
   async function handleLogout() {
     await signOutFirebase();
+    clearAllPersistentCaches(getBrowserLocalStorage());
     setCurrentUser(null);
     setDashboardReports([]);
     setHistoryReports([]);
@@ -803,7 +827,7 @@ export default function App() {
   }
 
   async function handleLoadMoreHistory() {
-    if (loadingMoreHistory || !historyHasMore || !historyCursor) return;
+    if (loadingMoreHistory || !historyHasMore) return;
     setLoadingMoreHistory(true);
     try {
       const res = await queryHistoryReportsFirebase({
@@ -812,7 +836,9 @@ export default function App() {
         exactDate: historyQueryPlan.exactDate,
         machine: historyQueryPlan.machine,
         category: historyQueryPlan.category,
-        limitCount: historyQueryPlan.limitCount,
+        limitCount: historyCursor
+          ? historyQueryPlan.limitCount
+          : historyReports.length + historyQueryPlan.limitCount,
         cursor: historyCursor,
       });
       if (res.error) {
@@ -840,12 +866,66 @@ export default function App() {
     setHistoryFilters(createDefaultHistoryFilters());
   }
 
+  function syncSavedReportsLocally(savedReports: readonly HandoverReport[]) {
+    if (savedReports.length === 0) return;
+    const windowStartDate = getDashboardWindowStartDate();
+    upsertReportsInPersistentCaches(
+      getBrowserLocalStorage(),
+      savedReports,
+      windowStartDate
+    );
+    const relevantDash = savedReports.filter((r) => r.reportDate >= windowStartDate);
+    if (relevantDash.length > 0) {
+      setDashboardReports((prev) => mergeReportsById(prev, relevantDash));
+    }
+    historyCacheRef.current.clear();
+    setHistoryReports((prev) =>
+      prev.length > 0 ? mergeReportsById(prev, savedReports) : prev
+    );
+  }
+
   async function handleSubmitReport(
     input: HandoverFormInput,
-    editingId: string | null
+    editingId: string | null,
+    options?: { escalatedInput?: HandoverFormInput | null }
   ): Promise<{ ok: boolean; error?: string }> {
     if (!currentUser) {
       return { ok: false, error: 'Sesi pengguna tidak ditemukan.' };
+    }
+
+    if (options?.escalatedInput) {
+      const existingIds = new Set(allKnownReports.map((r) => r.id));
+      const existingEscalatedReport = editingId
+        ? findMatchingEscalatedRoutineReport(allKnownReports, {
+            reportDate: input.reportDate,
+            shift: input.shift,
+            machine: input.machine,
+            excludeId: editingId,
+          })
+        : null;
+
+      const res = await saveRoutineEscalationFirebase({
+        routineInput: input,
+        escalatedInput: options.escalatedInput,
+        user: currentUser,
+        editingReport: editingId ? editingReport : null,
+        existingEscalatedReport,
+        existingIds,
+      });
+      if (res.error || !res.reports || res.reports.length === 0) {
+        showToast(false, res.error || 'Gagal menyimpan laporan Stability Rutin & Stability Tinggi.');
+        return { ok: false, error: res.error };
+      }
+
+      syncSavedReportsLocally(res.reports);
+      setEditingReport(null);
+      setFormPreset(null);
+      navigateBack('dashboard');
+      showToast(
+        true,
+        'Laporan STABILITY RUTIN & salinan STABILITY TINGGI berhasil disimpan.'
+      );
+      return { ok: true };
     }
 
     if (editingId) {
@@ -859,13 +939,7 @@ export default function App() {
         showToast(false, res.error || 'Gagal memperbarui laporan.');
         return { ok: false, error: res.error };
       }
-      const updatedReport = res.report;
-      historyCacheRef.current.clear();
-      setHistoryReports((prev) =>
-        prev.some((r) => r.id === updatedReport.id)
-          ? mergeReportsById(prev, [updatedReport])
-          : prev
-      );
+      syncSavedReportsLocally([res.report]);
       setEditingReport(null);
       setFormPreset(null);
       navigateBack('dashboard');
@@ -880,11 +954,7 @@ export default function App() {
       return { ok: false, error: res.error };
     }
 
-    const createdReport = res.report;
-    historyCacheRef.current.clear();
-    setHistoryReports((prev) =>
-      prev.length > 0 ? mergeReportsById(prev, [createdReport]) : prev
-    );
+    syncSavedReportsLocally([res.report]);
     setFormPreset(null);
     navigateBack('dashboard');
     showToast(true, 'Laporan handover berhasil disimpan.');
@@ -901,6 +971,8 @@ export default function App() {
       showToast(false, res.error || 'Gagal menghapus laporan.');
       return;
     }
+    const windowStartDate = getDashboardWindowStartDate();
+    removeReportFromPersistentCaches(getBrowserLocalStorage(), reportId, windowStartDate);
     historyCacheRef.current.clear();
     setDashboardReports((prev) => prev.filter((r) => r.id !== reportId));
     setHistoryReports((prev) => prev.filter((r) => r.id !== reportId));
@@ -926,7 +998,10 @@ export default function App() {
       return { ok: false, error: res.error };
     }
 
-    historyCacheRef.current.clear();
+    syncSavedReportsLocally(res.reports);
+    if ((res.summary?.deletedCount ?? 0) > 0) {
+      void refreshDashboard(true);
+    }
     const summary = res.summary;
     const summaryParts: string[] = [];
     if (summary) {
@@ -951,6 +1026,77 @@ export default function App() {
         : `${res.reports.length} laporan harian berhasil dirilis dan disinkronkan.`
     );
     return { ok: true };
+  }
+
+  async function handleHeaderRefresh() {
+    if (refreshingHeader || !currentUser || currentUser.approvalStatus !== 'approved') {
+      return;
+    }
+    setRefreshingHeader(true);
+    try {
+      let ok = true;
+      if (auth.currentUser) {
+        try {
+          const freshProfile = await ensureFirebaseUserProfile(
+            auth.currentUser,
+            undefined,
+            undefined,
+            { forceRefresh: true }
+          );
+          setCurrentUser(freshProfile);
+        } catch {
+          // Abaikan error sync profil jika offline; fokus pada data halaman aktif
+        }
+      }
+
+      if (activeNav === 'dashboard') {
+        ok = await refreshDashboard(true);
+      } else if (activeNav === 'history') {
+        historyCacheRef.current.delete(historyQueryPlan.cacheKey);
+        const res = await loadHistoryReportsCacheFirstFirebase({
+          cacheKey: historyQueryPlan.cacheKey,
+          startDate: historyQueryPlan.startDate,
+          endDate: historyQueryPlan.endDate,
+          exactDate: historyQueryPlan.exactDate,
+          machine: historyQueryPlan.machine,
+          category: historyQueryPlan.category,
+          limitCount: historyQueryPlan.limitCount,
+          forceRefresh: true,
+        });
+        if (res.error) {
+          ok = false;
+          showToast(false, res.error);
+        } else {
+          setHistoryReports(res.reports);
+          setHistoryCursor(res.lastDoc);
+          setHistoryHasMore(res.hasMore);
+          historyCacheRef.current.set(historyQueryPlan.cacheKey, {
+            reports: res.reports,
+            lastDoc: res.lastDoc,
+            hasMore: res.hasMore,
+          });
+        }
+      } else if (activeNav === 'input') {
+        const [dashOk] = await Promise.all([
+          refreshDashboard(true),
+          refreshVariants(true),
+        ]);
+        ok = dashOk;
+      } else if (activeNav === 'export') {
+        setViewRefreshNonce((prev) => prev + 1);
+      } else if (activeNav === 'settings') {
+        await refreshVariants(true);
+        setViewRefreshNonce((prev) => prev + 1);
+      } else if (activeNav === 'admin') {
+        setViewRefreshNonce((prev) => prev + 1);
+      }
+
+      if (ok && activeNav !== 'export') {
+        showToast(true, 'Data terbaru berhasil dimuat dari server.');
+      }
+    } finally {
+      setRefreshingHeader(false);
+    }
   }
 
   const navigateBack = useCallback((fallbackNav: NavSection = 'dashboard') => {
@@ -1365,6 +1511,21 @@ export default function App() {
             )}
             <button
               type="button"
+              onClick={() => void handleHeaderRefresh()}
+              disabled={refreshingHeader}
+              aria-label="Muat ulang data terbaru"
+              title="Muat ulang data terbaru dari server"
+              data-testid="header-refresh-btn"
+              className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover disabled:opacity-60 text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
+            >
+              <RefreshCw
+                className={`w-4 h-4 text-accent-text ${
+                  refreshingHeader ? 'animate-spin' : ''
+                }`}
+              />
+            </button>
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
               title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
@@ -1502,6 +1663,7 @@ export default function App() {
                 <ExportView
                   reports={allKnownReports}
                   showFilterFields={filterPanelOpen}
+                  refreshNonce={viewRefreshNonce}
                   onRefreshReports={(nextReports) =>
                     setHistoryReports((prev) => mergeReportsById(prev, nextReports))
                   }
@@ -1515,6 +1677,7 @@ export default function App() {
               <SettingsView
                 currentUser={currentUser}
                 variants={masterVariants}
+                refreshNonce={viewRefreshNonce}
                 onLogout={handleLogout}
                 onUserUpdated={setCurrentUser}
                 onVariantsChanged={() => {
@@ -1534,7 +1697,10 @@ export default function App() {
 
           {activeNav === 'admin' && (
             <div key="view-admin" className="animate-view-enter">
-              <AdminView currentUser={currentUser} />
+              <AdminView
+                currentUser={currentUser}
+                refreshNonce={viewRefreshNonce}
+              />
             </div>
           )}
         </main>
