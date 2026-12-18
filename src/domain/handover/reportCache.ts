@@ -1,5 +1,10 @@
 import type { HandoverReport, UserProfile } from '../../shared/types/handover';
-import { mergeReportsById } from './queryWindow';
+import {
+  isExportFilterCoveredByFetchedRange,
+  isReportInExportWindow,
+  mergeReportsById,
+  type ExportQueryWindow,
+} from './queryWindow';
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -7,12 +12,20 @@ export interface StorageLike {
   removeItem(key: string): void;
 }
 
-export const REPORT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
+export const REPORT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam (Riwayat/Ekspor/Admin)
+export const DASHBOARD_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit (Beranda agar cepat sinkron antar user)
 export const DASHBOARD_CACHE_KEY = 'ms_dashboard_reports_cache_v1';
 export const HISTORY_CACHE_KEY = 'ms_history_reports_cache_v1';
+export const EXPORT_CACHE_KEY = 'ms_export_reports_cache_v1';
 export const ADMIN_USERS_CACHE_KEY = 'ms_admin_users_cache_v1';
 export const ADMIN_PENDING_COUNT_CACHE_KEY = 'ms_admin_pending_count_v1';
 export const MAX_HISTORY_CACHE_ENTRIES = 8;
+
+export interface ExportCachePayload {
+  savedAt: number;
+  window: ExportQueryWindow;
+  reports: HandoverReport[];
+}
 
 export interface DashboardCachePayload {
   savedAt: number;
@@ -62,7 +75,7 @@ export function readDashboardCache(
     if (parsed.windowStartDate !== windowStartDate) {
       return null;
     }
-    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+    if (!options?.allowExpired && nowMs - parsed.savedAt > DASHBOARD_CACHE_TTL_MS) {
       return null;
     }
     return parsed.reports;
@@ -87,6 +100,76 @@ export function writeDashboardCache(
     storage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(payload));
   } catch {
     // Abaikan kuota storage browser
+  }
+}
+
+export function readExportCache(
+  storage: StorageLike | null,
+  draftWindow?: ExportQueryWindow,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): ExportCachePayload | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(EXPORT_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ExportCachePayload>;
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !parsed.window ||
+      typeof parsed.window.startDate !== 'string' ||
+      typeof parsed.window.endDate !== 'string' ||
+      typeof parsed.window.machine !== 'string' ||
+      typeof parsed.window.category !== 'string' ||
+      !Array.isArray(parsed.reports)
+    ) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    if (
+      draftWindow &&
+      !isExportFilterCoveredByFetchedRange(draftWindow, parsed.window, parsed.reports.length)
+    ) {
+      return null;
+    }
+    return {
+      savedAt: parsed.savedAt,
+      window: parsed.window,
+      reports: parsed.reports,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeExportCache(
+  storage: StorageLike | null,
+  window: ExportQueryWindow,
+  reports: readonly HandoverReport[],
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    const payload: ExportCachePayload = {
+      savedAt: nowMs,
+      window,
+      reports: [...reports],
+    };
+    storage.setItem(EXPORT_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Abaikan kuota storage browser
+  }
+}
+
+export function clearExportCache(storage: StorageLike | null): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(EXPORT_CACHE_KEY);
+  } catch {
+    // Abaikan
   }
 }
 
@@ -249,6 +332,31 @@ export function upsertReportsInPersistentCaches(
       writeHistoryStore(storage, updatedEntries);
     }
   }
+
+  const existingExport = readExportCache(storage, undefined, {
+    nowMs,
+    allowExpired: true,
+  });
+  if (existingExport) {
+    const updatedIds = existingExport.reports.map((rep) => {
+      const replacement = incomingReports.find((inc) => inc.id === rep.id);
+      return replacement ?? rep;
+    });
+    const matchingNew = incomingReports.filter((inc) =>
+      isReportInExportWindow(inc, existingExport.window)
+    );
+    const changed =
+      matchingNew.length > 0 ||
+      updatedIds.some((r, idx) => r !== existingExport.reports[idx]);
+    if (changed) {
+      writeExportCache(
+        storage,
+        existingExport.window,
+        mergeReportsById(updatedIds, matchingNew),
+        nowMs
+      );
+    }
+  }
 }
 
 export function removeReportFromPersistentCaches(
@@ -280,6 +388,17 @@ export function removeReportFromPersistentCaches(
     }));
     writeHistoryStore(storage, nextEntries);
   }
+
+  const existingExport = readExportCache(storage, undefined, {
+    nowMs,
+    allowExpired: true,
+  });
+  if (existingExport) {
+    const nextReports = existingExport.reports.filter((r) => r.id !== reportId);
+    if (nextReports.length !== existingExport.reports.length) {
+      writeExportCache(storage, existingExport.window, nextReports, nowMs);
+    }
+  }
 }
 
 export function clearAllPersistentCaches(storage: StorageLike | null): void {
@@ -287,6 +406,7 @@ export function clearAllPersistentCaches(storage: StorageLike | null): void {
   for (const key of [
     DASHBOARD_CACHE_KEY,
     HISTORY_CACHE_KEY,
+    EXPORT_CACHE_KEY,
     ADMIN_USERS_CACHE_KEY,
     ADMIN_PENDING_COUNT_CACHE_KEY,
   ]) {

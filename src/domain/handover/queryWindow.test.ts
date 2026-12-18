@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { HandoverReport, HistoryFilters } from '../../shared/types/handover';
 import {
+  areExportWindowsEqual,
+  areReportListsEquivalent,
   buildHistoryQueryPlan,
   createDefaultHistoryFilters,
   DASHBOARD_QUERY_LIMIT,
@@ -11,12 +13,15 @@ import {
   getDashboardWindowStartDate,
   getExportDefaultDateRange,
   getHistoryDefaultDateRange,
+  getRecentDashboardSyncStartDate,
   HISTORY_DATE_RANGE_LIMIT,
   HISTORY_DEFAULT_DAYS,
   HISTORY_QUERY_LIMIT,
   HISTORY_SEARCH_LIMIT,
   isExportFilterCoveredByFetchedRange,
+  isReportInExportWindow,
   mergeReportsById,
+  reconcileRecentDashboardDelta,
   resolveMachineFromKeyword,
 } from './queryWindow';
 
@@ -35,6 +40,7 @@ test('getDashboardWindowStartDate, getHistoryDefaultDateRange, dan getExportDefa
   assert.equal(EXPORT_DEFAULT_DAYS, 30);
   assert.equal(EXPORT_QUERY_LIMIT, 250);
   assert.equal(dashStart, '2026-12-09');
+  assert.equal(getRecentDashboardSyncStartDate(noon), '2026-12-14');
   assert.equal(histRange.startDate, '2026-12-09');
   assert.equal(histRange.endDate, '2026-12-15');
   assert.equal(exportRange.startDate, '2026-11-16');
@@ -47,7 +53,7 @@ test('getDashboardWindowStartDate, getHistoryDefaultDateRange, dan getExportDefa
   assert.equal(preDawnRange.startDate, '2026-12-08');
 });
 
-test('isExportFilterCoveredByFetchedRange mendeteksi kapan filter Export cukup disaring di memori', () => {
+test('isExportFilterCoveredByFetchedRange & areExportWindowsEqual mendeteksi cache hit dan kebutuhan terapkan filter ulang', () => {
   const fetched = {
     startDate: '2026-11-16',
     endDate: '2026-12-15',
@@ -56,19 +62,32 @@ test('isExportFilterCoveredByFetchedRange mendeteksi kapan filter Export cukup d
   };
 
   assert.equal(isExportFilterCoveredByFetchedRange(fetched, null), false);
-  // Rentang lebih sempit & filter mesin/kategori lebih spesifik -> covered (0 read)
+  assert.equal(areExportWindowsEqual(fetched, null), false);
+  assert.equal(areExportWindowsEqual(fetched, { ...fetched }), true);
   assert.equal(
-    isExportFilterCoveredByFetchedRange(
-      {
-        startDate: '2026-12-01',
-        endDate: '2026-12-15',
-        machine: 'AST 20-16L',
-        category: 'OVERHAUL',
-      },
-      fetched
-    ),
+    areExportWindowsEqual(fetched, { ...fetched, category: 'OVERHAUL' }),
+    false
+  );
+
+  // Rentang lebih sempit & filter mesin/kategori lebih spesifik -> covered (0 read) bila tidak terpotong limit
+  const narrowed = {
+    startDate: '2026-12-01',
+    endDate: '2026-12-15',
+    machine: 'AST 20-16L',
+    category: 'OVERHAUL' as const,
+  };
+  assert.equal(isExportFilterCoveredByFetchedRange(narrowed, fetched, 40), true);
+
+  // Bila snapshot sebelumnya menyentuh EXPORT_QUERY_LIMIT (terpotong), mempersempit filter wajib fetch ulang agar lengkap
+  assert.equal(
+    isExportFilterCoveredByFetchedRange(narrowed, fetched, EXPORT_QUERY_LIMIT),
+    false
+  );
+  assert.equal(
+    isExportFilterCoveredByFetchedRange(fetched, fetched, EXPORT_QUERY_LIMIT),
     true
   );
+
   // Rentang tanggal diperluas ke belakang -> butuh fetch server
   assert.equal(
     isExportFilterCoveredByFetchedRange(
@@ -93,6 +112,30 @@ test('isExportFilterCoveredByFetchedRange mendeteksi kapan filter Export cukup d
       },
       { ...fetched, category: 'OVERHAUL' }
     ),
+    false
+  );
+
+  // Validasi pencocokan laporan ke jendela Ekspor
+  const sample: HandoverReport = {
+    id: 'AST2016L_080000_10122026',
+    reportDate: '2026-12-10',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 20-16L',
+    information: 'Uji',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: false,
+    createdBy: 'u1',
+    createdByName: 'A',
+    updatedBy: 'u1',
+    updatedByName: 'A',
+    createdAt: '2026-12-10T01:00:00.000Z',
+    updatedAt: '2026-12-10T01:00:00.000Z',
+  };
+  assert.equal(isReportInExportWindow(sample, narrowed), true);
+  assert.equal(
+    isReportInExportWindow({ ...sample, category: 'CASE PERBAIKAN PART' }, narrowed),
     false
   );
 });
@@ -180,4 +223,82 @@ test('mergeReportsById menggabungkan dan mengurutkan laporan terbaru tanpa dupli
   assert.equal(merged.length, 2);
   assert.equal(merged[0].id, 'AST-51-16L_100000_15122026');
   assert.equal(merged[1].information, 'Baru');
+});
+
+test('reconcileRecentDashboardDelta menjaga histori 7 hari, menyinkronkan penghapusan 2 hari terakhir, dan mendeteksi kesamaan daftar', () => {
+  const base: Omit<HandoverReport, 'id' | 'reportDate' | 'information'> = {
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST 50-16L',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: false,
+    createdBy: 'u1',
+    createdByName: 'A',
+    updatedBy: 'u1',
+    updatedByName: 'A',
+    createdAt: '2026-12-14T08:00:00.000Z',
+    updatedAt: '2026-12-14T08:00:00.000Z',
+  };
+
+  const olderInWindow: HandoverReport = {
+    ...base,
+    id: 'rep-older-in-window',
+    reportDate: '2026-12-11',
+    information: 'Lama dalam jendela 7 hari',
+  };
+  const expiredOutOfWindow: HandoverReport = {
+    ...base,
+    id: 'rep-out-of-window',
+    reportDate: '2026-12-07',
+    information: 'Kadaluarsa di luar 7 hari',
+  };
+  const deletedOnServerRecent: HandoverReport = {
+    ...base,
+    id: 'rep-deleted-recent',
+    reportDate: '2026-12-15',
+    information: 'Sudah dihapus user lain',
+  };
+  const incomingNewRecent: HandoverReport = {
+    ...base,
+    id: 'rep-new-recent',
+    reportDate: '2026-12-15',
+    information: 'Baru dari user lain',
+    updatedAt: '2026-12-15T10:00:00.000Z',
+  };
+
+  const reconciled = reconcileRecentDashboardDelta(
+    [deletedOnServerRecent, olderInWindow, expiredOutOfWindow],
+    {
+      deltaReports: [incomingNewRecent],
+      recentStartDate: '2026-12-14',
+      windowStartDate: '2026-12-09',
+      canReconcileDeletions: true,
+    }
+  );
+
+  assert.deepEqual(
+    reconciled.map((r) => r.id),
+    ['rep-new-recent', 'rep-older-in-window']
+  );
+  assert.equal(areReportListsEquivalent(reconciled, [...reconciled]), true);
+  assert.equal(
+    areReportListsEquivalent(reconciled, [
+      { ...incomingNewRecent, information: 'Berubah' },
+      olderInWindow,
+    ]),
+    false
+  );
+
+  // Bila canReconcileDeletions = false (cache offline / penuh limit), laporan lama tetap dipertahankan
+  const offlineMerged = reconcileRecentDashboardDelta(
+    [deletedOnServerRecent, olderInWindow],
+    {
+      deltaReports: [incomingNewRecent],
+      recentStartDate: '2026-12-14',
+      windowStartDate: '2026-12-09',
+      canReconcileDeletions: false,
+    }
+  );
+  assert.equal(offlineMerged.length, 3);
 });

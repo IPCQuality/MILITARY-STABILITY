@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import type { HandoverReport } from '../../shared/types/handover';
 import {
   clearAllPersistentCaches,
+  clearExportCache,
+  DASHBOARD_CACHE_TTL_MS,
   MAX_HISTORY_CACHE_ENTRIES,
   readAdminPendingCountCache,
   readAdminUsersCache,
   readDashboardCache,
+  readExportCache,
   readHistoryCacheEntry,
   removeReportFromPersistentCaches,
   REPORT_CACHE_TTL_MS,
@@ -14,6 +17,7 @@ import {
   writeAdminPendingCountCache,
   writeAdminUsersCache,
   writeDashboardCache,
+  writeExportCache,
   writeHistoryCacheEntry,
   type StorageLike,
 } from './reportCache';
@@ -71,16 +75,16 @@ test('Dashboard persistent cache menyimpan, memvalidasi jendela tanggal & TTL, s
     null
   );
 
-  // Lewat TTL dianggap kadaluarsa (kecuali allowExpired: true)
+  // Lewat TTL 2 menit Beranda dianggap kadaluarsa (kecuali allowExpired: true)
   assert.equal(
     readDashboardCache(storage, '2026-12-03', {
-      nowMs: baseNow + REPORT_CACHE_TTL_MS + 1,
+      nowMs: baseNow + DASHBOARD_CACHE_TTL_MS + 1,
     }),
     null
   );
   assert.equal(
     readDashboardCache(storage, '2026-12-03', {
-      nowMs: baseNow + REPORT_CACHE_TTL_MS + 1,
+      nowMs: baseNow + DASHBOARD_CACHE_TTL_MS + 1,
       allowExpired: true,
     })?.length,
     1
@@ -237,4 +241,70 @@ test('Admin user cache & clearAllPersistentCaches bekerja bersih dan terisolasi 
   assert.equal(readAdminPendingCountCache(storage, { nowMs: baseNow + 1000 }), null);
   assert.equal(readAdminUsersCache(storage, { nowMs: baseNow + 1000 }), null);
   assert.equal(readDashboardCache(storage, '2026-12-03', { nowMs: baseNow + 1000 }), null);
+  assert.equal(readExportCache(storage, undefined, { nowMs: baseNow + 1000 }), null);
+});
+
+test('Export persistent cache memvalidasi cakupan filter, menyinkronkan simpan/hapus, dan menghormati TTL', () => {
+  const storage = createMemoryStorage();
+  const baseNow = 1_700_000_000_000;
+  const broadWindow = {
+    startDate: '2026-11-16',
+    endDate: '2026-12-16',
+    machine: 'ALL',
+    category: 'ALL' as const,
+  };
+  const r1 = makeReport({ id: 'exp-1', reportDate: '2026-12-15' });
+  writeExportCache(storage, broadWindow, [r1], baseNow);
+
+  // Filter lebih sempit tetap terkena cache (0 read)
+  const hitNarrow = readExportCache(
+    storage,
+    {
+      startDate: '2026-12-01',
+      endDate: '2026-12-16',
+      machine: 'AST 20-16L',
+      category: 'OVERHAUL',
+    },
+    { nowMs: baseNow + 60_000 }
+  );
+  assert.equal(hitNarrow?.reports.length, 1);
+
+  // Filter di luar cakupan tanggal -> miss
+  assert.equal(
+    readExportCache(
+      storage,
+      { ...broadWindow, startDate: '2026-11-01' },
+      { nowMs: baseNow + 60_000 }
+    ),
+    null
+  );
+
+  // Laporan baru dalam jendela Ekspor otomatis tersinkron ke cache Ekspor
+  const r2 = makeReport({ id: 'exp-2', reportDate: '2026-12-16' });
+  upsertReportsInPersistentCaches(storage, [r2], '2026-12-10', baseNow + 120_000);
+  const afterUpsert = readExportCache(storage, broadWindow, {
+    nowMs: baseNow + 130_000,
+  });
+  assert.equal(afterUpsert?.reports.length, 2);
+
+  // Hapus laporan ikut menghapus dari cache Ekspor
+  removeReportFromPersistentCaches(storage, 'exp-1', '2026-12-10', baseNow + 140_000);
+  const afterDelete = readExportCache(storage, broadWindow, {
+    nowMs: baseNow + 150_000,
+  });
+  assert.equal(afterDelete?.reports.length, 1);
+  assert.equal(afterDelete?.reports[0].id, 'exp-2');
+
+  // Lewat TTL (dihitung dari pembaruan terakhir baseNow + 140_000) -> miss, clearExportCache -> null
+  assert.equal(
+    readExportCache(storage, broadWindow, {
+      nowMs: baseNow + 140_000 + REPORT_CACHE_TTL_MS + 1,
+    }),
+    null
+  );
+  clearExportCache(storage);
+  assert.equal(
+    readExportCache(storage, undefined, { nowMs: baseNow + 160_000, allowExpired: true }),
+    null
+  );
 });

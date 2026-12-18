@@ -39,6 +39,7 @@ import {
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
   loadDashboardReportsFirebase,
+  loadExportReportsCacheFirstFirebase,
   loadHistoryReportsCacheFirstFirebase,
   loadProductVariantsFirebase,
   normalizeApprovalStatus,
@@ -49,6 +50,7 @@ import {
   saveRoutineEscalationFirebase,
   seedInitialVariantsToMasterData,
   signOutFirebase,
+  subscribeRecentDashboardDeltaFirebase,
   updateReportFirebase,
 } from '../backend/services';
 import { AuthView } from './pages/AuthView';
@@ -78,20 +80,30 @@ import {
   findMatchingEscalatedRoutineReport,
   formatDisplayDate,
   getCurrentShiftStatus,
+  getOperationalDateString,
   mapAuthErrorMessage,
 } from '../domain/handover/handoverLogic';
 import {
+  areReportListsEquivalent,
   buildHistoryQueryPlan,
   createDefaultHistoryFilters,
   getDashboardWindowStartDate,
+  getExportDefaultDateRange,
+  getRecentDashboardSyncStartDate,
+  isExportFilterCoveredByFetchedRange,
+  isReportInExportWindow,
   mergeReportsById,
+  reconcileRecentDashboardDelta,
+  type ExportQueryWindow,
 } from '../domain/handover/queryWindow';
 import {
   clearAllPersistentCaches,
+  clearExportCache,
   doesReportMatchCachedHistoryKey,
   getBrowserLocalStorage,
   removeReportFromPersistentCaches,
   upsertReportsInPersistentCaches,
+  writeDashboardCache,
 } from '../domain/handover/reportCache';
 import {
   createHistoryEntry,
@@ -138,6 +150,23 @@ export default function App() {
   const [appliedHistoryFilters, setAppliedHistoryFilters] = useState<HistoryFilters>(() =>
     createDefaultHistoryFilters()
   );
+  const [exportFilters, setExportFilters] = useState<ExportQueryWindow>(() => ({
+    ...getExportDefaultDateRange(),
+    machine: 'ALL',
+    category: 'ALL',
+  }));
+  const [exportAppliedWindow, setExportAppliedWindow] = useState<ExportQueryWindow | null>(
+    null
+  );
+  const [exportSnapshot, setExportSnapshot] = useState<{
+    window: ExportQueryWindow;
+    reports: HandoverReport[];
+  } | null>(null);
+  const [loadingExport, setLoadingExport] = useState(false);
+  const [exportStatusMsg, setExportStatusMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const [headerNow, setHeaderNow] = useState(() => new Date());
@@ -587,10 +616,60 @@ export default function App() {
     [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]
   );
 
-  // Beranda: cache-first 7 hari operasional terakhir (hemat token saat web dibuka; perbarui lewat tombol Refresh header)
+  const operationalToday = getOperationalDateString(headerNow);
+
+  // Beranda: cache-first 2 menit untuk jendela 7 hari operasional terakhir
   useEffect(() => {
     void refreshDashboard(false);
-  }, [refreshDashboard]);
+  }, [refreshDashboard, operationalToday]);
+
+  // Sinkronisasi real-time ringan khusus 2 hari operasional terakhir (kemarin & hari ini) agar semua user melihat data Beranda yang sama
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      return;
+    }
+
+    const recentStartDate = getRecentDashboardSyncStartDate();
+    const windowStartDate = getDashboardWindowStartDate();
+    const unsubscribe = subscribeRecentDashboardDeltaFirebase(
+      recentStartDate,
+      ({ reports: deltaReports, canReconcileDeletions }) => {
+        setDashboardReports((prev) => {
+          const next = reconcileRecentDashboardDelta(prev, {
+            deltaReports,
+            recentStartDate,
+            windowStartDate,
+            canReconcileDeletions,
+          });
+          if (areReportListsEquivalent(prev, next)) {
+            return prev;
+          }
+          writeDashboardCache(getBrowserLocalStorage(), windowStartDate, next);
+          return next;
+        });
+      }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, operationalToday]);
+
+  // Perbarui jendela 7 hari Beranda saat tab dibuka kembali jika cache 2 menit sudah kedaluwarsa
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      return;
+    }
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && activeNavRef.current === 'dashboard') {
+        void refreshDashboard(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, refreshDashboard]);
 
   const historyQueryPlan = useMemo(
     () => buildHistoryQueryPlan(appliedHistoryFilters),
@@ -802,6 +881,9 @@ export default function App() {
     historyCacheRef.current.clear();
     setHistoryCursor(null);
     setHistoryHasMore(false);
+    setExportSnapshot(null);
+    setExportAppliedWindow(null);
+    setExportStatusMsg(null);
     variantsLoadedRef.current = false;
     setMasterVariants([]);
     setEditingReport(null);
@@ -870,6 +952,62 @@ export default function App() {
     setAppliedHistoryFilters(defaults);
   }
 
+  async function handleApplyExportFilters(forceRefresh = false): Promise<boolean> {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      return false;
+    }
+    const targetWindow = { ...exportFilters };
+
+    if (
+      !forceRefresh &&
+      exportSnapshot &&
+      isExportFilterCoveredByFetchedRange(
+        targetWindow,
+        exportSnapshot.window,
+        exportSnapshot.reports.length
+      )
+    ) {
+      setExportAppliedWindow(targetWindow);
+      setExportStatusMsg(null);
+      return true;
+    }
+
+    setLoadingExport(true);
+    setExportStatusMsg(null);
+    try {
+      const res = await loadExportReportsCacheFirstFirebase({
+        window: targetWindow,
+        forceRefresh,
+      });
+      if (res.error) {
+        setExportStatusMsg({ ok: false, text: res.error });
+        return false;
+      }
+      setExportSnapshot({ window: res.fetchedWindow, reports: res.reports });
+      setExportAppliedWindow(targetWindow);
+      if (forceRefresh) {
+        setExportStatusMsg({
+          ok: true,
+          text: 'Data ekspor terbaru berhasil dimuat dari server.',
+        });
+      }
+      return true;
+    } finally {
+      setLoadingExport(false);
+    }
+  }
+
+  function handleResetExportFilters() {
+    const defaultRange = getExportDefaultDateRange();
+    setExportFilters({
+      ...defaultRange,
+      machine: 'ALL',
+      category: 'ALL',
+    });
+    setExportAppliedWindow(null);
+    setExportStatusMsg(null);
+  }
+
   function syncSavedReportsLocally(savedReports: readonly HandoverReport[]) {
     if (savedReports.length === 0) return;
     const windowStartDate = getDashboardWindowStartDate();
@@ -903,6 +1041,24 @@ export default function App() {
     setHistoryReports((prev) =>
       prev.length > 0 ? mergeReportsById(prev, savedReports) : prev
     );
+    setExportSnapshot((prev) => {
+      if (!prev) return prev;
+      const updatedExisting = prev.reports.map((rep) => {
+        const replacement = savedReports.find((inc) => inc.id === rep.id);
+        return replacement ?? rep;
+      });
+      const matchingNew = savedReports.filter((inc) =>
+        isReportInExportWindow(inc, prev.window)
+      );
+      const changed =
+        matchingNew.length > 0 ||
+        updatedExisting.some((rep, idx) => rep !== prev.reports[idx]);
+      if (!changed) return prev;
+      return {
+        ...prev,
+        reports: mergeReportsById(updatedExisting, matchingNew),
+      };
+    });
   }
 
   async function handleSubmitReport(
@@ -1019,6 +1175,9 @@ export default function App() {
     });
     setDashboardReports((prev) => prev.filter((r) => r.id !== reportId));
     setHistoryReports((prev) => prev.filter((r) => r.id !== reportId));
+    setExportSnapshot((prev) =>
+      prev ? { ...prev, reports: prev.reports.filter((r) => r.id !== reportId) } : prev
+    );
     setSelectedReport(null);
     showToast(true, 'Laporan berhasil dihapus.');
   }
@@ -1126,7 +1285,16 @@ export default function App() {
         ]);
         ok = dashOk;
       } else if (activeNav === 'export') {
-        setViewRefreshNonce((prev) => prev + 1);
+        if (exportAppliedWindow) {
+          ok = await handleApplyExportFilters(true);
+        } else {
+          setExportSnapshot(null);
+          clearExportCache(getBrowserLocalStorage());
+          showToast(
+            true,
+            'Cache ekspor dibersihkan. Klik Terapkan Filter untuk memuat data terbaru dari server.'
+          );
+        }
       } else if (activeNav === 'settings') {
         await refreshVariants(true);
         setViewRefreshNonce((prev) => prev + 1);
@@ -1706,12 +1874,19 @@ export default function App() {
                 }
               >
                 <ExportView
-                  reports={allKnownReports}
+                  filters={exportFilters}
+                  appliedWindow={exportAppliedWindow}
+                  exportReports={exportSnapshot?.reports ?? []}
+                  durationContextReports={allKnownReports}
+                  loading={loadingExport}
+                  statusMsg={exportStatusMsg}
                   showFilterFields={filterPanelOpen}
-                  refreshNonce={viewRefreshNonce}
-                  onRefreshReports={(nextReports) =>
-                    setHistoryReports((prev) => mergeReportsById(prev, nextReports))
-                  }
+                  onChangeFilters={setExportFilters}
+                  onApplyFilters={() => {
+                    void handleApplyExportFilters(false);
+                  }}
+                  onResetFilters={handleResetExportFilters}
+                  onSetStatusMsg={setExportStatusMsg}
                 />
               </Suspense>
             </div>

@@ -40,12 +40,18 @@ import {
   buildHandoverReportDocId,
   buildUpdateReportPayload,
 } from '../../domain/handover/reportPayload';
-import { DASHBOARD_QUERY_LIMIT } from '../../domain/handover/queryWindow';
+import {
+  DASHBOARD_QUERY_LIMIT,
+  EXPORT_QUERY_LIMIT,
+  type ExportQueryWindow,
+} from '../../domain/handover/queryWindow';
 import {
   getBrowserLocalStorage,
   readDashboardCache,
+  readExportCache,
   readHistoryCacheEntry,
   writeDashboardCache,
+  writeExportCache,
   writeHistoryCacheEntry,
 } from '../../domain/handover/reportCache';
 import {
@@ -229,6 +235,61 @@ export function subscribeDashboardReportsFirebase(
 }
 
 /**
+ * Listener ringan khusus sinkronisasi real-time antar-user di Beranda:
+ * hanya mendengarkan 2 hari operasional terakhir (kemarin & hari ini, limit 80)
+ * memakai indeks komposit yang sudah ada agar kuota tetap sangat hemat namun semua user selalu melihat data yang sama.
+ */
+export function subscribeRecentDashboardDeltaFirebase(
+  recentStartDate: string,
+  onDelta: (payload: {
+    reports: HandoverReport[];
+    recentStartDate: string;
+    canReconcileDeletions: boolean;
+  }) => void,
+  onError?: (message: string) => void
+): () => void {
+  const reportsPath = 'handover_reports';
+  const deltaQuery = query(
+    collection(db, reportsPath),
+    where('workspaceId', '==', WORKSPACE_ID),
+    where('reportDate', '>=', recentStartDate),
+    orderBy('reportDate', 'desc'),
+    limit(80)
+  );
+
+  let active = true;
+  const unsubscribe = onSnapshot(
+    deltaQuery,
+    (snapshot) => {
+      if (!active) return;
+      if (snapshot.metadata.fromCache && snapshot.empty) {
+        return;
+      }
+      const mapped = sortReportsNewestFirst(
+        snapshot.docs.map((d) => mapDocToReport(d.id, d.data()))
+      );
+      onDelta({
+        reports: mapped,
+        recentStartDate,
+        canReconcileDeletions: !snapshot.metadata.fromCache && snapshot.docs.length < 80,
+      });
+    },
+    (error) => {
+      if (!active) return;
+      if (isFirestoreOfflineError(error) || isMissingIndexError(error)) {
+        return;
+      }
+      onError?.(formatCaughtError(error, 'Sinkronisasi real-time Beranda terganggu.'));
+    }
+  );
+
+  return () => {
+    active = false;
+    unsubscribe();
+  };
+}
+
+/**
  * Cache-first loader untuk Beranda: membaca localStorage (dan cache IndexedDB Firestore jika ada)
  * sebelum mengambil dari server Firestore agar kuota baca hemat.
  */
@@ -254,21 +315,6 @@ export async function loadDashboardReportsFirebase(options: {
     orderBy('reportDate', 'desc'),
     limit(DASHBOARD_QUERY_LIMIT)
   );
-
-  if (!forceRefresh) {
-    try {
-      const sdkCacheSnap = await getDocsFromCache(primaryQuery);
-      if (!sdkCacheSnap.empty) {
-        const mapped = sortReportsNewestFirst(
-          sdkCacheSnap.docs.map((d) => mapDocToReport(d.id, d.data()))
-        );
-        writeDashboardCache(storage, windowStartDate, mapped);
-        return { reports: mapped, fromCache: true };
-      }
-    } catch {
-      // Cache SDK Firestore belum tersedia
-    }
-  }
 
   try {
     if (typeof navigator === 'undefined' || navigator.onLine !== false) {
@@ -550,6 +596,49 @@ export async function loadReportsFirebase(options?: {
   return {
     reports: res.reports,
     error: res.error,
+  };
+}
+
+export async function loadExportReportsCacheFirstFirebase(options: {
+  window: ExportQueryWindow;
+  forceRefresh?: boolean;
+}): Promise<{
+  reports: HandoverReport[];
+  fetchedWindow: ExportQueryWindow;
+  fromCache: boolean;
+  error?: string;
+}> {
+  const { window: targetWindow, forceRefresh = false } = options;
+  const storage = getBrowserLocalStorage();
+
+  if (!forceRefresh) {
+    const cached = readExportCache(storage, targetWindow);
+    if (cached) {
+      return {
+        reports: sortReportsNewestFirst(cached.reports),
+        fetchedWindow: cached.window,
+        fromCache: true,
+      };
+    }
+  }
+
+  const fresh = await loadReportsFirebase({
+    startDate: targetWindow.startDate || undefined,
+    endDate: targetWindow.endDate || undefined,
+    machine: targetWindow.machine,
+    category: targetWindow.category === 'ALL' ? undefined : targetWindow.category,
+    limitCount: EXPORT_QUERY_LIMIT,
+  });
+
+  if (!fresh.error) {
+    writeExportCache(storage, targetWindow, fresh.reports);
+  }
+
+  return {
+    reports: fresh.reports,
+    fetchedWindow: targetWindow,
+    fromCache: false,
+    error: fresh.error,
   };
 }
 

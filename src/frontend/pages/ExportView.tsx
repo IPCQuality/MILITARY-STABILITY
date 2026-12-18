@@ -1,10 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
-import type {
-  CategoryType,
-  HandoverReport,
-} from '../../shared/types/handover';
-import { loadReportsFirebase } from '../../backend/services';
+import type { HandoverReport } from '../../shared/types/handover';
 import {
   buildHandoverFilename,
   downloadHandoverExcel,
@@ -14,135 +10,81 @@ import {
   filterAndSortReports,
 } from '../../domain/handover/handoverLogic';
 import {
-  EXPORT_QUERY_LIMIT,
-  getExportDefaultDateRange,
-  isExportFilterCoveredByFetchedRange,
+  areExportWindowsEqual,
+  mergeReportsById,
   type ExportQueryWindow,
 } from '../../domain/handover/queryWindow';
 import { HandoverFilterBar, type UniformFilterPatch } from '../ui/HandoverFilterBar';
 
 interface ExportViewProps {
-  reports: HandoverReport[];
+  filters: ExportQueryWindow;
+  appliedWindow: ExportQueryWindow | null;
+  exportReports: HandoverReport[];
+  durationContextReports: HandoverReport[];
+  loading: boolean;
+  statusMsg: { ok: boolean; text: string } | null;
   showFilterFields?: boolean;
-  refreshNonce?: number;
-  onRefreshReports: (nextReports: HandoverReport[]) => void;
+  onChangeFilters: (next: ExportQueryWindow) => void;
+  onApplyFilters: () => void;
+  onResetFilters: () => void;
+  onSetStatusMsg: (msg: { ok: boolean; text: string } | null) => void;
 }
 
 export function ExportView({
-  reports,
+  filters,
+  appliedWindow,
+  exportReports,
+  durationContextReports,
+  loading,
+  statusMsg,
   showFilterFields = true,
-  refreshNonce = 0,
-  onRefreshReports,
+  onChangeFilters,
+  onApplyFilters,
+  onResetFilters,
+  onSetStatusMsg,
 }: ExportViewProps) {
-  const initialRange = useMemo(() => getExportDefaultDateRange(), []);
-  const [startDate, setStartDate] = useState(() => initialRange.startDate);
-  const [endDate, setEndDate] = useState(() => initialRange.endDate);
-  const [exportCategory, setExportCategory] = useState<CategoryType | 'ALL'>('ALL');
-  const [exportMachine, setExportMachine] = useState<string>('ALL');
-  const [loadingDirect, setLoadingDirect] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [hasFreshSnapshot, setHasFreshSnapshot] = useState(false);
-  const [fetchedWindow, setFetchedWindow] = useState<ExportQueryWindow | null>(null);
-  const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const onRefreshReportsRef = useRef(onRefreshReports);
-  onRefreshReportsRef.current = onRefreshReports;
-
-  const draftWindow = useMemo<ExportQueryWindow>(
-    () => ({
-      startDate,
-      endDate,
-      machine: exportMachine,
-      category: exportCategory,
-    }),
-    [startDate, endDate, exportMachine, exportCategory]
+  const isFilterApplied = useMemo(
+    () => areExportWindowsEqual(filters, appliedWindow),
+    [filters, appliedWindow]
   );
 
-  const draftWindowRef = useRef(draftWindow);
-  draftWindowRef.current = draftWindow;
-
-  const needsServerFetch = useMemo(
-    () => !hasFreshSnapshot || !isExportFilterCoveredByFetchedRange(draftWindow, fetchedWindow),
-    [hasFreshSnapshot, draftWindow, fetchedWindow]
+  const filterBarReports = useMemo(
+    () => mergeReportsById(durationContextReports, exportReports),
+    [durationContextReports, exportReports]
   );
 
-  async function fetchServerExportReports(
-    targetWindow: ExportQueryWindow,
-    options?: { notifyOnSuccess?: boolean }
-  ) {
-    setLoadingDirect(true);
-    try {
-      const fresh = await loadReportsFirebase({
-        startDate: targetWindow.startDate || undefined,
-        endDate: targetWindow.endDate || undefined,
-        machine: targetWindow.machine,
-        category: targetWindow.category === 'ALL' ? undefined : targetWindow.category,
-        limitCount: EXPORT_QUERY_LIMIT,
-      });
-      if (fresh.error) {
-        setStatusMsg({ ok: false, text: fresh.error });
-        return fresh;
-      }
-      setFetchedWindow(targetWindow);
-      setHasFreshSnapshot(true);
-      onRefreshReportsRef.current(fresh.reports);
-      if (options?.notifyOnSuccess) {
-        setStatusMsg({ ok: true, text: 'Data ekspor terbaru berhasil dimuat dari server.' });
-      }
-      return fresh;
-    } finally {
-      setLoadingDirect(false);
-    }
-  }
+  const durationPool = useMemo(
+    () => mergeReportsById(durationContextReports, exportReports),
+    [durationContextReports, exportReports]
+  );
 
-  // Halaman Ekspor mengambil snapshot 30 hari terakhir saat dibuka / tombol Refresh header ditekan;
-  // perubahan filter selanjutnya difilter di memori selama masih tercakup rentang yang sudah dimuat.
-  useEffect(() => {
-    let cancelled = false;
-    const targetWindow = draftWindowRef.current;
-    setLoadingDirect(true);
-    void loadReportsFirebase({
-      startDate: targetWindow.startDate || undefined,
-      endDate: targetWindow.endDate || undefined,
-      machine: targetWindow.machine,
-      category: targetWindow.category === 'ALL' ? undefined : targetWindow.category,
-      limitCount: EXPORT_QUERY_LIMIT,
-    }).then((fresh) => {
-      if (cancelled) return;
-      setLoadingDirect(false);
-      if (fresh.error) {
-        setStatusMsg({ ok: false, text: fresh.error });
-        return;
-      }
-      setFetchedWindow(targetWindow);
-      setHasFreshSnapshot(true);
-      onRefreshReportsRef.current(fresh.reports);
-      if (refreshNonce > 0) {
-        setStatusMsg({ ok: true, text: 'Data ekspor terbaru berhasil dimuat dari server.' });
-      }
+  const allDurations = useMemo(() => computeCaseDurations(durationPool), [durationPool]);
+
+  const previewRows = useMemo(() => {
+    if (!isFilterApplied) return [];
+    return filterAndSortReports(exportReports, {
+      date: '',
+      startDate: filters.startDate,
+      endDate: filters.endDate,
+      shift: 'ALL',
+      category: filters.category,
+      machine: filters.machine,
+      keyword: '',
     });
-    return () => {
-      cancelled = true;
-    };
-  }, [refreshNonce]);
-
-  const allDurations = useMemo(() => computeCaseDurations(reports), [reports]);
-
-  const previewRows = useMemo(
-    () =>
-      filterAndSortReports(reports, {
-        date: '',
-        startDate,
-        endDate,
-        shift: 'ALL',
-        category: exportCategory,
-        machine: exportMachine,
-        keyword: '',
-      }),
-    [reports, startDate, endDate, exportCategory, exportMachine]
-  );
+  }, [isFilterApplied, exportReports, filters]);
 
   const exportMetrics = useMemo(() => {
+    if (!isFilterApplied) {
+      return {
+        totalReports: 0,
+        totalCases: 0,
+        totalMilitary: 0,
+        totalStability: 0,
+        totalStabilityTests: 0,
+      };
+    }
     const previewIdSet = new Set(previewRows.map((r) => r.id));
     const matchingCases = allDurations.filter((item) =>
       item.reportIds.some((id) => previewIdSet.has(id))
@@ -166,52 +108,25 @@ export function ExportView({
       totalStability,
       totalStabilityTests,
     };
-  }, [previewRows, allDurations]);
+  }, [isFilterApplied, previewRows, allDurations]);
 
   function handleFilterChange(patch: UniformFilterPatch) {
-    if (patch.startDate !== undefined) setStartDate(patch.startDate);
-    if (patch.endDate !== undefined) setEndDate(patch.endDate);
-    if (patch.machine !== undefined) setExportMachine(patch.machine);
-    if (patch.category !== undefined) setExportCategory(patch.category);
+    onSetStatusMsg(null);
+    onChangeFilters({
+      startDate: patch.startDate !== undefined ? patch.startDate : filters.startDate,
+      endDate: patch.endDate !== undefined ? patch.endDate : filters.endDate,
+      machine: patch.machine !== undefined ? patch.machine : filters.machine,
+      category: patch.category !== undefined ? patch.category : filters.category,
+    });
   }
 
-  function handleResetFilters() {
-    const defaultRange = getExportDefaultDateRange();
-    setStartDate(defaultRange.startDate);
-    setEndDate(defaultRange.endDate);
-    setExportMachine('ALL');
-    setExportCategory('ALL');
-  }
-
-  async function handleExportXlsx() {
-    setStatusMsg(null);
+  function handleExportXlsx() {
+    if (!isFilterApplied || loading || exporting) return;
+    onSetStatusMsg(null);
     setExporting(true);
     try {
-      let sourceReports = reports;
-      if (needsServerFetch) {
-        const fresh = await fetchServerExportReports(draftWindow);
-        if (!fresh || fresh.error) {
-          setStatusMsg({
-            ok: false,
-            text: `Gagal mengambil data terbaru sebelum ekspor: ${fresh?.error ?? 'Kesalahan jaringan'}`,
-          });
-          return;
-        }
-        sourceReports = fresh.reports;
-      }
-
-      const filteredForExport = filterAndSortReports(sourceReports, {
-        date: '',
-        startDate,
-        endDate,
-        shift: 'ALL',
-        category: exportCategory,
-        machine: exportMachine,
-        keyword: '',
-      });
-
-      if (filteredForExport.length === 0) {
-        setStatusMsg({
+      if (previewRows.length === 0) {
+        onSetStatusMsg({
           ok: false,
           text: 'Tidak ada data laporan yang sesuai filter untuk diekspor.',
         });
@@ -219,13 +134,13 @@ export function ExportView({
       }
 
       const filename = buildHandoverFilename();
-      const res = downloadHandoverExcel(filteredForExport, filename, sourceReports);
-      setStatusMsg({
+      const res = downloadHandoverExcel(previewRows, filename, durationPool);
+      onSetStatusMsg({
         ok: true,
         text: `File "${res.filename}" berhasil diunduh (${res.rowCount} baris laporan).`,
       });
     } catch (err) {
-      setStatusMsg({
+      onSetStatusMsg({
         ok: false,
         text: err instanceof Error ? err.message : 'Gagal mengunduh file Excel (.xlsx).',
       });
@@ -234,39 +149,37 @@ export function ExportView({
     }
   }
 
+  const canDownload = isFilterApplied && !loading && !exporting && previewRows.length > 0;
+
   return (
     <div className="w-full">
       {/* Uniform Filter Section */}
       <HandoverFilterBar
         idPrefix="export"
-        reports={reports}
-        startDate={startDate}
-        endDate={endDate}
-        machine={exportMachine}
-        category={exportCategory}
+        reports={filterBarReports}
+        startDate={filters.startDate}
+        endDate={filters.endDate}
+        machine={filters.machine}
+        category={filters.category}
         keyword=""
         showFilterFields={showFilterFields}
         showSearch={false}
-        showApplyButton={needsServerFetch}
-        applyButtonLabel="Muat Data"
-        applyDisabled={loadingDirect || exporting}
-        onApplyFilters={() => {
-          setStatusMsg(null);
-          void fetchServerExportReports(draftWindow, { notifyOnSuccess: true });
-        }}
+        showApplyButton={!isFilterApplied || loading}
+        applyButtonLabel={loading ? 'Memuat...' : 'Terapkan Filter'}
+        applyDisabled={loading || exporting}
+        onApplyFilters={onApplyFilters}
         onChange={handleFilterChange}
-        onReset={handleResetFilters}
+        onReset={onResetFilters}
         summaryNode={
           <p className="text-xs text-ink-muted tabular-nums truncate">
-            {loadingDirect ? (
-              <span>Memuat data server...</span>
+            {loading ? (
+              <span>Memuat data ekspor...</span>
+            ) : !isFilterApplied ? (
+              <span>Filter belum diterapkan</span>
             ) : (
               <>
                 <span className="font-bold text-ink">{previewRows.length}</span>{' '}
                 siap ekspor
-                {needsServerFetch && hasFreshSnapshot && (
-                  <span className="text-ink-subtle"> · rentang baru</span>
-                )}
               </>
             )}
           </p>
@@ -293,7 +206,11 @@ export function ExportView({
               Ringkasan Ekspor Excel (.xlsx)
             </span>
             <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
-              {loadingDirect ? 'Menyinkronkan...' : `${previewRows.length} baris`}
+              {loading
+                ? 'Menyinkronkan...'
+                : !isFilterApplied
+                  ? 'Menunggu filter'
+                  : `${previewRows.length} baris`}
             </span>
           </div>
 
@@ -301,53 +218,79 @@ export function ExportView({
           <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-surface">
             <div className="px-4 py-3.5">
               <p className="text-xs font-medium text-ink-muted">Baris Laporan</p>
-              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
-                {exportMetrics.totalReports}
+              <p
+                className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                  isFilterApplied ? 'text-ink' : 'text-ink-subtle'
+                }`}
+              >
+                {isFilterApplied ? exportMetrics.totalReports : '-'}
               </p>
             </div>
             <div className="px-4 py-3.5">
               <p className="text-xs font-medium text-ink-muted">Total Kasus</p>
-              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-ink tabular-nums">
-                {exportMetrics.totalCases}
+              <p
+                className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                  isFilterApplied ? 'text-ink' : 'text-ink-subtle'
+                }`}
+              >
+                {isFilterApplied ? exportMetrics.totalCases : '-'}
               </p>
             </div>
             <div className="px-4 py-3.5">
               <p className="text-xs font-medium text-ink-muted">Total Military</p>
-              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-accent-text tabular-nums">
-                {exportMetrics.totalMilitary}
+              <p
+                className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                  isFilterApplied ? 'text-accent-text' : 'text-ink-subtle'
+                }`}
+              >
+                {isFilterApplied ? exportMetrics.totalMilitary : '-'}
               </p>
-              <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
-                Akumulasi {exportMetrics.totalCases} kasus
-              </p>
+              {isFilterApplied && (
+                <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
+                  Akumulasi {exportMetrics.totalCases} kasus
+                </p>
+              )}
             </div>
             <div className="px-4 py-3.5">
               <p className="text-xs font-medium text-ink-muted">Total Stability</p>
-              <p className="mt-1 font-mono text-lg sm:text-xl font-bold text-[#164A56] dark:text-[#96CCD9] tabular-nums">
-                {exportMetrics.totalStabilityTests > exportMetrics.totalStability
-                  ? `${exportMetrics.totalStability} Siklus`
-                  : exportMetrics.totalStability}
+              <p
+                className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                  isFilterApplied
+                    ? 'text-[#164A56] dark:text-[#96CCD9]'
+                    : 'text-ink-subtle'
+                }`}
+              >
+                {!isFilterApplied
+                  ? '-'
+                  : exportMetrics.totalStabilityTests > exportMetrics.totalStability
+                    ? `${exportMetrics.totalStability} Siklus`
+                    : exportMetrics.totalStability}
               </p>
-              {exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
-                <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
-                  ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} kasus)
-                </p>
-              )}
+              {isFilterApplied &&
+                exportMetrics.totalStabilityTests > exportMetrics.totalStability && (
+                  <p className="text-[11px] text-ink-muted tabular-nums mt-0.5">
+                    ({exportMetrics.totalStabilityTests}x Uji · {exportMetrics.totalCases} kasus)
+                  </p>
+                )}
             </div>
           </div>
 
           {/* Excel (.xlsx) Export Footer */}
           <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            {needsServerFetch && hasFreshSnapshot ? (
+            {!isFilterApplied ? (
               <p className="text-xs text-ink-muted">
-                Filter mencakup tanggal di luar data yang dimuat. Klik{' '}
-                <span className="font-semibold text-ink">Muat Data</span> atau langsung unduh Excel.
+                Wajib klik <span className="font-semibold text-ink">Terapkan Filter</span> terlebih dahulu untuk mengaktifkan tombol Unduh Excel.
+              </p>
+            ) : previewRows.length === 0 ? (
+              <p className="text-xs text-ink-muted">
+                Tidak ada data laporan yang sesuai filter untuk diekspor.
               </p>
             ) : (
               <span className="hidden sm:block" aria-hidden="true" />
             )}
             <button
               type="button"
-              disabled={exporting || loadingDirect || (!needsServerFetch && previewRows.length === 0)}
+              disabled={!canDownload}
               onClick={handleExportXlsx}
               data-testid="export-xlsx-btn"
               className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"

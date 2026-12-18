@@ -28,6 +28,11 @@ const OTHER_CATEGORIES: CategoryType[] = DASHBOARD_CATEGORIES.filter(
   (category) => category !== 'OVERHAUL'
 );
 
+const QUICK_ADD_CATEGORIES: readonly CategoryType[] = [
+  ...DASHBOARD_CATEGORIES,
+  'STABILITY RUTIN',
+];
+
 const CATEGORY_HEADER_STYLES: Record<
   CategoryType,
   {
@@ -105,8 +110,8 @@ export function DashboardView({
   const activeOtherCategories = OTHER_CATEGORIES.filter(
     (category) => grouped[category].length > 0
   );
-  const emptyCategories = DASHBOARD_CATEGORIES.filter(
-    (category) => grouped[category].length === 0
+  const quickAddCategories = QUICK_ADD_CATEGORIES.filter(
+    (category) => category === 'STABILITY RUTIN' || grouped[category].length === 0
   );
   const hasOverhaulActive = grouped['OVERHAUL'].length > 0;
   const totalActiveMachines = DASHBOARD_CATEGORIES.reduce(
@@ -441,7 +446,7 @@ export function DashboardView({
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {DASHBOARD_CATEGORIES.map((category) => (
+            {QUICK_ADD_CATEGORIES.map((category) => (
               <button
                 key={category}
                 type="button"
@@ -474,13 +479,13 @@ export function DashboardView({
             </div>
           )}
 
-          {/* Compact Quick-Add Strip for Empty Categories */}
-          {emptyCategories.length > 0 && (
+          {/* Compact Quick-Add Strip for Empty Categories & Stability Rutin */}
+          {quickAddCategories.length > 0 && (
             <section
               aria-label="Tambah ke kategori lain"
               className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 px-3.5 sm:px-4 py-3 flex flex-wrap items-center gap-2"
             >
-              {emptyCategories.map((category) => (
+              {quickAddCategories.map((category) => (
                 <button
                   key={category}
                   type="button"

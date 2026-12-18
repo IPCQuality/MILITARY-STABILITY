@@ -38,6 +38,11 @@ export function getDashboardWindowStartDate(now: Date = new Date()): string {
   return shiftDateDays(operationalToday, -(DASHBOARD_WINDOW_DAYS - 1));
 }
 
+export function getRecentDashboardSyncStartDate(now: Date = new Date()): string {
+  const operationalToday = getOperationalDateString(now);
+  return shiftDateDays(operationalToday, -1);
+}
+
 export function getHistoryDefaultDateRange(now: Date = new Date()): {
   startDate: string;
   endDate: string;
@@ -65,26 +70,78 @@ export interface ExportQueryWindow {
 
 export function isExportFilterCoveredByFetchedRange(
   draft: ExportQueryWindow,
-  fetched: ExportQueryWindow | null
+  fetched: ExportQueryWindow | null,
+  fetchedCount?: number
 ): boolean {
   if (!fetched) return false;
+
+  const isTruncated =
+    typeof fetchedCount === 'number' && fetchedCount >= EXPORT_QUERY_LIMIT;
+
   if (fetched.machine !== 'ALL' && draft.machine !== fetched.machine) {
     return false;
   }
+  if (isTruncated && draft.machine !== fetched.machine) {
+    return false;
+  }
+
   if (fetched.category !== 'ALL' && draft.category !== fetched.category) {
     return false;
   }
+  if (isTruncated && draft.category !== fetched.category) {
+    return false;
+  }
+
   if (fetched.startDate) {
     if (!draft.startDate || draft.startDate < fetched.startDate) {
       return false;
     }
+    if (isTruncated && draft.startDate !== fetched.startDate) {
+      return false;
+    }
+  } else if (isTruncated && draft.startDate) {
+    return false;
   }
+
   if (fetched.endDate) {
     if (!draft.endDate || draft.endDate > fetched.endDate) {
       return false;
     }
+    if (isTruncated && draft.endDate !== fetched.endDate) {
+      return false;
+    }
+  } else if (isTruncated && draft.endDate) {
+    return false;
+  }
+
+  return true;
+}
+
+export function isReportInExportWindow(
+  report: HandoverReport,
+  win: ExportQueryWindow
+): boolean {
+  if (win.startDate && report.reportDate < win.startDate) return false;
+  if (win.endDate && report.reportDate > win.endDate) return false;
+  if (win.category !== 'ALL' && report.category !== win.category) return false;
+  if (win.machine !== 'ALL') {
+    const machineTarget = win.machine === '__UMUM__' ? '' : win.machine;
+    if ((report.machine ?? '') !== machineTarget) return false;
   }
   return true;
+}
+
+export function areExportWindowsEqual(
+  a: ExportQueryWindow | null,
+  b: ExportQueryWindow | null
+): boolean {
+  if (!a || !b) return false;
+  return (
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate &&
+    a.machine === b.machine &&
+    a.category === b.category
+  );
 }
 
 export function createDefaultHistoryFilters(): HistoryFilters {
@@ -265,4 +322,51 @@ export function mergeReportsById(
     }
     return a.id.localeCompare(b.id);
   });
+}
+
+export function reconcileRecentDashboardDelta(
+  prevReports: readonly HandoverReport[],
+  options: {
+    deltaReports: readonly HandoverReport[];
+    recentStartDate: string;
+    windowStartDate: string;
+    canReconcileDeletions: boolean;
+  }
+): HandoverReport[] {
+  const { deltaReports, recentStartDate, windowStartDate, canReconcileDeletions } = options;
+
+  if (canReconcileDeletions) {
+    const olderWindowReports = prevReports.filter(
+      (r) => r.reportDate >= windowStartDate && r.reportDate < recentStartDate
+    );
+    return mergeReportsById(olderWindowReports, deltaReports);
+  }
+
+  const inWindowPrev = prevReports.filter((r) => r.reportDate >= windowStartDate);
+  return mergeReportsById(inWindowPrev, deltaReports);
+}
+
+export function areReportListsEquivalent(
+  prevReports: readonly HandoverReport[],
+  nextReports: readonly HandoverReport[]
+): boolean {
+  if (prevReports.length !== nextReports.length) return false;
+  for (let i = 0; i < prevReports.length; i += 1) {
+    const a = prevReports[i];
+    const b = nextReports[i];
+    if (
+      a.id !== b.id ||
+      a.updatedAt !== b.updatedAt ||
+      a.reportDate !== b.reportDate ||
+      a.shift !== b.shift ||
+      a.category !== b.category ||
+      a.machine !== b.machine ||
+      a.information !== b.information ||
+      a.isCompleted !== b.isCompleted ||
+      a.activityStage !== b.activityStage
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
