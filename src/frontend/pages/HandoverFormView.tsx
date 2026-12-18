@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
-  AlertTriangle,
   Check,
   CheckCircle2,
   ClipboardPaste,
@@ -156,11 +155,7 @@ export function HandoverFormView({
   const [isCompleted, setIsCompleted] = useState(false);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [manualInfoEdit, setManualInfoEdit] = useState(false);
-  const [pendingRoutineEscalation, setPendingRoutineEscalation] = useState<{
-    routinePayload: HandoverFormInput;
-    escalatedPayload: HandoverFormInput;
-    percent: number;
-  } | null>(null);
+  const [escalateToBeranda, setEscalateToBeranda] = useState<boolean>(true);
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<keyof HandoverFormInput, string>>
   >({});
@@ -179,17 +174,6 @@ export function HandoverFormView({
     resizeEl(infoTextareaRef.current, 92);
     resizeEl(followUpTextareaRef.current, 68);
   }, [information, followUp, activityStage, editingReport, category]);
-
-  useEffect(() => {
-    if (!pendingRoutineEscalation) return;
-    function handleEscKey(ev: KeyboardEvent) {
-      if (ev.key === 'Escape' && !submitting) {
-        setPendingRoutineEscalation(null);
-      }
-    }
-    window.addEventListener('keydown', handleEscKey);
-    return () => window.removeEventListener('keydown', handleEscKey);
-  }, [pendingRoutineEscalation, submitting]);
 
   const shiftSchedule = useMemo(
     () => getShiftScheduleForDate(parseLocalDate(reportDate)),
@@ -369,7 +353,7 @@ export function HandoverFormView({
           ? formatRoutineStabilityPercent(editingReport.routineStabilityPercent)
           : ''
       );
-      setPendingRoutineEscalation(null);
+      setEscalateToBeranda(true);
       setPalletManuallyEdited(true);
       setVariantManuallyEdited(true);
       setIsCompleted(Boolean(editingReport.isCompleted));
@@ -408,7 +392,7 @@ export function HandoverFormView({
           ? formatRoutineStabilityPercent(presetValues.routineStabilityPercent)
           : ''
       );
-      setPendingRoutineEscalation(null);
+      setEscalateToBeranda(true);
       setPalletManuallyEdited(Boolean(presetValues.palletLocation));
       setVariantManuallyEdited(Boolean(presetValues.variant));
       setIsCompleted(Boolean(presetValues.isCompleted));
@@ -449,7 +433,7 @@ export function HandoverFormView({
       setPalletLocation('');
       setVariant('');
       setRoutineStabilityInput('');
-      setPendingRoutineEscalation(null);
+      setEscalateToBeranda(true);
       setPalletManuallyEdited(false);
       setVariantManuallyEdited(false);
       setIsCompleted(false);
@@ -527,13 +511,13 @@ export function HandoverFormView({
         setSubmitError(result.error || 'Gagal menyimpan laporan.');
         return;
       }
-      setPendingRoutineEscalation(null);
       if (!editingReport) {
         setInformation('');
         setFollowUp('');
         setPalletLocation('');
         setVariant('');
         setRoutineStabilityInput('');
+        setEscalateToBeranda(true);
         setVariantManuallyEdited(false);
         setLeakLine('');
         setIsCompleted(false);
@@ -602,20 +586,21 @@ export function HandoverFormView({
         return;
       }
 
+      // Langsung simpan tanpa konfirmasi modal:
+      // Jika >= 5% dan user memilih IYA (escalateToBeranda), sertakan salinan STABILITY TINGGI
       if (
         parsedPct !== null &&
         shouldEscalateRoutineStability(parsedPct) &&
+        escalateToBeranda &&
         prepared?.escalatedPayload
       ) {
-        setFieldErrors({});
-        setPendingRoutineEscalation({
-          routinePayload: prepared.routinePayload,
-          escalatedPayload: prepared.escalatedPayload,
-          percent: parsedPct,
+        await executeReportSubmit(prepared.routinePayload, {
+          escalatedInput: prepared.escalatedPayload,
         });
         return;
       }
 
+      // Jika < 5% atau user memilih TIDAK, simpan hanya laporan STABILITY RUTIN biasa
       await executeReportSubmit(candidatePayload);
       return;
     }
@@ -1220,6 +1205,49 @@ export function HandoverFormView({
                 <p className="mt-1.5 text-[11px] text-ink-subtle">
                   Masukkan angka persentase (contoh: 3,5).
                 </p>
+
+                {(() => {
+                  const parsedPct = parseRoutineStabilityPercent(routineStabilityInput);
+                  if (parsedPct === null || parsedPct < 5) return null;
+                  return (
+                    <div
+                      className="mt-3 pt-3 border-t border-line/60 space-y-2 animate-fade-in"
+                      data-testid="routine-escalation-choice"
+                    >
+                      <label className="block text-xs font-semibold text-ink">
+                        Munculkan Laporan ini di beranda?
+                      </label>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setEscalateToBeranda(true)}
+                          aria-pressed={escalateToBeranda}
+                          data-testid="routine-escalate-yes-btn"
+                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
+                            escalateToBeranda
+                              ? 'bg-accent text-white border-accent shadow-xs'
+                              : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
+                          }`}
+                        >
+                          IYA
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEscalateToBeranda(false)}
+                          aria-pressed={!escalateToBeranda}
+                          data-testid="routine-escalate-no-btn"
+                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
+                            !escalateToBeranda
+                              ? 'bg-accent text-white border-accent shadow-xs'
+                              : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
+                          }`}
+                        >
+                          TIDAK
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -2167,72 +2195,6 @@ export function HandoverFormView({
           </>
         )}
       </form>
-
-      {pendingRoutineEscalation && (
-        <div
-          className="animate-fade-in fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D1213]/55 dark:bg-black/70 backdrop-blur-[2px] p-0 sm:p-4 overscroll-none"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="routine-escalation-title"
-          onClick={() => {
-            if (!submitting) setPendingRoutineEscalation(null);
-          }}
-        >
-          <div
-            className="animate-modal-up bg-surface w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl border border-line shadow-2xl dark:shadow-black/70 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="p-5 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
-                  <AlertTriangle className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <h2
-                    id="routine-escalation-title"
-                    className="text-base font-bold text-ink leading-snug"
-                  >
-                    Pindah ke Kategori STABILITY TINGGI?
-                  </h2>
-                  <p className="mt-1.5 text-xs sm:text-sm text-ink-muted leading-relaxed">
-                    Hasil stability rutin (24 jam) tercatat{' '}
-                    <span className="font-mono font-bold text-[#9F2433] dark:text-[#F2A6B0]">
-                      {formatRoutineStabilityPercent(pendingRoutineEscalation.percent)}%
-                    </span>{' '}
-                    (≥ 5%). Laporan tetap tersimpan di{' '}
-                    <strong className="text-ink">STABILITY RUTIN</strong> dan salinannya masuk ke{' '}
-                    <strong className="text-ink">STABILITY TINGGI</strong> di Beranda.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="px-5 py-3.5 border-t border-line bg-subtle flex items-center justify-end gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setPendingRoutineEscalation(null)}
-                className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover disabled:opacity-50 text-ink text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.98] transition-all"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                data-testid="confirm-routine-escalation-btn"
-                onClick={() =>
-                  void executeReportSubmit(pendingRoutineEscalation.routinePayload, {
-                    escalatedInput: pendingRoutineEscalation.escalatedPayload,
-                  })
-                }
-                className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 active:scale-[0.98] transition-all"
-              >
-                {submitting ? 'Menyimpan...' : 'Ya, Simpan Keduanya'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
         </>
       )}
     </div>

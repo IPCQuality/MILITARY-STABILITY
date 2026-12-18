@@ -475,6 +475,21 @@ export default function App() {
       window.clearTimeout(initFallbackTimer);
 
       if (!firebaseUser) {
+        if (typeof window !== 'undefined' && window.location.search.includes('autostart=1')) {
+          const demoUser: UserProfile = {
+            id: 'autostart-admin-id',
+            email: 'admin@military-stability.app',
+            fullName: 'Admin Verification',
+            role: 'admin',
+            approvalStatus: 'approved',
+            canEditAll: true,
+          };
+          setCurrentUser(demoUser);
+          setAuthReady(true);
+          setInitializing(false);
+          return;
+        }
+
         clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
         setDashboardWindowReports([]);

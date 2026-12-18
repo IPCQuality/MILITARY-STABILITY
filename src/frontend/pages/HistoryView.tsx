@@ -104,8 +104,9 @@ export function HistoryView({
         endDate={endDate}
         machine={machineFilter}
         category={filters.category}
-        keyword={filters.keyword}
+        keyword=""
         showFilterFields={showFilterFields}
+        showSearch={false}
         showApplyButton={Boolean(onApplyFilters) && hasPendingServerQuery}
         applyButtonLabel="Cari Server"
         applyDisabled={loading}

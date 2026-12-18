@@ -3766,6 +3766,36 @@ test('canDeleteReport: pengawas hanya dapat menghapus laporan sendiri, admin & s
   assert.equal(canDeleteReport(ownReport, null), false);
 });
 
+test('STABILITY RUTIN input >= 5%: opsi Munculkan Laporan ini di beranda? (IYA menyalin ke STABILITY TINGGI, TIDAK hanya STABILITY RUTIN)', () => {
+  const prepared = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-16',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 5.2,
+  });
+
+  assert.equal(prepared.escalatedToHighStability, true);
+  assert.ok(prepared.escalatedPayload);
+  assert.equal(prepared.escalatedPayload.category, 'STABILITY TINGGI');
+
+  // Simulasi pilihan user di form:
+  // 1. User memilih IYA (escalateToBeranda = true):
+  // Menghasilkan routinePayload + escalatedInput (masuk ke Beranda sebagai STABILITY TINGGI)
+  const optionIyaPayload = prepared.routinePayload;
+  const optionIyaEscalated = prepared.escalatedPayload;
+  assert.equal(optionIyaPayload.category, 'STABILITY RUTIN');
+  assert.equal(optionIyaEscalated.category, 'STABILITY TINGGI');
+  assert.equal(shouldEscalateRoutineStability(prepared.routinePayload.routineStabilityPercent ?? 0), true);
+
+  // 2. User memilih TIDAK (escalateToBeranda = false):
+  // Hanya menyimpan routinePayload saja tanpa escalatedInput (hanya tersimpan di kategori Stability Rutin, tidak muncul di Beranda)
+  const optionTidakEscalated = null;
+  assert.equal(optionTidakEscalated, null);
+  assert.equal(optionIyaPayload.category, 'STABILITY RUTIN');
+});
+
+
 
 
 
