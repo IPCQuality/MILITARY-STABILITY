@@ -397,6 +397,247 @@
         "updatedByName",
         "updatedAt"
       ]
+    },
+    "ActiveCaseReportItem": {
+      "title": "ActiveCaseReportItem",
+      "description": "Salinan ringkas dokumen laporan handover yang disimpan dalam indeks kasus aktif beranda.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "shift": {
+          "type": "string",
+          "enum": ["Shift 1", "Shift 2", "Shift 3"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "OVERHAUL",
+            "STABILITY TINGGI",
+            "CASE PERBAIKAN PART",
+            "COMMISSIONING / TRIAL / CHANGE OVER"
+          ]
+        },
+        "machine": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "information": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "followUp": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "palletLocation": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "variant": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "routineStabilityPercent": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "isCompleted": {
+          "type": "boolean"
+        },
+        "isRepairStart": {
+          "type": "boolean"
+        },
+        "activityStage": {
+          "type": "string",
+          "enum": ["OH", "REPAIR", "MILITARY", "STABILITY"]
+        },
+        "militaryRound": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "militaryStatus": {
+          "type": "string",
+          "enum": ["PENDING", "OK", "LEAK"]
+        },
+        "militaryLeakBoxes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 500
+        },
+        "stabilityPhase": {
+          "type": "string",
+          "enum": ["4_HOURS", "8_HOURS", "4_AND_8_HOURS"]
+        },
+        "stabilityStatus": {
+          "type": "string",
+          "enum": ["PENDING", "OK", "LEAK"]
+        },
+        "leakLine": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "reportDate",
+        "shift",
+        "category",
+        "machine",
+        "information",
+        "followUp",
+        "palletLocation",
+        "isCompleted",
+        "createdBy",
+        "createdByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActiveCase": {
+      "title": "ActiveCase",
+      "description": "Status kasus aktif yang belum selesai pada Beranda (/active_cases/{caseId}) agar tetap muncul lintas hari hingga OK (Selesai).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "enum": ["military-stability"]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "OVERHAUL",
+            "STABILITY TINGGI",
+            "CASE PERBAIKAN PART",
+            "COMMISSIONING / TRIAL / CHANGE OVER"
+          ]
+        },
+        "machine": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "latestReportDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "reports": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/entities/ActiveCaseReportItem" }
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "category",
+        "machine",
+        "latestReportDate",
+        "reports",
+        "updatedBy",
+        "updatedByName",
+        "updatedAt"
+      ]
+    },
+    "WorkspaceMeta": {
+      "title": "WorkspaceMeta",
+      "description": "Metadata sinkronisasi satu kali per workspace (/workspace_meta/{docId}).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "enum": ["military-stability"]
+        },
+        "syncedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "workspaceId", "syncedBy", "syncedAt"]
     }
   },
   "firestore": {
@@ -407,6 +648,14 @@
     "/handover_reports/{reportId}": {
       "schema": { "$ref": "#/entities/HandoverReport" },
       "description": "Koleksi laporan handover lintas shift untuk dashboard, history, dan export Excel."
+    },
+    "/active_cases/{caseId}": {
+      "schema": { "$ref": "#/entities/ActiveCase" },
+      "description": "Koleksi kasus aktif yang belum selesai untuk sinkronisasi real-time Beranda tanpa batas umur hari."
+    },
+    "/workspace_meta/{docId}": {
+      "schema": { "$ref": "#/entities/WorkspaceMeta" },
+      "description": "Penanda sinkronisasi awal kasus aktif per workspace."
     },
     "/varian/{midId}": {
       "schema": { "$ref": "#/entities/Varian" },

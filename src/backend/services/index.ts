@@ -58,3 +58,8 @@ export {
   loadProductVariantsFirebase,
   seedInitialVariantsToMasterData,
 } from './variantService';
+
+export {
+  backfillActiveCasesIfNeeded,
+  subscribeActiveCasesFirebase,
+} from './activeCaseService';

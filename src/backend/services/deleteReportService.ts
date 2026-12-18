@@ -1,6 +1,7 @@
 import {
-  deleteDoc,
   doc,
+  getDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import {
@@ -8,13 +9,20 @@ import {
   handleFirestoreError,
   OperationType,
 } from './firebaseShared';
+import {
+  applyActiveCaseOpsToBatch,
+  prepareActiveCaseSyncOps,
+} from './activeCaseService';
 import { canDeleteReport } from '../../domain/handover/handoverLogic';
-import type { HandoverReport, UserProfile } from '../../shared/types/handover';
+import type { CategoryType, HandoverReport, UserProfile } from '../../shared/types/handover';
 
 export async function deleteReportFirebase(
   reportId: string,
   user: UserProfile,
-  existingReport?: Pick<HandoverReport, 'createdBy'> | null
+  existingReport?:
+    | (Pick<HandoverReport, 'createdBy'> &
+        Partial<Pick<HandoverReport, 'category' | 'machine'>>)
+    | null
 ): Promise<{ ok: boolean; error?: string }> {
   if (user.approvalStatus && user.approvalStatus !== 'approved') {
     return {
@@ -37,7 +45,40 @@ export async function deleteReportFirebase(
   const reportRef = doc(db, 'handover_reports', reportId);
 
   try {
-    await deleteDoc(reportRef);
+    let targetGroup: { category: CategoryType; machine?: string | null } | null =
+      existingReport?.category
+        ? { category: existingReport.category, machine: existingReport.machine }
+        : null;
+
+    if (!targetGroup) {
+      try {
+        const snap = await getDoc(reportRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          if (typeof data.category === 'string') {
+            targetGroup = {
+              category: data.category as CategoryType,
+              machine: data.machine ? String(data.machine) : null,
+            };
+          }
+        }
+      } catch {
+        // Abaikan jika offline saat membaca grup laporan
+      }
+    }
+
+    const activeCaseOps = targetGroup
+      ? await prepareActiveCaseSyncOps({
+          groups: [targetGroup],
+          deletedIds: new Set([reportId]),
+          user,
+        })
+      : [];
+
+    const batch = writeBatch(db);
+    batch.delete(reportRef);
+    applyActiveCaseOpsToBatch(batch, activeCaseOps);
+    await batch.commit();
     return { ok: true };
   } catch (err) {
     try {

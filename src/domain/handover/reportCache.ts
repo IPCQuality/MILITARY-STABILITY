@@ -15,6 +15,8 @@ export interface StorageLike {
 export const REPORT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam (Riwayat/Ekspor/Admin)
 export const DASHBOARD_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit (Beranda agar cepat sinkron antar user)
 export const DASHBOARD_CACHE_KEY = 'ms_dashboard_reports_cache_v1';
+export const ACTIVE_CASES_CACHE_KEY = 'ms_active_cases_cache_v1';
+export const ACTIVE_CASES_BACKFILL_FLAG_KEY = 'ms_active_cases_backfill_v1';
 export const HISTORY_CACHE_KEY = 'ms_history_reports_cache_v1';
 export const EXPORT_CACHE_KEY = 'ms_export_reports_cache_v1';
 export const ADMIN_USERS_CACHE_KEY = 'ms_admin_users_cache_v1';
@@ -98,6 +100,44 @@ export function writeDashboardCache(
       reports: [...reports],
     };
     storage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Abaikan kuota storage browser
+  }
+}
+
+export function readActiveCasesCache(
+  storage: StorageLike | null,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): HandoverReport[] | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(ACTIVE_CASES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { savedAt?: number; reports?: HandoverReport[] };
+    if (!parsed || typeof parsed.savedAt !== 'number' || !Array.isArray(parsed.reports)) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.reports;
+  } catch {
+    return null;
+  }
+}
+
+export function writeActiveCasesCache(
+  storage: StorageLike | null,
+  reports: readonly HandoverReport[],
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      ACTIVE_CASES_CACHE_KEY,
+      JSON.stringify({ savedAt: nowMs, reports: [...reports] })
+    );
   } catch {
     // Abaikan kuota storage browser
   }
@@ -405,6 +445,8 @@ export function clearAllPersistentCaches(storage: StorageLike | null): void {
   if (!storage) return;
   for (const key of [
     DASHBOARD_CACHE_KEY,
+    ACTIVE_CASES_CACHE_KEY,
+    ACTIVE_CASES_BACKFILL_FLAG_KEY,
     HISTORY_CACHE_KEY,
     EXPORT_CACHE_KEY,
     ADMIN_USERS_CACHE_KEY,

@@ -32,6 +32,7 @@ import type {
 } from '../shared/types/handover';
 import { auth, db } from '../backend/config/firebase';
 import {
+  backfillActiveCasesIfNeeded,
   clearLegacyDemoStorage,
   createBatchReportsFirebase,
   createReportFirebase,
@@ -50,6 +51,7 @@ import {
   saveRoutineEscalationFirebase,
   seedInitialVariantsToMasterData,
   signOutFirebase,
+  subscribeActiveCasesFirebase,
   subscribeRecentDashboardDeltaFirebase,
   updateReportFirebase,
 } from '../backend/services';
@@ -101,6 +103,7 @@ import {
   clearExportCache,
   doesReportMatchCachedHistoryKey,
   getBrowserLocalStorage,
+  readActiveCasesCache,
   removeReportFromPersistentCaches,
   upsertReportsInPersistentCaches,
   writeDashboardCache,
@@ -132,7 +135,12 @@ export default function App() {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
-  const [dashboardReports, setDashboardReports] = useState<HandoverReport[]>([]);
+  const [dashboardWindowReports, setDashboardWindowReports] = useState<HandoverReport[]>([]);
+  const [activeCaseReports, setActiveCaseReports] = useState<HandoverReport[]>([]);
+  const dashboardReports = useMemo(
+    () => mergeReportsById(dashboardWindowReports, activeCaseReports),
+    [dashboardWindowReports, activeCaseReports]
+  );
   const [historyReports, setHistoryReports] = useState<HandoverReport[]>([]);
   const [masterVariants, setMasterVariants] = useState<ProductVariant[]>([]);
   const [loadingDashboard, setLoadingDashboard] = useState(false);
@@ -469,7 +477,8 @@ export default function App() {
       if (!firebaseUser) {
         clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
-        setDashboardReports([]);
+        setDashboardWindowReports([]);
+        setActiveCaseReports([]);
         setHistoryReports([]);
         historyCacheRef.current.clear();
         setHistoryCursor(null);
@@ -482,7 +491,8 @@ export default function App() {
 
       if (!firebaseUser.emailVerified) {
         setCurrentUser(null);
-        setDashboardReports([]);
+        setDashboardWindowReports([]);
+        setActiveCaseReports([]);
         setHistoryReports([]);
         historyCacheRef.current.clear();
         setHistoryCursor(null);
@@ -594,7 +604,8 @@ export default function App() {
   const refreshDashboard = useCallback(
     async (forceRefresh = false): Promise<boolean> => {
       if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
-        setDashboardReports([]);
+        setDashboardWindowReports([]);
+        setActiveCaseReports([]);
         setLoadingDashboard(false);
         return false;
       }
@@ -605,7 +616,7 @@ export default function App() {
         windowStartDate,
         forceRefresh,
       });
-      setDashboardReports(res.reports);
+      setDashboardWindowReports(res.reports);
       setLoadingDashboard(false);
       if (res.error) {
         showToast(false, res.error);
@@ -634,7 +645,7 @@ export default function App() {
     const unsubscribe = subscribeRecentDashboardDeltaFirebase(
       recentStartDate,
       ({ reports: deltaReports, canReconcileDeletions }) => {
-        setDashboardReports((prev) => {
+        setDashboardWindowReports((prev) => {
           const next = reconcileRecentDashboardDelta(prev, {
             deltaReports,
             recentStartDate,
@@ -654,6 +665,31 @@ export default function App() {
       unsubscribe();
     };
   }, [authReady, currentUser?.id, currentUser?.approvalStatus, operationalToday]);
+
+  // Kasus aktif belum selesai (lintas hari / 30+ hari): sinkron real-time sampai OK (Selesai)
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      setActiveCaseReports([]);
+      return;
+    }
+
+    const cachedActive = readActiveCasesCache(getBrowserLocalStorage());
+    if (cachedActive && cachedActive.length > 0) {
+      setActiveCaseReports((prev) => (prev.length > 0 ? prev : cachedActive));
+    }
+
+    void backfillActiveCasesIfNeeded(currentUser);
+
+    const unsubscribe = subscribeActiveCasesFirebase((reports) => {
+      setActiveCaseReports((prev) =>
+        areReportListsEquivalent(prev, reports) ? prev : reports
+      );
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus]);
 
   // Perbarui jendela 7 hari Beranda saat tab dibuka kembali jika cache 2 menit sudah kedaluwarsa
   useEffect(() => {
@@ -876,7 +912,8 @@ export default function App() {
     await signOutFirebase();
     clearAllPersistentCaches(getBrowserLocalStorage());
     setCurrentUser(null);
-    setDashboardReports([]);
+    setDashboardWindowReports([]);
+    setActiveCaseReports([]);
     setHistoryReports([]);
     historyCacheRef.current.clear();
     setHistoryCursor(null);
@@ -1018,7 +1055,7 @@ export default function App() {
     );
     const relevantDash = savedReports.filter((r) => r.reportDate >= windowStartDate);
     if (relevantDash.length > 0) {
-      setDashboardReports((prev) => mergeReportsById(prev, relevantDash));
+      setDashboardWindowReports((prev) => mergeReportsById(prev, relevantDash));
     }
     historyCacheRef.current.forEach((cachedEntry, cacheKey) => {
       const updatedExisting = cachedEntry.reports.map((rep) => {
@@ -1173,7 +1210,8 @@ export default function App() {
         });
       }
     });
-    setDashboardReports((prev) => prev.filter((r) => r.id !== reportId));
+    setDashboardWindowReports((prev) => prev.filter((r) => r.id !== reportId));
+    setActiveCaseReports((prev) => prev.filter((r) => r.id !== reportId));
     setHistoryReports((prev) => prev.filter((r) => r.id !== reportId));
     setExportSnapshot((prev) =>
       prev ? { ...prev, reports: prev.reports.filter((r) => r.id !== reportId) } : prev

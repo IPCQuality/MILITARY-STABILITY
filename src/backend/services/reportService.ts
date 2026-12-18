@@ -3,6 +3,7 @@ import {
   deleteField,
   doc,
   enableNetwork,
+  getDoc,
   getDocs,
   getDocsFromCache,
   limit,
@@ -10,9 +11,7 @@ import {
   orderBy,
   query,
   serverTimestamp,
-  setDoc,
   startAfter,
-  updateDoc,
   where,
   writeBatch,
   type DocumentData,
@@ -67,6 +66,10 @@ import {
   toIsoString,
   WORKSPACE_ID,
 } from './firebaseShared';
+import {
+  applyActiveCaseOpsToBatch,
+  prepareActiveCaseSyncOps,
+} from './activeCaseService';
 
 function mapDocToReport(id: string, data: DocumentData): HandoverReport {
   return {
@@ -677,7 +680,15 @@ export async function createReportFirebase(
   });
 
   try {
-    await setDoc(newDocRef, payload);
+    const activeCaseOps = await prepareActiveCaseSyncOps({
+      groups: [{ category: input.category, machine: validation.sanitizedMachine }],
+      upserts: [optimisticReport],
+      user,
+    });
+    const batch = writeBatch(db);
+    batch.set(newDocRef, payload);
+    applyActiveCaseOpsToBatch(batch, activeCaseOps);
+    await batch.commit();
   } catch (err) {
     try {
       handleFirestoreError(err, OperationType.CREATE, docPath);
@@ -726,7 +737,38 @@ export async function updateReportFirebase(
   });
 
   try {
-    await updateDoc(reportRef, updates);
+    let previousGroup: { category: CategoryType; machine?: string | null } | null =
+      existingReport
+        ? { category: existingReport.category, machine: existingReport.machine }
+        : null;
+    if (!previousGroup) {
+      try {
+        const snap = await getDoc(reportRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          previousGroup = {
+            category: (data.category as CategoryType) ?? input.category,
+            machine: data.machine ? String(data.machine) : null,
+          };
+        }
+      } catch {
+        // Abaikan jika offline saat membaca grup lama
+      }
+    }
+
+    const activeCaseOps = await prepareActiveCaseSyncOps({
+      groups: [
+        ...(previousGroup ? [previousGroup] : []),
+        { category: input.category, machine: validation.sanitizedMachine },
+      ],
+      upserts: [optimisticReport],
+      user,
+    });
+
+    const batch = writeBatch(db);
+    batch.update(reportRef, updates);
+    applyActiveCaseOpsToBatch(batch, activeCaseOps);
+    await batch.commit();
   } catch (err) {
     try {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -940,6 +982,20 @@ export async function saveRoutineEscalationFirebase(params: {
   }
 
   try {
+    const activeCaseOps = await prepareActiveCaseSyncOps({
+      groups: [
+        {
+          category: escalatedInput.category,
+          machine: escalatedValidation.sanitizedMachine,
+        },
+        ...(editingReport && editingReport.category !== 'STABILITY RUTIN'
+          ? [{ category: editingReport.category, machine: editingReport.machine }]
+          : []),
+      ],
+      upserts: optimisticReports,
+      user,
+    });
+    applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
   } catch (err) {
     try {
@@ -1101,9 +1157,30 @@ export async function createBatchReportsFirebase(
   }
 
   try {
+    const affectedGroups: Array<{ category: CategoryType; machine?: string | null }> = [];
+    for (const op of optimisticReports) {
+      affectedGroups.push({ category: op.category, machine: op.machine });
+    }
+    for (const upd of plan.updates) {
+      affectedGroups.push({
+        category: upd.existingReport.category,
+        machine: upd.existingReport.machine,
+      });
+    }
+    for (const delRep of plan.deletes) {
+      affectedGroups.push({ category: delRep.category, machine: delRep.machine });
+    }
+    const activeCaseOps = await prepareActiveCaseSyncOps({
+      groups: affectedGroups,
+      upserts: optimisticReports,
+      deletedIds: new Set(plan.deletes.map((d) => d.id)),
+      user: batchUser,
+    });
+
     const CHUNK_SIZE = 450;
     for (let offset = 0; offset < operations.length; offset += CHUNK_SIZE) {
       const chunk = operations.slice(offset, offset + CHUNK_SIZE);
+      const isLastChunk = offset + CHUNK_SIZE >= operations.length;
       const batch = writeBatch(db);
       for (const op of chunk) {
         const ref = doc(db, 'handover_reports', op.docId);
@@ -1115,7 +1192,15 @@ export async function createBatchReportsFirebase(
           batch.delete(ref);
         }
       }
+      if (isLastChunk && chunk.length + activeCaseOps.length <= 480) {
+        applyActiveCaseOpsToBatch(batch, activeCaseOps);
+      }
       await batch.commit();
+      if (isLastChunk && chunk.length + activeCaseOps.length > 480 && activeCaseOps.length > 0) {
+        const activeBatch = writeBatch(db);
+        applyActiveCaseOpsToBatch(activeBatch, activeCaseOps);
+        await activeBatch.commit();
+      }
     }
   } catch (err) {
     try {

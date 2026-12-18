@@ -80,7 +80,138 @@ service cloud.firestore {
         && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
         && data.createdAt is timestamp
+    function isValidDashboardCategory(cat) {
+      return cat is string && cat in [
+        'OVERHAUL',
+        'STABILITY TINGGI',
+        'CASE PERBAIKAN PART',
+        'COMMISSIONING / TRIAL / CHANGE OVER'
+      ];
+    }
+
+    function isValidActiveCaseReportItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'id',
+          'reportDate',
+          'shift',
+          'category',
+          'machine',
+          'information',
+          'followUp',
+          'palletLocation',
+          'isCompleted',
+          'createdBy',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && item.keys().hasOnly([
+          'id',
+          'reportDate',
+          'shift',
+          'category',
+          'machine',
+          'information',
+          'followUp',
+          'palletLocation',
+          'variant',
+          'routineStabilityPercent',
+          'isCompleted',
+          'isRepairStart',
+          'activityStage',
+          'militaryRound',
+          'militaryStatus',
+          'militaryLeakBoxes',
+          'stabilityPhase',
+          'stabilityStatus',
+          'leakLine',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && item.id is string && isValidId(item.id)
+        && item.reportDate is string && item.reportDate.size() == 10 && item.reportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidShift(item.shift)
+        && isValidDashboardCategory(item.category)
+        && item.machine is string && item.machine.size() <= 64
+        && item.information is string && item.information.size() >= 1 && item.information.size() <= 2000
+        && item.followUp is string && item.followUp.size() <= 2000
+        && item.palletLocation is string && item.palletLocation.size() <= 200
+        && (!('variant' in item) || (item.variant is string && item.variant.size() <= 200))
+        && (!('routineStabilityPercent' in item) || (item.routineStabilityPercent is number && item.routineStabilityPercent >= 0 && item.routineStabilityPercent <= 100))
+        && item.isCompleted is bool
+        && (!('isRepairStart' in item) || item.isRepairStart is bool)
+        && (!('activityStage' in item) || (item.activityStage is string && item.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
+        && (!('militaryRound' in item) || (item.militaryRound is int && item.militaryRound >= 1 && item.militaryRound <= 50))
+        && (!('militaryStatus' in item) || (item.militaryStatus is string && item.militaryStatus in ['PENDING', 'OK', 'LEAK']))
+        && (!('militaryLeakBoxes' in item) || (item.militaryLeakBoxes is int && item.militaryLeakBoxes >= 0 && item.militaryLeakBoxes <= 500))
+        && (!('stabilityPhase' in item) || (item.stabilityPhase is string && item.stabilityPhase in ['4_HOURS', '8_HOURS', '4_AND_8_HOURS']))
+        && (!('stabilityStatus' in item) || (item.stabilityStatus is string && item.stabilityStatus in ['PENDING', 'OK', 'LEAK']))
+        && (!('leakLine' in item) || (item.leakLine is string && item.leakLine.size() <= 200))
+        && item.createdBy is string && isValidId(item.createdBy)
+        && item.createdByName is string && item.createdByName.size() >= 1 && item.createdByName.size() <= 120
+        && (!('updatedBy' in item) || (item.updatedBy is string && item.updatedBy.size() <= 128))
+        && (!('updatedByName' in item) || (item.updatedByName is string && item.updatedByName.size() <= 120))
+        && item.createdAt is string && item.createdAt.size() <= 64
+        && item.updatedAt is string && item.updatedAt.size() <= 64;
+    }
+
+    function isValidActiveCase(data, caseId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'category',
+          'machine',
+          'latestReportDate',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'category',
+          'machine',
+          'latestReportDate',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == caseId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && isValidDashboardCategory(data.category)
+        && data.machine is string && data.machine.size() <= 64
+        && data.latestReportDate is string && data.latestReportDate.size() == 10 && data.latestReportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.reports is list && data.reports.size() >= 1 && data.reports.size() <= 10
+        && isValidActiveCaseReportItem(data.reports[0])
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
         && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'syncedBy',
+          'syncedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'syncedBy',
+          'syncedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && data.syncedBy is string && isValidId(data.syncedBy)
+        && data.syncedAt is timestamp;
     }
 
     function isValidCategory(cat) {
@@ -241,6 +372,140 @@ service cloud.firestore {
         && data.updatedBy is string && isValidId(data.updatedBy)
         && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
         && data.updatedAt is timestamp;
+    }
+
+    function isValidDashboardCategory(cat) {
+      return cat is string && cat in [
+        'OVERHAUL',
+        'STABILITY TINGGI',
+        'CASE PERBAIKAN PART',
+        'COMMISSIONING / TRIAL / CHANGE OVER'
+      ];
+    }
+
+    function isValidActiveCaseReportItem(item) {
+      return item is map
+        && item.keys().hasAll([
+          'id',
+          'reportDate',
+          'shift',
+          'category',
+          'machine',
+          'information',
+          'followUp',
+          'palletLocation',
+          'isCompleted',
+          'createdBy',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && item.keys().hasOnly([
+          'id',
+          'reportDate',
+          'shift',
+          'category',
+          'machine',
+          'information',
+          'followUp',
+          'palletLocation',
+          'variant',
+          'routineStabilityPercent',
+          'isCompleted',
+          'isRepairStart',
+          'activityStage',
+          'militaryRound',
+          'militaryStatus',
+          'militaryLeakBoxes',
+          'stabilityPhase',
+          'stabilityStatus',
+          'leakLine',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && item.id is string && isValidId(item.id)
+        && item.reportDate is string && item.reportDate.size() == 10 && item.reportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidShift(item.shift)
+        && isValidDashboardCategory(item.category)
+        && item.machine is string && item.machine.size() <= 64
+        && item.information is string && item.information.size() >= 1 && item.information.size() <= 2000
+        && item.followUp is string && item.followUp.size() <= 2000
+        && item.palletLocation is string && item.palletLocation.size() <= 200
+        && (!('variant' in item) || (item.variant is string && item.variant.size() <= 200))
+        && (!('routineStabilityPercent' in item) || (item.routineStabilityPercent is number && item.routineStabilityPercent >= 0 && item.routineStabilityPercent <= 100))
+        && item.isCompleted is bool
+        && (!('isRepairStart' in item) || item.isRepairStart is bool)
+        && (!('activityStage' in item) || (item.activityStage is string && item.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
+        && (!('militaryRound' in item) || (item.militaryRound is int && item.militaryRound >= 1 && item.militaryRound <= 50))
+        && (!('militaryStatus' in item) || (item.militaryStatus is string && item.militaryStatus in ['PENDING', 'OK', 'LEAK']))
+        && (!('militaryLeakBoxes' in item) || (item.militaryLeakBoxes is int && item.militaryLeakBoxes >= 0 && item.militaryLeakBoxes <= 500))
+        && (!('stabilityPhase' in item) || (item.stabilityPhase is string && item.stabilityPhase in ['4_HOURS', '8_HOURS', '4_AND_8_HOURS']))
+        && (!('stabilityStatus' in item) || (item.stabilityStatus is string && item.stabilityStatus in ['PENDING', 'OK', 'LEAK']))
+        && (!('leakLine' in item) || (item.leakLine is string && item.leakLine.size() <= 200))
+        && item.createdBy is string && isValidId(item.createdBy)
+        && item.createdByName is string && item.createdByName.size() >= 1 && item.createdByName.size() <= 120
+        && (!('updatedBy' in item) || (item.updatedBy is string && item.updatedBy.size() <= 128))
+        && (!('updatedByName' in item) || (item.updatedByName is string && item.updatedByName.size() <= 120))
+        && item.createdAt is string && item.createdAt.size() <= 64
+        && item.updatedAt is string && item.updatedAt.size() <= 64;
+    }
+
+    function isValidActiveCase(data, caseId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'category',
+          'machine',
+          'latestReportDate',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'category',
+          'machine',
+          'latestReportDate',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == caseId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && isValidDashboardCategory(data.category)
+        && data.machine is string && data.machine.size() <= 64
+        && data.latestReportDate is string && data.latestReportDate.size() == 10 && data.latestReportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.reports is list && data.reports.size() >= 1 && data.reports.size() <= 10
+        && isValidActiveCaseReportItem(data.reports[0])
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMeta(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'syncedBy',
+          'syncedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'syncedBy',
+          'syncedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && data.syncedBy is string && isValidId(data.syncedBy)
+        && data.syncedAt is timestamp;
     }
 
     match /users/{userId} {
@@ -405,6 +670,70 @@ service cloud.firestore {
           'updatedByName',
           'updatedAt'
         ]);
+
+      allow delete: if false;
+    }
+
+    match /active_cases/{caseId} {
+      allow get: if isValidId(caseId)
+        && isApprovedUser()
+        && (resource == null || existing().workspaceId == 'military-stability');
+
+      allow list: if isApprovedUser()
+        && resource.data.workspaceId == 'military-stability';
+
+      allow create: if isValidId(caseId)
+        && isApprovedUser()
+        && isValidActiveCase(incoming(), caseId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(caseId)
+        && isApprovedUser()
+        && isValidActiveCase(incoming(), caseId)
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().category == existing().category
+        && incoming().machine == existing().machine
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'latestReportDate',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ]);
+
+      allow delete: if isValidId(caseId)
+        && isApprovedUser()
+        && existing().workspaceId == 'military-stability';
+    }
+
+    match /workspace_meta/{docId} {
+      allow get: if isValidId(docId)
+        && docId == 'active_cases_sync_v1'
+        && isApprovedUser()
+        && (resource == null || existing().workspaceId == 'military-stability');
+
+      allow list: if false;
+
+      allow create: if isValidId(docId)
+        && docId == 'active_cases_sync_v1'
+        && isApprovedUser()
+        && isValidWorkspaceMeta(incoming(), docId)
+        && incoming().syncedBy == request.auth.uid
+        && incoming().syncedAt == request.time;
+
+      allow update: if isValidId(docId)
+        && docId == 'active_cases_sync_v1'
+        && isApprovedUser()
+        && isValidWorkspaceMeta(incoming(), docId)
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().syncedBy == request.auth.uid
+        && incoming().syncedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['syncedBy', 'syncedAt']);
 
       allow delete: if false;
     }

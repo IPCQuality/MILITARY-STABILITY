@@ -6,6 +6,7 @@ import {
   clearExportCache,
   DASHBOARD_CACHE_TTL_MS,
   MAX_HISTORY_CACHE_ENTRIES,
+  readActiveCasesCache,
   readAdminPendingCountCache,
   readAdminUsersCache,
   readDashboardCache,
@@ -14,6 +15,7 @@ import {
   removeReportFromPersistentCaches,
   REPORT_CACHE_TTL_MS,
   upsertReportsInPersistentCaches,
+  writeActiveCasesCache,
   writeAdminPendingCountCache,
   writeAdminUsersCache,
   writeDashboardCache,
@@ -233,13 +235,16 @@ test('Admin user cache & clearAllPersistentCaches bekerja bersih dan terisolasi 
     baseNow
   );
   writeDashboardCache(storage, '2026-12-03', [makeReport()], baseNow);
+  writeActiveCasesCache(storage, [makeReport({ id: 'active-old' })], baseNow);
 
   assert.equal(readAdminPendingCountCache(storage, { nowMs: baseNow + 1000 }), 3);
   assert.equal(readAdminUsersCache(storage, { nowMs: baseNow + 1000 })?.length, 1);
+  assert.equal(readActiveCasesCache(storage, { nowMs: baseNow + 1000 })?.length, 1);
 
   clearAllPersistentCaches(storage);
   assert.equal(readAdminPendingCountCache(storage, { nowMs: baseNow + 1000 }), null);
   assert.equal(readAdminUsersCache(storage, { nowMs: baseNow + 1000 }), null);
+  assert.equal(readActiveCasesCache(storage, { nowMs: baseNow + 1000 }), null);
   assert.equal(readDashboardCache(storage, '2026-12-03', { nowMs: baseNow + 1000 }), null);
   assert.equal(readExportCache(storage, undefined, { nowMs: baseNow + 1000 }), null);
 });
