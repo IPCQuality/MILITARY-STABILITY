@@ -18,6 +18,42 @@ const LEGACY_LOCAL_KEYS = [
 const USER_PROFILE_CACHE_KEY = 'ms_user_profile_cache_v1';
 const USER_PROFILE_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
 
+const FIRESTORE_ASSERTION_RETRY_KEY = 'ms_fs_assertion_reload_ts_v1';
+const FIRESTORE_ASSERTION_COOLDOWN_MS = 30_000;
+
+export function isFirestoreInternalAssertionError(err: unknown): boolean {
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  return (
+    msg.includes('internal assertion failed') ||
+    msg.includes('unexpected state (id: ca9)') ||
+    msg.includes('unexpected state (id: b815)')
+  );
+}
+
+/**
+ * Jika SDK Firestore mengalami Internal Assertion Failed (ca9/b815), AsyncQueue menjadi
+ * rusak permanen hingga tab dimuat ulang. Muat ulang halaman maksimal sekali per cooldown
+ * untuk memulihkan sesi secara otomatis tanpa risiko infinite reload loop.
+ */
+export function attemptFirestoreClientRecovery(err: unknown): boolean {
+  if (!isFirestoreInternalAssertionError(err) || typeof window === 'undefined') {
+    return false;
+  }
+  try {
+    const rawLast = window.sessionStorage.getItem(FIRESTORE_ASSERTION_RETRY_KEY);
+    const lastTs = rawLast ? Number(rawLast) : 0;
+    const now = Date.now();
+    if (Number.isFinite(lastTs) && lastTs > 0 && now - lastTs < FIRESTORE_ASSERTION_COOLDOWN_MS) {
+      return false;
+    }
+    window.sessionStorage.setItem(FIRESTORE_ASSERTION_RETRY_KEY, String(now));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
 export function isFirestoreOfflineError(err: unknown): boolean {
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   const code =

@@ -70,6 +70,7 @@ interface HandoverFormViewProps {
   currentUser: UserProfile;
   reports?: HandoverReport[];
   variants?: readonly ProductVariant[];
+  customMachines?: readonly string[];
   editingReport: HandoverReport | null;
   presetValues?: Partial<HandoverFormInput> | null;
   onSubmitReport: (
@@ -94,6 +95,7 @@ export function HandoverFormView({
   currentUser,
   reports = [],
   variants = [],
+  customMachines = [],
   editingReport,
   presetValues,
   onSubmitReport,
@@ -1001,6 +1003,7 @@ export function HandoverFormView({
               value={machine}
               required={machineRequired}
               activeMachines={isRoutineForm ? [] : activeMachinesForCategory}
+              customMachines={customMachines}
               onChange={(nextMachine) => {
                 setMachine(nextMachine);
                 if (fieldErrors.machine) {

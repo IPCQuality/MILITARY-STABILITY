@@ -24,6 +24,7 @@ interface HandoverFilterBarProps {
   startDate: string;
   endDate: string;
   machine: string;
+  machineOptions?: readonly string[];
   category: CategoryType | 'ALL';
   keyword: string;
   showFilterFields?: boolean;
@@ -44,6 +45,7 @@ export function HandoverFilterBar({
   startDate,
   endDate,
   machine,
+  machineOptions = MACHINE_OPTIONS,
   category,
   keyword,
   showFilterFields = true,
@@ -76,14 +78,14 @@ export function HandoverFilterBar({
     const activeList = Array.from(activeMap.values()).sort((a, b) =>
       a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
     );
-    const otherList = MACHINE_OPTIONS.filter((m) => !activeMap.has(m.toUpperCase()));
+    const otherList = machineOptions.filter((m) => !activeMap.has(m.toUpperCase()));
 
     return {
       activeMachines: activeList,
       otherMachines: otherList,
       hasNonMachineReports: hasUmum,
     };
-  }, [reports, category]);
+  }, [reports, category, machineOptions]);
 
   const hasActiveFilters =
     Boolean(legacyDate) ||

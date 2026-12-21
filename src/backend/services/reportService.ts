@@ -2,7 +2,6 @@ import {
   collection,
   deleteField,
   doc,
-  enableNetwork,
   getDoc,
   getDocs,
   getDocsFromCache,
@@ -59,8 +58,10 @@ import {
 } from '../../domain/handover/dailyBulkParser';
 import { db } from '../config/firebase';
 import {
+  attemptFirestoreClientRecovery,
   formatCaughtError,
   handleFirestoreError,
+  isFirestoreInternalAssertionError,
   isFirestoreOfflineError,
   OperationType,
   toIsoString,
@@ -218,6 +219,11 @@ export function subscribeDashboardReportsFirebase(
         return;
       }
 
+      if (isFirestoreInternalAssertionError(error)) {
+        attemptFirestoreClientRecovery(error);
+        onError('Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.');
+        return;
+      }
       if (isFirestoreOfflineError(error)) {
         onError('Koneksi ke server terputus. Menampilkan data tersimpan hingga koneksi pulih.');
         return;
@@ -282,6 +288,11 @@ export function subscribeRecentDashboardDeltaFirebase(
       if (isFirestoreOfflineError(error) || isMissingIndexError(error)) {
         return;
       }
+      if (isFirestoreInternalAssertionError(error)) {
+        attemptFirestoreClientRecovery(error);
+        onError?.('Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.');
+        return;
+      }
       onError?.(formatCaughtError(error, 'Sinkronisasi real-time Beranda terganggu.'));
     }
   );
@@ -320,9 +331,6 @@ export async function loadDashboardReportsFirebase(options: {
   );
 
   try {
-    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      await enableNetwork(db).catch(() => undefined);
-    }
     const snapshot = await getDocs(primaryQuery);
     const mapped = sortReportsNewestFirst(
       snapshot.docs.map((d) => mapDocToReport(d.id, d.data()))
@@ -499,9 +507,6 @@ export async function queryHistoryReportsFirebase(
     });
 
   try {
-    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
-      await enableNetwork(db).catch(() => undefined);
-    }
     const snapshot = await getDocs(q);
     const mapped = snapshot.docs.map((d) => mapDocToReport(d.id, d.data()));
     const lastDoc =

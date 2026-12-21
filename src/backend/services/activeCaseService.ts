@@ -43,7 +43,9 @@ import {
 } from '../../domain/handover/reportCache';
 import { db } from '../config/firebase';
 import {
+  attemptFirestoreClientRecovery,
   formatCaughtError,
+  isFirestoreInternalAssertionError,
   isFirestoreOfflineError,
   toIsoString,
   WORKSPACE_ID,
@@ -168,6 +170,11 @@ export function subscribeActiveCasesFirebase(
     (error) => {
       if (!active) return;
       if (isFirestoreOfflineError(error)) {
+        return;
+      }
+      if (isFirestoreInternalAssertionError(error)) {
+        attemptFirestoreClientRecovery(error);
+        onError?.('Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.');
         return;
       }
       onError?.(formatCaughtError(error, 'Sinkronisasi kasus aktif Beranda terganggu.'));

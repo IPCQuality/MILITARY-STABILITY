@@ -28,6 +28,7 @@ interface HistoryViewProps {
   rangeLabel?: string;
   currentUser: UserProfile;
   filters: HistoryFilters;
+  machineOptions?: readonly string[];
   showFilterFields?: boolean;
   onChangeFilters: (next: HistoryFilters) => void;
   onApplyFilters?: () => void;
@@ -46,6 +47,7 @@ export function HistoryView({
   rangeLabel = '7 hari terakhir',
   currentUser,
   filters,
+  machineOptions,
   showFilterFields = true,
   onChangeFilters,
   onApplyFilters,
@@ -103,6 +105,7 @@ export function HistoryView({
         startDate={startDate}
         endDate={endDate}
         machine={machineFilter}
+        machineOptions={machineOptions}
         category={filters.category}
         keyword=""
         showFilterFields={showFilterFields}

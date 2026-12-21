@@ -14,6 +14,7 @@ import {
   getReportStatusDisplay,
 } from '../../domain/handover/handoverLogic';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { DeleteConfirmSheet } from './DeleteConfirmSheet';
 
 interface ReportDetailModalProps {
   report: HandoverReport | null;
@@ -33,11 +34,11 @@ export function ReportDetailModal({
   onDelete,
 }: ReportDetailModalProps) {
   useBodyScrollLock(Boolean(report));
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    setShowDeleteConfirm(false);
+    setConfirmDeleteOpen(false);
     setDeleting(false);
   }, [report?.id]);
 
@@ -328,79 +329,72 @@ export function ReportDetailModal({
 
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3 border-t border-line flex items-center justify-between gap-3 bg-subtle">
-          {showDeleteConfirm ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 w-full bg-[#FDF0F1] dark:bg-[#2B1519] p-3 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A]">
-              <p className="text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0]">
-                Yakin ingin menghapus laporan ini?
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="min-h-[38px] px-4 py-1.5 rounded-full border border-line bg-surface text-ink text-xs sm:text-sm font-semibold hover:bg-hover disabled:opacity-50 active:scale-[0.97] transition-all"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  disabled={deleting}
-                  onClick={async () => {
-                    if (!onDelete || deleting) return;
-                    setDeleting(true);
-                    try {
-                      await onDelete(report.id);
-                    } finally {
-                      setDeleting(false);
-                      setShowDeleteConfirm(false);
-                    }
-                  }}
-                  className="min-h-[38px] px-5 py-1.5 rounded-full bg-[#B42334] hover:bg-[#961B29] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.97] transition-all"
-                >
-                  {deleting ? 'Menghapus...' : 'Ya, Hapus'}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-ink-muted">
-                {editable
-                  ? 'Anda dapat mengedit laporan ini.'
-                  : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
-              </p>
-              <div className="flex items-center gap-2 shrink-0">
-                  {deletable && onDelete && (
-                    <button
-                      type="button"
-                      onClick={() => setShowDeleteConfirm(true)}
-                      className="min-h-[40px] px-4 py-2 rounded-full border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#F8D5D8] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span>Hapus</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] transition-all"
-                  >
-                    Tutup
-                  </button>
-                  {editable && (
-                    <button
-                      type="button"
-                      onClick={() => onEdit(report)}
-                      className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.97] inline-flex items-center gap-2 transition-all"
-                    >
-                      <Pencil className="w-4 h-4" />
-                      Edit
-                    </button>
-                  )}
-              </div>
-            </>
-          )}
+          <p className="text-xs text-ink-muted">
+            {editable
+              ? 'Anda dapat mengedit laporan ini.'
+              : 'Hanya PIC laporan atau Supervisor/Admin yang dapat mengedit.'}
+          </p>
+          <div className="flex items-center gap-2 shrink-0">
+            {deletable && onDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                className="min-h-[40px] px-4 py-2 rounded-full border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#F8D5D8] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-semibold shadow-xs active:scale-[0.97] inline-flex items-center gap-1.5 transition-all"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Hapus</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[40px] px-5 py-2 rounded-full border border-line-strong bg-surface hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] transition-all"
+            >
+              Tutup
+            </button>
+            {editable && (
+              <button
+                type="button"
+                onClick={() => onEdit(report)}
+                className="min-h-[40px] px-5 py-2 rounded-full bg-accent hover:bg-accent-hover text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.97] inline-flex items-center gap-2 transition-all"
+              >
+                <Pencil className="w-4 h-4" />
+                Edit
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      <DeleteConfirmSheet
+        open={Boolean(deletable && onDelete && confirmDeleteOpen)}
+        title="Hapus Laporan?"
+        description={
+          <>
+            Yakin ingin menghapus laporan mesin{' '}
+            <span className="font-mono font-semibold text-ink">
+              {report.machine || 'Umum / Non-Mesin'}
+            </span>{' '}
+            ({formatDisplayDate(report.reportDate)})?
+          </>
+        }
+        confirmLabel="Ya, Hapus"
+        isDeleting={deleting}
+        testId="report-delete-confirm-sheet"
+        onCancel={() => {
+          if (!deleting) setConfirmDeleteOpen(false);
+        }}
+        onConfirm={async () => {
+          if (!onDelete || deleting) return;
+          setDeleting(true);
+          try {
+            await onDelete(report.id);
+          } finally {
+            setDeleting(false);
+            setConfirmDeleteOpen(false);
+          }
+        }}
+      />
     </div>
   );
 }

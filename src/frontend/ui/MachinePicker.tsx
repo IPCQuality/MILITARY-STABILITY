@@ -12,6 +12,7 @@ interface MachinePickerProps {
   id: string;
   value: string;
   activeMachines?: string[];
+  customMachines?: readonly string[];
   required?: boolean;
   onChange: (nextMachine: string) => void;
 }
@@ -20,6 +21,7 @@ export function MachinePicker({
   id,
   value,
   activeMachines = [],
+  customMachines = [],
   required = false,
   onChange,
 }: MachinePickerProps) {
@@ -57,9 +59,35 @@ export function MachinePicker({
 
   const normalizedQuery = query.trim().toLowerCase();
 
+  const defaultMachineSet = useMemo(
+    () => new Set(MACHINE_OPTIONS.map((m) => m.toUpperCase())),
+    []
+  );
+
+  const extraCustomMachines = useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const raw of customMachines) {
+      const name = raw.trim();
+      if (!name) continue;
+      const key = name.toUpperCase();
+      if (defaultMachineSet.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+    return out;
+  }, [customMachines, defaultMachineSet]);
+
+  const knownMachineSet = useMemo(() => {
+    const set = new Set(defaultMachineSet);
+    for (const name of extraCustomMachines) {
+      set.add(name.toUpperCase());
+    }
+    return set;
+  }, [defaultMachineSet, extraCustomMachines]);
+
   const isCustomLegacyMachine =
-    Boolean(value) &&
-    !MACHINE_OPTIONS.includes(value as (typeof MACHINE_OPTIONS)[number]);
+    Boolean(value) && !knownMachineSet.has(value.toUpperCase());
 
   const activeSet = useMemo(
     () => new Set(activeMachines.map((m) => m.toUpperCase())),
@@ -90,6 +118,14 @@ export function MachinePicker({
       });
     }
 
+    const matchedCustom = extraCustomMachines.filter(match);
+    if (matchedCustom.length > 0) {
+      groups.push({
+        label: `Mesin Tambahan (${matchedCustom.length})`,
+        items: matchedCustom,
+      });
+    }
+
     const ast = AST_MACHINES.filter((m) => match(m));
     if (ast.length > 0) {
       groups.push({ label: `Seri AST (${ast.length})`, items: [...ast] });
@@ -111,7 +147,7 @@ export function MachinePicker({
     }
 
     return groups;
-  }, [activeMachines, isCustomLegacyMachine, value, normalizedQuery]);
+  }, [activeMachines, extraCustomMachines, isCustomLegacyMachine, value, normalizedQuery]);
 
   function handleSelect(machineName: string) {
     onChange(machineName);

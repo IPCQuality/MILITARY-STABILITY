@@ -2706,6 +2706,13 @@ export function mapAuthErrorMessage(message: string): string {
     return 'Sesi login Anda telah berakhir. Silakan login ulang.';
   }
   if (
+    lower.includes('internal assertion failed') ||
+    lower.includes('unexpected state (id: ca9)') ||
+    lower.includes('unexpected state (id: b815)')
+  ) {
+    return 'Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.';
+  }
+  if (
     lower.includes('auth/network-request-failed') ||
     lower.includes('failed to fetch') ||
     lower.includes('network') ||

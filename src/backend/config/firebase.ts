@@ -2,13 +2,10 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
   doc,
-  enableNetwork,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
   memoryLocalCache,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../../firebase-applet-config.json';
@@ -23,29 +20,18 @@ function initDb(): Firestore {
   }
 
   try {
+    // Gunakan memoryLocalCache untuk mencegah korupsi state target multi-tab IndexedDB
+    // (FIRESTORE INTERNAL ASSERTION FAILED: ca9 / b815). Aplikasi sudah memakai cache localStorage eksplisit.
     return initializeFirestore(
       app,
       {
         experimentalAutoDetectLongPolling: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    try {
-      return initializeFirestore(
-        app,
-        {
-          experimentalAutoDetectLongPolling: true,
-          localCache: memoryLocalCache(),
-        },
-        firebaseConfig.firestoreDatabaseId
-      );
-    } catch {
-      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-    }
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
 }
 
@@ -101,10 +87,4 @@ export async function testFirestoreConnection(): Promise<{ ok: boolean; message:
       message: `Koneksi Master Data (${firebaseConfig.projectId}) dan aturan keamanan aktif.`,
     };
   }
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    void enableNetwork(db).catch(() => undefined);
-  });
 }

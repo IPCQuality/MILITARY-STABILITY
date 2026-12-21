@@ -21,8 +21,10 @@ import {
 } from '../../domain/handover/reportCache';
 import { db } from '../config/firebase';
 import {
+  attemptFirestoreClientRecovery,
   formatCaughtError,
   handleFirestoreError,
+  isFirestoreInternalAssertionError,
   isFirestoreOfflineError,
   normalizeApprovalStatus,
   normalizePhotoUrl,
@@ -153,6 +155,11 @@ export function subscribeUsersForAdmin(
       onData(mapped);
     },
     (error) => {
+      if (isFirestoreInternalAssertionError(error)) {
+        attemptFirestoreClientRecovery(error);
+        onError('Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.');
+        return;
+      }
       try {
         handleFirestoreError(error, OperationType.LIST, usersPath);
       } catch (thrown) {

@@ -23,6 +23,7 @@ interface ExportViewProps {
   durationContextReports: HandoverReport[];
   loading: boolean;
   statusMsg: { ok: boolean; text: string } | null;
+  machineOptions?: readonly string[];
   showFilterFields?: boolean;
   onChangeFilters: (next: ExportQueryWindow) => void;
   onApplyFilters: () => void;
@@ -37,6 +38,7 @@ export function ExportView({
   durationContextReports,
   loading,
   statusMsg,
+  machineOptions,
   showFilterFields = true,
   onChangeFilters,
   onApplyFilters,
@@ -160,6 +162,7 @@ export function ExportView({
         startDate={filters.startDate}
         endDate={filters.endDate}
         machine={filters.machine}
+        machineOptions={machineOptions}
         category={filters.category}
         keyword=""
         showFilterFields={showFilterFields}

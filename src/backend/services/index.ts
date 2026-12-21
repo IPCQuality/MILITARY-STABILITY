@@ -1,8 +1,10 @@
 export {
+  attemptFirestoreClientRecovery,
   clearLegacyDemoStorage,
   extractPhotoUrlFromFirebaseUser,
   firebaseProjectConfig,
   handleFirestoreError,
+  isFirestoreInternalAssertionError,
   normalizeApprovalStatus,
   normalizePhotoUrl,
   normalizeUserRole,
@@ -63,3 +65,10 @@ export {
   backfillActiveCasesIfNeeded,
   subscribeActiveCasesFirebase,
 } from './activeCaseService';
+
+export {
+  createOrUpdateMachineFirebase,
+  deleteMachineFirebase,
+  invalidateMachinesCache,
+  loadMachinesFirebase,
+} from './machineService';

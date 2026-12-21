@@ -239,6 +239,20 @@ export interface ProductVariantInput {
   description: string;
 }
 
+export interface MachineItem {
+  id: string;
+  name: string;
+  source?: 'default' | 'firebase';
+  createdBy?: string;
+  createdByName?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface MachineInput {
+  name: string;
+}
+
 export interface HistoryFilters {
   date: string; // '' = semua tanggal, or 'YYYY-MM-DD'
   startDate?: string; // opsional rentang tanggal awal

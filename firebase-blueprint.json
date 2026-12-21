@@ -638,6 +638,136 @@
         }
       },
       "required": ["id", "workspaceId", "syncedBy", "syncedAt"]
+    },
+    "Machine": {
+      "title": "Machine",
+      "description": "Data mesin kustom Master Data pada /machines/{machineId}, dikelola oleh Admin dan Supervisor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "ID dokumen mesin hasil normalisasi.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "description": "Lingkup plant handover.",
+          "enum": ["military-stability"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama mesin tampilan (mis. AST 75-16L).",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "name",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MachineCatalog": {
+      "title": "MachineCatalog",
+      "description": "Dokumen bundel katalog mesin pada /machine_catalog/{docId} untuk pembacaan 1x read.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "enum": ["military-stability"]
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[a-zA-Z0-9_\\-]+$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            },
+            "required": ["id", "name"]
+          }
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "items",
+        "updatedBy",
+        "updatedByName",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -664,6 +794,14 @@
     "/varian_catalog/{docId}": {
       "schema": { "$ref": "#/entities/VarianCatalog" },
       "description": "Dokumen bundel katalog varian untuk pembacaan 1x read pada workspace military-stability."
+    },
+    "/machines/{machineId}": {
+      "schema": { "$ref": "#/entities/Machine" },
+      "description": "Koleksi mesin kustom Master Data, dikelola oleh Admin dan Supervisor."
+    },
+    "/machine_catalog/{docId}": {
+      "schema": { "$ref": "#/entities/MachineCatalog" },
+      "description": "Dokumen bundel katalog mesin untuk pembacaan 1x read pada workspace military-stability."
     }
   }
 }

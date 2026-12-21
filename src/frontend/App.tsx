@@ -26,12 +26,14 @@ import type {
   HandoverFormInput,
   HandoverReport,
   HistoryFilters,
+  MachineItem,
   NavSection,
   ProductVariant,
   UserProfile,
 } from '../shared/types/handover';
 import { auth, db } from '../backend/config/firebase';
 import {
+  attemptFirestoreClientRecovery,
   backfillActiveCasesIfNeeded,
   clearLegacyDemoStorage,
   createBatchReportsFirebase,
@@ -39,9 +41,11 @@ import {
   deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
+  isFirestoreInternalAssertionError,
   loadDashboardReportsFirebase,
   loadExportReportsCacheFirstFirebase,
   loadHistoryReportsCacheFirstFirebase,
+  loadMachinesFirebase,
   loadProductVariantsFirebase,
   normalizeApprovalStatus,
   normalizePhotoUrl,
@@ -56,6 +60,10 @@ import {
   updateReportFirebase,
 } from '../backend/services';
 import { AuthView } from './pages/AuthView';
+import {
+  extractMachineNames,
+  mergeMachines,
+} from '../domain/handover/machineCatalog';
 import { DashboardView } from './pages/DashboardView';
 import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
@@ -143,6 +151,19 @@ export default function App() {
   );
   const [historyReports, setHistoryReports] = useState<HandoverReport[]>([]);
   const [masterVariants, setMasterVariants] = useState<ProductVariant[]>([]);
+  const [customMachines, setCustomMachines] = useState<MachineItem[]>([]);
+  const mergedMachines = useMemo(
+    () => mergeMachines(customMachines),
+    [customMachines]
+  );
+  const allMachineNames = useMemo(
+    () => extractMachineNames(mergedMachines),
+    [mergedMachines]
+  );
+  const customMachineNames = useMemo(
+    () => extractMachineNames(customMachines),
+    [customMachines]
+  );
   const [loadingDashboard, setLoadingDashboard] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [loadingMoreHistory, setLoadingMoreHistory] = useState(false);
@@ -200,6 +221,7 @@ export default function App() {
   activeNavRef.current = activeNav;
   const variantSeedInFlightRef = useRef(false);
   const variantsLoadedRef = useRef(false);
+  const machinesLoadedRef = useRef(false);
   const historyCacheRef = useRef<
     Map<
       string,
@@ -460,6 +482,32 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  // Pemulihan otomatis jika SDK Firestore mengalami Internal Assertion Failed (ca9/b815)
+  useEffect(() => {
+    const handleAssertionError = (candidate: unknown) => {
+      if (!isFirestoreInternalAssertionError(candidate)) return;
+      const reloaded = attemptFirestoreClientRecovery(candidate);
+      if (!reloaded) {
+        showToast(
+          false,
+          'Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.'
+        );
+      }
+    };
+    const onWindowError = (event: ErrorEvent) => {
+      handleAssertionError(event.error ?? event.message);
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      handleAssertionError(event.reason);
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, [showToast]);
+
   useEffect(() => {
     let active = true;
     clearLegacyDemoStorage();
@@ -673,6 +721,9 @@ export default function App() {
           writeDashboardCache(getBrowserLocalStorage(), windowStartDate, next);
           return next;
         });
+      },
+      (msg) => {
+        showToast(false, msg);
       }
     );
 
@@ -695,11 +746,16 @@ export default function App() {
 
     void backfillActiveCasesIfNeeded(currentUser);
 
-    const unsubscribe = subscribeActiveCasesFirebase((reports) => {
-      setActiveCaseReports((prev) =>
-        areReportListsEquivalent(prev, reports) ? prev : reports
-      );
-    });
+    const unsubscribe = subscribeActiveCasesFirebase(
+      (reports) => {
+        setActiveCaseReports((prev) =>
+          areReportListsEquivalent(prev, reports) ? prev : reports
+        );
+      },
+      (msg) => {
+        showToast(false, msg);
+      }
+    );
 
     return () => {
       unsubscribe();
@@ -871,6 +927,21 @@ export default function App() {
     [authReady, currentUser, showToast]
   );
 
+  const refreshMachines = useCallback(
+    async (forceRefresh = false) => {
+      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+        return;
+      }
+      const res = await loadMachinesFirebase(forceRefresh, currentUser);
+      machinesLoadedRef.current = true;
+      setCustomMachines(res.machines);
+      if (res.error) {
+        showToast(false, res.error);
+      }
+    },
+    [authReady, currentUser, showToast]
+  );
+
   // Katalog varian (MID & Deskripsi): hemat kuota, hanya dimuat 1x (+ cache 6 jam) saat halaman Form atau Profil dibuka
   useEffect(() => {
     if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
@@ -886,6 +957,27 @@ export default function App() {
     }
     void refreshVariants(false);
   }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeNav, refreshVariants]);
+
+  // Katalog mesin kustom: hemat kuota (1 read bundel + cache 6 jam)
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      machinesLoadedRef.current = false;
+      setCustomMachines([]);
+      return;
+    }
+    if (
+      activeNav !== 'input' &&
+      activeNav !== 'settings' &&
+      activeNav !== 'history' &&
+      activeNav !== 'export'
+    ) {
+      return;
+    }
+    if (machinesLoadedRef.current) {
+      return;
+    }
+    void refreshMachines(false);
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeNav, refreshMachines]);
 
   function handleAuthenticated(user: UserProfile) {
     setSessionNotice(null);
@@ -1335,6 +1427,7 @@ export default function App() {
         const [dashOk] = await Promise.all([
           refreshDashboard(true),
           refreshVariants(true),
+          refreshMachines(true),
         ]);
         ok = dashOk;
       } else if (activeNav === 'export') {
@@ -1349,7 +1442,7 @@ export default function App() {
           );
         }
       } else if (activeNav === 'settings') {
-        await refreshVariants(true);
+        await Promise.all([refreshVariants(true), refreshMachines(true)]);
         setViewRefreshNonce((prev) => prev + 1);
       } else if (activeNav === 'admin') {
         setViewRefreshNonce((prev) => prev + 1);
@@ -1873,6 +1966,7 @@ export default function App() {
                   currentUser={currentUser}
                   reports={allKnownReports}
                   variants={masterVariants}
+                  customMachines={customMachineNames}
                   editingReport={editingReport}
                   presetValues={formPreset}
                   onSubmitReport={handleSubmitReport}
@@ -1896,6 +1990,7 @@ export default function App() {
                 rangeLabel={historyRangeLabel}
                 currentUser={currentUser}
                 filters={historyFilters}
+                machineOptions={allMachineNames}
                 showFilterFields={filterPanelOpen}
                 onChangeFilters={setHistoryFilters}
                 onApplyFilters={() => setAppliedHistoryFilters(historyFilters)}
@@ -1933,6 +2028,7 @@ export default function App() {
                   durationContextReports={allKnownReports}
                   loading={loadingExport}
                   statusMsg={exportStatusMsg}
+                  machineOptions={allMachineNames}
                   showFilterFields={filterPanelOpen}
                   onChangeFilters={setExportFilters}
                   onApplyFilters={() => {
@@ -1950,11 +2046,15 @@ export default function App() {
               <SettingsView
                 currentUser={currentUser}
                 variants={masterVariants}
+                machines={mergedMachines}
                 refreshNonce={viewRefreshNonce}
                 onLogout={handleLogout}
                 onUserUpdated={setCurrentUser}
                 onVariantsChanged={() => {
                   void refreshVariants(true);
+                }}
+                onMachinesChanged={() => {
+                  void refreshMachines(true);
                 }}
                 onOpenAdmin={
                   currentUser.role === 'admin'

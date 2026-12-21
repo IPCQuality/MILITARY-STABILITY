@@ -3795,6 +3795,20 @@ test('STABILITY RUTIN input >= 5%: opsi Munculkan Laporan ini di beranda? (IYA m
   assert.equal(optionIyaPayload.category, 'STABILITY RUTIN');
 });
 
+test('mapAuthErrorMessage memformat error Firestore INTERNAL ASSERTION FAILED (ca9/b815) menjadi pesan ramah pengguna', () => {
+  const ca9 = mapAuthErrorMessage(
+    'FIRESTORE (13.3.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: ca9) CONTEXT: {"We":-1,"targetId":1002}'
+  );
+  const b815 = mapAuthErrorMessage(
+    'FIRESTORE (13.3.0) INTERNAL ASSERTION FAILED: Unexpected state (ID: b815)'
+  );
+  assert.equal(
+    ca9,
+    'Sinkronisasi database lokal perlu disegarkan. Silakan muat ulang halaman.'
+  );
+  assert.equal(b815, ca9);
+});
+
 
 
 
