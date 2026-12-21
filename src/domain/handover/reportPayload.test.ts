@@ -311,4 +311,78 @@ test('buildCreateReportPayload dan buildUpdateReportPayload menangani routineSta
   }
 });
 
+test('buildCreateReportPayload dan buildUpdateReportPayload menyimpan leakLine pada STABILITY RUTIN saat > 0% dan menghapusnya saat 0%', () => {
+  const createdWithLeak = buildCreateReportPayload({
+    id: 'AST-21-16L_110000_21122026',
+    input: {
+      reportDate: '2026-12-21',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      machine: 'AST 21-16L',
+      information: 'Hasil Stability Rutin (24 Jam): 2,5%.',
+      followUp: '',
+      palletLocation: '',
+      variant: 'Soklin Liq Pch 700Gr',
+      routineStabilityPercent: 2.5,
+      leakLine: '  PH L1 / PV L1N2  ',
+      isCompleted: true,
+      isRepairStart: false,
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal(createdWithLeak.documentData.leakLine, 'PH L1 / PV L1N2');
+  assert.equal(createdWithLeak.optimisticReport.leakLine, 'PH L1 / PV L1N2');
+  assert.equal('militaryLeakBoxes' in createdWithLeak.documentData, false);
+
+  const createdZero = buildCreateReportPayload({
+    id: 'AST-21-16L_110001_21122026',
+    input: {
+      reportDate: '2026-12-21',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      machine: 'AST 21-16L',
+      information: 'Hasil Stability Rutin (24 Jam): 0%.',
+      followUp: '',
+      palletLocation: '',
+      variant: 'Soklin Liq Pch 700Gr',
+      routineStabilityPercent: 0,
+      leakLine: 'PH L1',
+      isCompleted: true,
+      isRepairStart: false,
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal('leakLine' in createdZero.documentData, false);
+  assert.equal(createdZero.optimisticReport.leakLine, undefined);
+
+  const updatedZero = buildUpdateReportPayload({
+    reportId: 'AST-21-16L_110000_21122026',
+    input: {
+      reportDate: '2026-12-21',
+      shift: 'Shift 1',
+      category: 'STABILITY RUTIN',
+      machine: 'AST 21-16L',
+      information: 'Hasil Stability Rutin (24 Jam): 0%.',
+      followUp: '',
+      palletLocation: '',
+      variant: 'Soklin Liq Pch 700Gr',
+      routineStabilityPercent: 0,
+      leakLine: 'PH L1',
+      isCompleted: true,
+      isRepairStart: false,
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+  });
+
+  assert.equal(updatedZero.documentUpdates.leakLine, DELETE_SENTINEL);
+  assert.equal(updatedZero.optimisticReport.leakLine, undefined);
+});
+
+
 

@@ -3882,6 +3882,42 @@ test('mapAuthErrorMessage memformat error Firestore INTERNAL ASSERTION FAILED (c
   assert.equal(b815, ca9);
 });
 
+test('STABILITY RUTIN leakLine: diabaikan saat 0%, disertakan saat > 0%, dan ikut tersalin ke STABILITY TINGGI saat >= 5%', () => {
+  const atZero = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-21',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 0,
+    leakLine: 'PH L1 / PV L1N2',
+  });
+  assert.equal(atZero.routinePayload.leakLine, undefined);
+  assert.equal(atZero.escalatedPayload, null);
+
+  const aboveZero = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-21',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 2.5,
+    leakLine: '  PH L1 / PV L1N2  ',
+  });
+  assert.equal(aboveZero.routinePayload.leakLine, 'PH L1 / PV L1N2');
+  assert.equal(aboveZero.escalatedPayload, null);
+
+  const escalatedWithLeak = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-21',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 5.5,
+    leakLine: 'PH L1 / PV L1N2',
+  });
+  assert.equal(escalatedWithLeak.routinePayload.leakLine, 'PH L1 / PV L1N2');
+  assert.equal(escalatedWithLeak.escalatedPayload?.leakLine, 'PH L1 / PV L1N2');
+});
+
+
 
 
 

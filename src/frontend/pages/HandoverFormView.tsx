@@ -544,6 +544,7 @@ export function HandoverFormView({
               machine,
               variant,
               routineStabilityPercent: parsedPct,
+              leakLine,
               reports,
               editingReport,
             })
@@ -1211,43 +1212,81 @@ export function HandoverFormView({
 
                 {(() => {
                   const parsedPct = parseRoutineStabilityPercent(routineStabilityInput);
-                  if (parsedPct === null || parsedPct < 5) return null;
+                  if (parsedPct === null || parsedPct <= 0) return null;
                   return (
-                    <div
-                      className="mt-3 pt-3 border-t border-line/60 space-y-2 animate-fade-in"
-                      data-testid="routine-escalation-choice"
-                    >
-                      <label className="block text-xs font-semibold text-ink">
-                        Munculkan Laporan ini di beranda?
-                      </label>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setEscalateToBeranda(true)}
-                          aria-pressed={escalateToBeranda}
-                          data-testid="routine-escalate-yes-btn"
-                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
-                            escalateToBeranda
-                              ? 'bg-accent text-white border-accent shadow-xs'
-                              : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
-                          }`}
+                    <div className="mt-3 pt-3 border-t border-line/60 space-y-3 animate-fade-in">
+                      <div
+                        className="rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF5F6] dark:bg-[#2B1519]/75 px-3.5 py-2.5 space-y-1.5"
+                        data-testid="routine-leak-line-field"
+                      >
+                        <label
+                          htmlFor="input-routine-leak-line"
+                          className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
                         >
-                          IYA
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setEscalateToBeranda(false)}
-                          aria-pressed={!escalateToBeranda}
-                          data-testid="routine-escalate-no-btn"
-                          className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
-                            !escalateToBeranda
-                              ? 'bg-accent text-white border-accent shadow-xs'
-                              : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
-                          }`}
-                        >
-                          TIDAK
-                        </button>
+                          Bocor Line / Nozzle
+                        </label>
+                        <input
+                          id="input-routine-leak-line"
+                          type="text"
+                          maxLength={200}
+                          value={leakLine}
+                          onChange={(e) => {
+                            setLeakLine(e.target.value);
+                            if (fieldErrors.leakLine) {
+                              setFieldErrors((prev) => ({
+                                ...prev,
+                                leakLine: undefined,
+                              }));
+                            }
+                          }}
+                          placeholder="PH L1 / PV L1N2"
+                          className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-[#7E1A26] dark:text-[#F8D0D5] placeholder:text-[#C56C76] dark:placeholder:text-[#F2A6B0]/45 focus:outline-none focus:ring-2 focus:ring-[#B42334]/35"
+                        />
+                        {fieldErrors.leakLine && (
+                          <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                            {fieldErrors.leakLine}
+                          </p>
+                        )}
                       </div>
+
+                      {parsedPct >= 5 && (
+                        <div
+                          className="pt-3 border-t border-line/60 space-y-2 animate-fade-in"
+                          data-testid="routine-escalation-choice"
+                        >
+                          <label className="block text-xs font-semibold text-ink">
+                            Munculkan Laporan ini di beranda?
+                          </label>
+                          <div className="grid grid-cols-2 gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setEscalateToBeranda(true)}
+                              aria-pressed={escalateToBeranda}
+                              data-testid="routine-escalate-yes-btn"
+                              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
+                                escalateToBeranda
+                                  ? 'bg-accent text-white border-accent shadow-xs'
+                                  : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
+                              }`}
+                            >
+                              IYA
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEscalateToBeranda(false)}
+                              aria-pressed={!escalateToBeranda}
+                              data-testid="routine-escalate-no-btn"
+                              className={`min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all active:scale-[0.98] ${
+                                !escalateToBeranda
+                                  ? 'bg-accent text-white border-accent shadow-xs'
+                                  : 'bg-surface text-ink-muted border-line hover:bg-hover hover:text-ink'
+                              }`}
+                            >
+                              TIDAK
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}

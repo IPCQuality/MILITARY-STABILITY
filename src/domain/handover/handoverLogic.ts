@@ -145,6 +145,7 @@ export function prepareRoutineStabilitySubmitPayload(params: {
   machine: string | null;
   variant: string;
   routineStabilityPercent: number;
+  leakLine?: string;
   reports?: HandoverReport[];
   editingReport?: HandoverReport | null;
 }): {
@@ -159,11 +160,14 @@ export function prepareRoutineStabilitySubmitPayload(params: {
     machine,
     variant,
     routineStabilityPercent,
+    leakLine,
   } = params;
   const escalated = shouldEscalateRoutineStability(routineStabilityPercent);
   const normalizedPercent = Math.round(routineStabilityPercent * 100) / 100;
   const sanitizedMachine = machine?.trim() || null;
   const sanitizedVariant = variant.trim() || undefined;
+  const sanitizedLeakLine =
+    normalizedPercent > 0 ? (leakLine ?? '').trim().slice(0, 200) : '';
 
   const routinePayload: HandoverFormInput = {
     reportDate,
@@ -178,6 +182,7 @@ export function prepareRoutineStabilitySubmitPayload(params: {
     palletLocation: '',
     variant: sanitizedVariant,
     routineStabilityPercent: normalizedPercent,
+    ...(sanitizedLeakLine ? { leakLine: sanitizedLeakLine } : {}),
     isCompleted: true,
     isRepairStart: false,
   };
@@ -196,6 +201,7 @@ export function prepareRoutineStabilitySubmitPayload(params: {
         palletLocation: '',
         variant: sanitizedVariant,
         routineStabilityPercent: normalizedPercent,
+        ...(sanitizedLeakLine ? { leakLine: sanitizedLeakLine } : {}),
         activityStage: 'OH',
         isCompleted: false,
         isRepairStart: false,

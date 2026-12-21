@@ -83,6 +83,20 @@ export function isReportLeakStage(
   );
 }
 
+export function shouldPersistLeakLine(
+  input: Pick<
+    HandoverFormInput,
+    'activityStage' | 'militaryStatus' | 'stabilityStatus' | 'routineStabilityPercent'
+  >
+): boolean {
+  return (
+    isReportLeakStage(input) ||
+    (typeof input.routineStabilityPercent === 'number' &&
+      Number.isFinite(input.routineStabilityPercent) &&
+      input.routineStabilityPercent > 0)
+  );
+}
+
 export function buildCreateReportPayload<TStamp>(params: {
   id: string;
   input: HandoverFormInput;
@@ -98,7 +112,8 @@ export function buildCreateReportPayload<TStamp>(params: {
   const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
   const sanitizedMachine = (validation.sanitizedMachine || '').trim().slice(0, 64);
   const leakStage = isReportLeakStage(input);
-  const sanitizedLeakLine = leakStage ? (input.leakLine ?? '').trim().slice(0, 200) : '';
+  const keepLeakLine = shouldPersistLeakLine(input);
+  const sanitizedLeakLine = keepLeakLine ? (input.leakLine ?? '').trim().slice(0, 200) : '';
   const leakBoxes =
     leakStage && typeof input.militaryLeakBoxes === 'number'
       ? input.militaryLeakBoxes
@@ -210,7 +225,8 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
   const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
   const sanitizedMachine = (validation.sanitizedMachine || '').trim().slice(0, 64);
   const leakStage = isReportLeakStage(input);
-  const sanitizedLeakLine = leakStage ? (input.leakLine ?? '').trim().slice(0, 200) : '';
+  const keepLeakLine = shouldPersistLeakLine(input);
+  const sanitizedLeakLine = keepLeakLine ? (input.leakLine ?? '').trim().slice(0, 200) : '';
   const leakBoxes =
     leakStage && typeof input.militaryLeakBoxes === 'number'
       ? input.militaryLeakBoxes
