@@ -156,6 +156,23 @@ export function invalidateMachinesCache(): void {
   }
 }
 
+async function loadLiveMachineBundle(): Promise<{
+  machines: MachineItem[];
+  exists: boolean;
+}> {
+  const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
+  if (!bundleSnap.exists()) {
+    return {
+      machines: [...(DEFAULT_MACHINES as MachineItem[])],
+      exists: false,
+    };
+  }
+  return {
+    machines: mapCatalogBundleToMachines(bundleSnap.data()),
+    exists: true,
+  };
+}
+
 /**
  * Mengambil katalog mesin dari Firestore secara hemat kuota:
  * 1. Cache localStorage (6 jam, 0 read)
@@ -199,12 +216,30 @@ export async function loadMachinesFirebase(
         error: 'Katalog mesin sedang offline; menampilkan data tersimpan.',
       };
     }
+    const cached = readCachedMachines();
+    try {
+      handleFirestoreError(
+        bundleErr,
+        OperationType.GET,
+        `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`
+      );
+    } catch (thrown) {
+      return {
+        machines: filterDeleted(cached ?? (DEFAULT_MACHINES as MachineItem[])),
+        fromCache: Boolean(cached),
+        error: formatCaughtError(thrown, 'Gagal memuat katalog mesin dari Master Data.'),
+      };
+    }
   }
 
   // Jika bundel belum ada di Firestore, inisialisasi dari DEFAULT_MACHINES jika Admin/Supervisor
   const initialBase = filterDeleted(DEFAULT_MACHINES as MachineItem[]);
   if (actorUser && canManageMachines(actorUser)) {
-    void syncMachineCatalogBundle(initialBase, actorUser).catch(() => undefined);
+    try {
+      await syncMachineCatalogBundle(initialBase, actorUser);
+    } catch {
+      // Tetap kembalikan daftar default agar UI tetap bisa digunakan; error akan muncul saat mutasi
+    }
   }
   writeCachedMachines(initialBase);
   return { machines: initialBase, fromCache: false };
@@ -234,13 +269,16 @@ export async function createOrUpdateMachineFirebase(
     (actorUser.fullName || fallbackActor).trim().slice(0, 120) || fallbackActor;
   const nowIso = new Date().toISOString();
 
-  // Hapus dari daftar deleted keys jika sebelumnya pernah dihapus
-  clearDeletedMachineKey(docId);
-  clearDeletedMachineKey(validation.name);
-
   let opType: OperationType = OperationType.GET;
   try {
-    const existingSnap = await getDoc(ref);
+    const [existingSnap, liveBundle] = await Promise.all([
+      getDoc(ref),
+      loadLiveMachineBundle().catch(() => ({
+        machines: readCachedMachines() ?? (DEFAULT_MACHINES as MachineItem[]),
+        exists: false,
+      })),
+    ]);
+
     if (existingSnap.exists()) {
       opType = OperationType.UPDATE;
       await updateDoc(ref, {
@@ -259,14 +297,16 @@ export async function createOrUpdateMachineFirebase(
         createdAt: existingData.createdAt ? toIsoString(existingData.createdAt) : nowIso,
         updatedAt: nowIso,
       };
-      const baseMachines = readCachedMachines() ?? (DEFAULT_MACHINES as MachineItem[]);
       const nextBundle = [
         savedMachine,
-        ...baseMachines.filter(
+        ...liveBundle.machines.filter(
           (m) => m.id !== docId && m.name.toUpperCase() !== validation.name.toUpperCase()
         ),
       ];
-      await syncMachineCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+      opType = OperationType.WRITE;
+      await syncMachineCatalogBundle(nextBundle, actorUser);
+      clearDeletedMachineKey(docId);
+      clearDeletedMachineKey(validation.name);
       writeCachedMachines(sortMachinesNewestFirst(nextBundle));
       return {
         updatedExisting: true,
@@ -296,14 +336,16 @@ export async function createOrUpdateMachineFirebase(
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    const baseMachines = readCachedMachines() ?? (DEFAULT_MACHINES as MachineItem[]);
     const nextBundle = [
       createdMachine,
-      ...baseMachines.filter(
+      ...liveBundle.machines.filter(
         (m) => m.id !== docId && m.name.toUpperCase() !== validation.name.toUpperCase()
       ),
     ];
-    await syncMachineCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    opType = OperationType.WRITE;
+    await syncMachineCatalogBundle(nextBundle, actorUser);
+    clearDeletedMachineKey(docId);
+    clearDeletedMachineKey(validation.name);
     writeCachedMachines(sortMachinesNewestFirst(nextBundle));
     return {
       updatedExisting: false,
@@ -333,29 +375,38 @@ export async function deleteMachineFirebase(
   }
 
   const docPath = `${COLLECTION_NAME}/${machineId}`;
+  let opType: OperationType = OperationType.GET;
   try {
-    // 1. Catat ke deleted keys agar mesin bawaan maupun kustom tidak muncul lagi
-    recordDeletedMachineKey(machineId);
-    if (machineName) {
-      recordDeletedMachineKey(machineName);
+    // 1. Baca bundel terbaru dari server agar tidak menimpa perubahan admin lain / menghidupkan ulang mesin terhapus
+    const liveBundle = await loadLiveMachineBundle();
+
+    // 2. Hapus dokumen /machines/{id} bila memang ada
+    opType = OperationType.DELETE;
+    const docRef = doc(db, COLLECTION_NAME, machineId);
+    const existingDoc = await getDoc(docRef);
+    if (existingDoc.exists()) {
+      await deleteDoc(docRef);
     }
 
-    // 2. Hapus dokumen /machines/{id} bila ada
-    await deleteDoc(doc(db, COLLECTION_NAME, machineId)).catch(() => undefined);
-
-    // 3. Update bundel /machine_catalog/military-stability
-    const baseMachines = readCachedMachines() ?? (DEFAULT_MACHINES as MachineItem[]);
-    const nextBundle = baseMachines.filter(
+    // 3. Sinkronkan bundel /machine_catalog/military-stability ke server
+    const nextBundle = liveBundle.machines.filter(
       (m) =>
         m.id.toUpperCase() !== machineId.toUpperCase() &&
         (!machineName || m.name.trim().toUpperCase() !== machineName.trim().toUpperCase())
     );
-    await syncMachineCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    opType = OperationType.WRITE;
+    await syncMachineCatalogBundle(nextBundle, actorUser);
+
+    // 4. Catat ke cache & deleted keys lokal hanya setelah server berhasil diperbarui
+    recordDeletedMachineKey(machineId);
+    if (machineName) {
+      recordDeletedMachineKey(machineName);
+    }
     writeCachedMachines(sortMachinesNewestFirst(nextBundle));
     return { ok: true };
   } catch (err) {
     try {
-      handleFirestoreError(err, OperationType.DELETE, docPath);
+      handleFirestoreError(err, opType, docPath);
     } catch (thrown) {
       return {
         ok: false,

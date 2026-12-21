@@ -56,9 +56,21 @@ export function getExportDefaultDateRange(now: Date = new Date()): {
   startDate: string;
   endDate: string;
 } {
-  const endDate = getOperationalDateString(now);
-  const startDate = shiftDateDays(endDate, -(EXPORT_DEFAULT_DAYS - 1));
-  return { startDate, endDate };
+  const operationalToday = getOperationalDateString(now);
+  const [yearStr, monthStr] = operationalToday.split('-');
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  if (!year || !month) {
+    const endDate = operationalToday;
+    const startDate = shiftDateDays(endDate, -(EXPORT_DEFAULT_DAYS - 1));
+    return { startDate, endDate };
+  }
+  const firstDay = new Date(year, month - 1, 1, 0, 0, 0, 0);
+  const lastDay = new Date(year, month, 0, 0, 0, 0, 0);
+  return {
+    startDate: getTodayDateString(firstDay),
+    endDate: getTodayDateString(lastDay),
+  };
 }
 
 export interface ExportQueryWindow {
@@ -125,8 +137,10 @@ export function isReportInExportWindow(
   if (win.endDate && report.reportDate > win.endDate) return false;
   if (win.category !== 'ALL' && report.category !== win.category) return false;
   if (win.machine !== 'ALL') {
-    const machineTarget = win.machine === '__UMUM__' ? '' : win.machine;
-    if ((report.machine ?? '') !== machineTarget) return false;
+    const machineTarget =
+      win.machine === '__UMUM__' ? '' : win.machine.trim().toUpperCase();
+    const reportMachine = (report.machine ?? '').trim().toUpperCase();
+    if (reportMachine !== machineTarget) return false;
   }
   return true;
 }

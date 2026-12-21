@@ -1362,10 +1362,7 @@ export function getCurrentShiftStatus(now: Date = new Date()): ActiveShiftStatus
 
     let activeShifts: ShiftType[] = [];
     let primaryShift: ShiftType = 'Shift 3';
-    let statusText =
-      minutes >= 1260
-        ? 'Shift 3 Selesai (Masa input s/d 01:00)'
-        : 'Di luar jam shift Sabtu (21:00 - 06:00)';
+    let statusText = 'Shift 3 Selesai (Masa input s/d 01:00)';
 
     if (minutes >= 360 && minutes < 660) {
       activeShifts = ['Shift 1'];
@@ -1591,6 +1588,9 @@ export function countStabilityInReport(
     'category' | 'activityStage' | 'stabilityStatus' | 'information'
   >
 ): number {
+  if (report.category === 'STABILITY RUTIN') {
+    return 0;
+  }
   if (report.activityStage === 'STABILITY') {
     if (report.stabilityStatus === 'PENDING') {
       return 0;
@@ -2319,6 +2319,12 @@ export function formatWorkflowBadge(
           'bg-subtle text-ink-muted border-line-strong',
       };
     }
+    if (report.militaryStatus !== 'OK' && report.militaryStatus !== 'LEAK') {
+      return {
+        badgeLabel: `Military${roundStr}`,
+        badgeClass: 'bg-subtle text-ink-muted border-line-strong',
+      };
+    }
     const statusStr =
       report.militaryStatus === 'OK'
         ? 'OK 0%'
@@ -2338,6 +2344,12 @@ export function formatWorkflowBadge(
         badgeLabel: `Stability ${phaseStr}: Belum Diuji`,
         badgeClass:
           'bg-subtle text-ink-muted border-line-strong',
+      };
+    }
+    if (report.stabilityStatus !== 'OK' && report.stabilityStatus !== 'LEAK') {
+      return {
+        badgeLabel: `Stability ${phaseStr}`,
+        badgeClass: 'bg-subtle text-ink-muted border-line-strong',
       };
     }
     const statusStr =

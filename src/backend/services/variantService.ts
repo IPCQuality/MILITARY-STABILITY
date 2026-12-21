@@ -306,6 +306,14 @@ export async function seedInitialVariantsToMasterData(
   }
 }
 
+async function loadLiveVariantBundle(): Promise<ProductVariant[]> {
+  const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
+  if (!bundleSnap.exists()) {
+    return readCachedVariants() ?? [];
+  }
+  return mapCatalogBundleToVariants(bundleSnap.data());
+}
+
 export async function createOrUpdateProductVariantFirebase(
   input: ProductVariantInput,
   actorUser: UserProfile
@@ -329,7 +337,10 @@ export async function createOrUpdateProductVariantFirebase(
 
   let opType: OperationType = OperationType.GET;
   try {
-    const existingSnap = await getDoc(ref);
+    const [existingSnap, baseVariants] = await Promise.all([
+      getDoc(ref),
+      loadLiveVariantBundle().catch(() => readCachedVariants() ?? []),
+    ]);
     if (existingSnap.exists()) {
       opType = OperationType.UPDATE;
       await updateDoc(ref, {
@@ -349,12 +360,12 @@ export async function createOrUpdateProductVariantFirebase(
         createdAt: existingData.createdAt ? toIsoString(existingData.createdAt) : nowIso,
         updatedAt: nowIso,
       };
-      const baseVariants = readCachedVariants() ?? [];
       const nextBundle = [
         savedVariant,
         ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
       ];
-      await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+      opType = OperationType.WRITE;
+      await syncVarianCatalogBundle(nextBundle, actorUser);
       writeCachedVariants(sortVariantsNewestFirst(nextBundle));
       return {
         updatedExisting: true,
@@ -386,12 +397,12 @@ export async function createOrUpdateProductVariantFirebase(
       createdAt: nowIso,
       updatedAt: nowIso,
     };
-    const baseVariants = readCachedVariants() ?? [];
     const nextBundle = [
       createdVariant,
       ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
     ];
-    await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    opType = OperationType.WRITE;
+    await syncVarianCatalogBundle(nextBundle, actorUser);
     writeCachedVariants(sortVariantsNewestFirst(nextBundle));
     return {
       updatedExisting: false,
@@ -417,18 +428,21 @@ export async function deleteProductVariantFirebase(
   }
 
   const docPath = `${COLLECTION_NAME}/${variantId}`;
+  let opType: OperationType = OperationType.GET;
   try {
+    const baseVariants = await loadLiveVariantBundle();
+    opType = OperationType.DELETE;
     await deleteDoc(doc(db, COLLECTION_NAME, variantId));
-    const baseVariants = readCachedVariants() ?? [];
     const nextBundle = baseVariants.filter(
       (v) => v.id !== variantId && v.mid !== variantId
     );
-    await syncVarianCatalogBundle(nextBundle, actorUser).catch(() => undefined);
+    opType = OperationType.WRITE;
+    await syncVarianCatalogBundle(nextBundle, actorUser);
     writeCachedVariants(sortVariantsNewestFirst(nextBundle));
     return { ok: true };
   } catch (err) {
     try {
-      handleFirestoreError(err, OperationType.DELETE, docPath);
+      handleFirestoreError(err, opType, docPath);
     } catch (thrown) {
       return {
         ok: false,

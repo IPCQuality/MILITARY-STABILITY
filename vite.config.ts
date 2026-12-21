@@ -86,7 +86,9 @@ export default defineConfig({
         ],
       },
       devOptions: {
-        enabled: true,
+        // Nonaktifkan dev SW saat HMR dimatikan (AI Studio) agar skrip register-dev-sw
+        // tidak memanggil import.meta.hot.send() tanpa koneksi WebSocket (SendBeforeConnectError).
+        enabled: process.env.DISABLE_HMR !== 'true',
         type: 'module',
       },
     }),

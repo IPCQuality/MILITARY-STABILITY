@@ -12,6 +12,7 @@ import {
   countStabilityInReport,
   dedupeInfoAndFollowUp,
   formatDateTimeId,
+  formatLeakLineDisplay,
   formatReportInformationDisplay,
   formatRoutineLotNumber,
   formatRoutineStabilityPercent,
@@ -278,13 +279,21 @@ export function buildHandoverExportDataset(
       (r.activityStage === 'STABILITY' && r.stabilityStatus === 'LEAK');
 
     const leakBoxValue: string | number =
-      isLeak && typeof r.militaryLeakBoxes === 'number' && r.militaryLeakBoxes > 0
+      (isLeak || (!r.activityStage && typeof r.militaryLeakBoxes === 'number' && r.militaryLeakBoxes > 0)) &&
+      typeof r.militaryLeakBoxes === 'number' &&
+      r.militaryLeakBoxes > 0
         ? r.militaryLeakBoxes
         : '-';
 
     let stageDetail = 'Perbaikan / Setting';
     if (r.activityStage === 'OH') {
-      stageDetail = r.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan';
+      const baseLabel = r.category === 'OVERHAUL' ? 'OH' : 'Menunggu Perbaikan';
+      if (typeof r.routineStabilityPercent === 'number') {
+        const pctStr = formatRoutineStabilityPercent(r.routineStabilityPercent);
+        stageDetail = `${baseLabel} (Stab Rutin 24J: ${pctStr}%)`;
+      } else {
+        stageDetail = baseLabel;
+      }
     } else if (typeof r.routineStabilityPercent === 'number') {
       const pctStr = formatRoutineStabilityPercent(r.routineStabilityPercent);
       stageDetail = `Stability Rutin 24J (${pctStr}%)`;
@@ -295,7 +304,9 @@ export function buildHandoverExportDataset(
           ? 'Belum Diuji'
           : r.militaryStatus === 'OK'
             ? 'Nihil 0% (OK)'
-            : `Bocor ${r.militaryLeakBoxes ?? 0} Box`;
+            : r.militaryStatus === 'LEAK'
+              ? `Bocor ${r.militaryLeakBoxes ?? 0} Box`
+              : 'Status Tidak Tercatat';
       stageDetail = `Military${roundStr} [${statusStr}]`;
     } else if (r.activityStage === 'STABILITY') {
       const phaseStr = formatStabilityPhaseLabel(r.stabilityPhase);
@@ -304,7 +315,9 @@ export function buildHandoverExportDataset(
           ? 'Belum Diuji'
           : r.stabilityStatus === 'OK'
             ? 'Nihil 0% (OK)'
-            : `Bocor ${r.militaryLeakBoxes ?? 0} Box`;
+            : r.stabilityStatus === 'LEAK'
+              ? `Bocor ${r.militaryLeakBoxes ?? 0} Box`
+              : 'Status Tidak Tercatat';
       stageDetail = `Stability ${phaseStr} [${statusStr}]`;
     } else if (rowMilitaryCount > 0) {
       stageDetail = 'Ambil Military';
@@ -326,7 +339,7 @@ export function buildHandoverExportDataset(
       r.category,
       stageDetail,
       leakBoxValue,
-      r.leakLine?.trim() || '-',
+      formatLeakLineDisplay(r.leakLine) || '-',
       displayPair.information,
       displayPair.followUp || '-',
       r.palletLocation || '-',
@@ -545,20 +558,26 @@ export function buildHandoverWorkbook(
           fillRgb = 'F1F5F9';
           fontColor = '475569';
         } else if (report.activityStage === 'MILITARY') {
-          if (report.militaryStatus === 'PENDING') {
+          if (report.militaryStatus === 'OK') {
+            fillRgb = 'DCFCE7';
+            fontColor = '14532D';
+          } else if (report.militaryStatus === 'LEAK') {
+            fillRgb = 'FFE4E6';
+            fontColor = '9F1239';
+          } else {
             fillRgb = 'F1F5F9';
             fontColor = '334155';
-          } else {
-            fillRgb = report.militaryStatus === 'OK' ? 'DCFCE7' : 'FFE4E6';
-            fontColor = report.militaryStatus === 'OK' ? '14532D' : '9F1239';
           }
         } else if (report.activityStage === 'STABILITY') {
-          if (report.stabilityStatus === 'PENDING') {
+          if (report.stabilityStatus === 'OK') {
+            fillRgb = 'CCFBF1';
+            fontColor = '115E59';
+          } else if (report.stabilityStatus === 'LEAK') {
+            fillRgb = 'FFE4E6';
+            fontColor = '9F1239';
+          } else {
             fillRgb = 'F1F5F9';
             fontColor = '334155';
-          } else {
-            fillRgb = report.stabilityStatus === 'OK' ? 'CCFBF1' : 'FFE4E6';
-            fontColor = report.stabilityStatus === 'OK' ? '115E59' : '9F1239';
           }
         } else {
           fillRgb = 'FEF3C7';

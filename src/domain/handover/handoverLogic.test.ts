@@ -3065,7 +3065,7 @@ test('buildHandoverWorkbook mengurutkan ekspor per kategori lalu mesin lalu shif
   assert.ok((parsedSheet['!merges'] ?? []).length >= 16);
 });
 
-test('Format XLSX baru memakai judul tengah "Data Military & Stability", 19 kolom persis (termasuk Varian), merge ringkasan, dan Bocor/Box untuk Military & Stability', () => {
+test('Format XLSX baru memakai judul tengah "Data Military & Stability", 20 kolom persis (termasuk Varian), merge ringkasan, dan Bocor/Box untuk Military & Stability', () => {
   assert.equal(SPREADSHEET_TITLE, 'Data Military & Stability');
   assert.deepEqual([...SPREADSHEET_HEADERS], [
     'No',
@@ -3611,7 +3611,7 @@ test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda 
   assert.ok(tinggiFromRutinRow);
   assert.equal(rutinRow[5], 'Stability Rutin 24J (4,5%)');
   assert.equal(rutinRow[12], '161226 1');
-  assert.equal(tinggiFromRutinRow[5], 'Menunggu Perbaikan');
+  assert.equal(tinggiFromRutinRow[5], 'Menunggu Perbaikan (Stab Rutin 24J: 5%)');
   assert.equal(tinggiFromRutinRow[8], 'Stability tinggi 5%');
   assert.equal(tinggiFromRutinRow[12], '161226 1');
   assert.equal(tinggiFromRutinRow[14], '0 Shift');
@@ -3722,6 +3722,79 @@ test('STABILITY RUTIN status: < 5% OK (Selesai) hijau, >= 5% Gagal (merah) & kol
     assert.equal(cell.s.font.color.rgb, '64748B');
     assert.equal(cell.s.numFmt, undefined);
   }
+});
+
+test('Audit Excel & logika: semua 5 kategori, dedupe Line Bocor, guard status kosong, tanpa kolom ubah, dan STABILITY RUTIN tidak dihitung sebagai Uji Stability', () => {
+  const editedEscalated: HandoverReport = {
+    ...sampleReports[0],
+    id: 'audit-escalated-edited',
+    category: 'STABILITY TINGGI',
+    activityStage: 'OH',
+    routineStabilityPercent: 6.25,
+    information: 'Catatan diedit oleh operator',
+    updatedByName: 'Supervisor Budi',
+    updatedAt: '2026-12-17T08:30:00.000Z',
+  };
+  const milDupLeak: HandoverReport = {
+    ...sampleReports[0],
+    id: 'audit-mil-dup',
+    category: 'OVERHAUL',
+    activityStage: 'MILITARY',
+    militaryRound: 2,
+    militaryStatus: 'LEAK',
+    militaryLeakBoxes: 3,
+    leakLine: 'Bocor (3 Box) - PH L2N4',
+  };
+  const undefinedStatusStab: HandoverReport = {
+    ...sampleReports[0],
+    id: 'audit-stab-undef',
+    category: 'CASE PERBAIKAN PART',
+    activityStage: 'STABILITY',
+    stabilityPhase: '8_HOURS',
+    stabilityStatus: undefined,
+  };
+  const commReport: HandoverReport = {
+    ...sampleReports[0],
+    id: 'audit-comm',
+    category: 'COMMISSIONING / TRIAL / CHANGE OVER',
+    activityStage: 'REPAIR',
+    information: 'Trial varian baru',
+  };
+  const rutinReport: HandoverReport = {
+    ...sampleReports[0],
+    id: 'audit-rutin',
+    category: 'STABILITY RUTIN',
+    activityStage: undefined,
+    routineStabilityPercent: 2.5,
+    information: 'Hasil Stability Rutin (24 Jam): 2,5%.',
+    isCompleted: true,
+  };
+
+  assert.equal(countStabilityInReport(rutinReport), 0);
+  assert.equal(formatWorkflowBadge(undefinedStatusStab)?.badgeLabel, 'Stability 8 Jam');
+
+  const ds = buildHandoverExportDataset([
+    milDupLeak,
+    editedEscalated,
+    undefinedStatusStab,
+    commReport,
+    rutinReport,
+  ]);
+  const categoriesInExcel = new Set(ds.dataRows.map((row) => row[4]));
+  assert.equal(categoriesInExcel.size, 5);
+  assert.equal(ds.headers.length, 20);
+  assert.equal(ds.headers.includes('Diubah Oleh'), false);
+  assert.equal(ds.headers.includes('Waktu Diubah'), false);
+
+  const escRow = ds.dataRows[ds.sortedReports.findIndex((r) => r.id === 'audit-escalated-edited')];
+  assert.equal(escRow[5], 'Menunggu Perbaikan (Stab Rutin 24J: 6,25%)');
+
+  const dupRow = ds.dataRows[ds.sortedReports.findIndex((r) => r.id === 'audit-mil-dup')];
+  assert.equal(dupRow[6], 3);
+  assert.equal(dupRow[7], 'PH L2N4');
+
+  const undefRow = ds.dataRows[ds.sortedReports.findIndex((r) => r.id === 'audit-stab-undef')];
+  assert.equal(undefRow[5], 'Stability 8 Jam [Status Tidak Tercatat]');
 });
 
 test('canDeleteReport: pengawas hanya dapat menghapus laporan sendiri, admin & supervisor semua', () => {

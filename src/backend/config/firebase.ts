@@ -25,7 +25,9 @@ function initDb(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalAutoDetectLongPolling: true,
+        // Paksa long-polling di browser agar koneksi Firestore tidak menggantung 10 detik
+        // pada streaming WebChannel di belakang proxy/jaringan terbatas.
+        experimentalForceLongPolling: true,
         localCache: memoryLocalCache(),
       },
       firebaseConfig.firestoreDatabaseId

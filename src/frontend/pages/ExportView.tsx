@@ -11,6 +11,7 @@ import {
 } from '../../domain/handover/handoverLogic';
 import {
   areExportWindowsEqual,
+  EXPORT_QUERY_LIMIT,
   mergeReportsById,
   type ExportQueryWindow,
 } from '../../domain/handover/queryWindow';
@@ -87,9 +88,13 @@ export function ExportView({
         totalStabilityTests: 0,
       };
     }
-    const previewIdSet = new Set(previewRows.map((r) => r.id));
+    const casePreviewIdSet = new Set(
+      previewRows
+        .filter((r) => r.category !== 'STABILITY RUTIN')
+        .map((r) => r.id)
+    );
     const matchingCases = allDurations.filter((item) =>
-      item.reportIds.some((id) => previewIdSet.has(id))
+      item.reportIds.some((id) => casePreviewIdSet.has(id))
     );
     const totalMilitary = matchingCases.reduce(
       (sum, item) => sum + item.totalMilitary,
@@ -152,6 +157,7 @@ export function ExportView({
   }
 
   const canDownload = isFilterApplied && !loading && !exporting && previewRows.length > 0;
+  const isTruncated = isFilterApplied && exportReports.length >= EXPORT_QUERY_LIMIT;
 
   return (
     <div className="w-full">
@@ -200,6 +206,16 @@ export function ExportView({
             }`}
           >
             {statusMsg.text}
+          </div>
+        )}
+
+        {isTruncated && (
+          <div
+            role="alert"
+            data-testid="export-truncation-warning"
+            className="p-3.5 rounded-2xl border border-[#EED29F] dark:border-[#4A3A20] bg-[#FDF5E6] dark:bg-[#271F12] text-[#8A5311] dark:text-[#F0C67F] text-xs sm:text-sm shadow-xs"
+          >
+            Data mencapai batas <span className="font-mono font-semibold">{EXPORT_QUERY_LIMIT}</span> baris laporan. Persempit rentang tanggal atau pilih mesin/kategori agar tidak ada data yang terpotong saat ekspor Excel.
           </div>
         )}
 

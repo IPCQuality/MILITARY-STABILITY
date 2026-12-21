@@ -43,8 +43,24 @@ test('getDashboardWindowStartDate, getHistoryDefaultDateRange, dan getExportDefa
   assert.equal(getRecentDashboardSyncStartDate(noon), '2026-12-14');
   assert.equal(histRange.startDate, '2026-12-09');
   assert.equal(histRange.endDate, '2026-12-15');
-  assert.equal(exportRange.startDate, '2026-11-16');
-  assert.equal(exportRange.endDate, '2026-12-15');
+  assert.equal(exportRange.startDate, '2026-12-01');
+  assert.equal(exportRange.endDate, '2026-12-31');
+
+  // Bulan Februari biasa vs tahun kabisat
+  assert.deepEqual(getExportDefaultDateRange(new Date(2026, 1, 10, 12, 0, 0)), {
+    startDate: '2026-02-01',
+    endDate: '2026-02-28',
+  });
+  assert.deepEqual(getExportDefaultDateRange(new Date(2024, 1, 10, 12, 0, 0)), {
+    startDate: '2024-02-01',
+    endDate: '2024-02-29',
+  });
+
+  // Pre-dawn Shift 3 awal bulan (Selasa 1 Des 02:00 masih terhitung hari operasional 30 Nov)
+  assert.deepEqual(getExportDefaultDateRange(new Date(2026, 11, 1, 2, 0, 0)), {
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+  });
 
   // Pre-dawn Shift 3 (Selasa 02:00 masih terhitung hari operasional Senin 2026-12-14)
   const preDawnTuesday = new Date(2026, 11, 15, 2, 0, 0);
@@ -134,6 +150,10 @@ test('isExportFilterCoveredByFetchedRange & areExportWindowsEqual mendeteksi cac
     updatedAt: '2026-12-10T01:00:00.000Z',
   };
   assert.equal(isReportInExportWindow(sample, narrowed), true);
+  assert.equal(
+    isReportInExportWindow({ ...sample, machine: 'ast 20-16l' }, narrowed),
+    true
+  );
   assert.equal(
     isReportInExportWindow({ ...sample, category: 'CASE PERBAIKAN PART' }, narrowed),
     false
