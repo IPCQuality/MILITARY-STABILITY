@@ -1,5 +1,6 @@
 export {
   attemptFirestoreClientRecovery,
+  clearCachedUserProfile,
   clearLegacyDemoStorage,
   extractPhotoUrlFromFirebaseUser,
   firebaseProjectConfig,

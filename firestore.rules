@@ -46,6 +46,7 @@ service cloud.firestore {
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
           && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
         );
     }
 
@@ -54,10 +55,7 @@ service cloud.firestore {
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && (
-            !('approvalStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
-            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
-          )
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
         );
     }
 
@@ -69,16 +67,30 @@ service cloud.firestore {
         );
     }
 
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 3
+        && email.size() <= 200
+        && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidHttpsUrl(url) {
+      return url is string
+        && url.size() >= 8
+        && url.size() <= 1000
+        && url.matches('^https://[^\\s@/?#]+([/?#][^\\s]*)?$');
+    }
+
     function isValidUserProfile(data, userId) {
-      return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'canEditAll', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == userId && isValidId(data.id)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && isValidEmail(data.email)
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
         && data.role is string && data.role in ['pengawas', 'supervisor', 'admin']
         && data.canEditAll is bool
-        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
-        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000))
+        && data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']
+        && (!('photoURL' in data) || isValidHttpsUrl(data.photoURL))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -385,7 +397,7 @@ service cloud.firestore {
         && (!('leakLine' in item) || (item.leakLine is string && item.leakLine.size() <= 200))
         && item.createdBy is string && isValidId(item.createdBy)
         && item.createdByName is string && item.createdByName.size() >= 1 && item.createdByName.size() <= 120
-        && (!('updatedBy' in item) || (item.updatedBy is string && item.updatedBy.size() <= 128))
+        && (!('updatedBy' in item) || (item.updatedBy is string && isValidId(item.updatedBy)))
         && (!('updatedByName' in item) || (item.updatedByName is string && item.updatedByName.size() <= 120))
         && item.createdAt is string && item.createdAt.size() <= 64
         && item.updatedAt is string && item.updatedAt.size() <= 64;
@@ -421,6 +433,8 @@ service cloud.firestore {
         && data.latestReportDate is string && data.latestReportDate.size() == 10 && data.latestReportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.reports is list && data.reports.size() >= 1 && data.reports.size() <= 10
         && isValidActiveCaseReportItem(data.reports[0])
+        && data.reports[0].category == data.category
+        && data.reports[0].machine.upper() == data.machine.upper()
         && data.updatedBy is string && isValidId(data.updatedBy)
         && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
         && data.updatedAt is timestamp;
@@ -446,8 +460,8 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
-      allow list: if isAdmin();
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && isAdmin();
 
       allow create: if isVerifiedUser()
         && isValidId(userId)
@@ -469,30 +483,40 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'updatedAt']))
-          || (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'photoURL', 'updatedAt']))
+          (
+            isOwner(userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'photoURL', 'updatedAt'])
+          )
+          || (
+            isAdmin()
+            && (existing().email != 'suryadi.k94@gmail.com' || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().approvalStatus == 'approved' && incoming().canEditAll == true))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'updatedAt'])
+          )
         );
 
       allow delete: if false;
     }
 
     match /handover_reports/{reportId} {
-      allow get: if isValidId(reportId)
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+      allow get: if isVerifiedUser()
+        && isValidId(reportId)
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
-      allow list: if isApprovedUser()
-        && resource.data.workspaceId == 'military-stability';
+      allow list: if isVerifiedUser()
+        && resource.data.workspaceId == 'military-stability'
+        && isApprovedUser();
 
-      allow create: if isApprovedUser()
+      allow create: if isVerifiedUser()
         && isValidId(reportId)
         && isValidHandoverReport(incoming(), reportId)
         && incoming().createdBy == request.auth.uid
         && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isApprovedUser();
 
-      allow update: if isApprovedUser()
+      allow update: if isVerifiedUser()
         && isValidId(reportId)
         && isValidHandoverReport(incoming(), reportId)
         && incoming().id == existing().id
@@ -502,7 +526,6 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin())
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'reportDate',
           'shift',
@@ -526,35 +549,39 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
-
-      allow delete: if isValidId(reportId)
+        ])
         && isApprovedUser()
+        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
+
+      allow delete: if isVerifiedUser()
+        && isValidId(reportId)
         && existing().workspaceId == 'military-stability'
+        && isApprovedUser()
         && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
     }
 
     match /varian/{midId} {
-      allow get: if isValidMidId(midId)
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+      allow get: if isVerifiedUser()
+        && isValidMidId(midId)
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
-      allow list: if isApprovedUser()
-        && resource.data.workspaceId == 'military-stability';
+      allow list: if isVerifiedUser()
+        && resource.data.workspaceId == 'military-stability'
+        && isApprovedUser();
 
       allow create: if isVerifiedUser()
         && isValidMidId(midId)
         && isValidVarian(incoming(), midId)
-        && isSupervisorOrAdmin()
         && incoming().createdBy == request.auth.uid
         && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isSupervisorOrAdmin();
 
       allow update: if isVerifiedUser()
         && isValidMidId(midId)
         && isValidVarian(incoming(), midId)
-        && isSupervisorOrAdmin()
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().mid == existing().mid
@@ -568,19 +595,21 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
+        ])
+        && isSupervisorOrAdmin();
 
-      allow delete: if isValidMidId(midId)
-        && isVerifiedUser()
+      allow delete: if isVerifiedUser()
+        && isValidMidId(midId)
         && existing().workspaceId == 'military-stability'
         && isSupervisorOrAdmin();
     }
 
     match /varian_catalog/{docId} {
-      allow get: if isValidId(docId)
+      allow get: if isVerifiedUser()
+        && isValidId(docId)
         && docId == 'military-stability'
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
       allow list: if false;
 
@@ -588,15 +617,14 @@ service cloud.firestore {
         && isValidId(docId)
         && docId == 'military-stability'
         && isValidVarianCatalog(incoming(), docId)
-        && isSupervisorOrAdmin()
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isSupervisorOrAdmin();
 
       allow update: if isVerifiedUser()
         && isValidId(docId)
         && docId == 'military-stability'
         && isValidVarianCatalog(incoming(), docId)
-        && isSupervisorOrAdmin()
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().updatedBy == request.auth.uid
@@ -606,27 +634,31 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
+        ])
+        && isSupervisorOrAdmin();
 
       allow delete: if false;
     }
 
     match /active_cases/{caseId} {
-      allow get: if isValidId(caseId)
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+      allow get: if isVerifiedUser()
+        && isValidId(caseId)
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
-      allow list: if isApprovedUser()
-        && resource.data.workspaceId == 'military-stability';
+      allow list: if isVerifiedUser()
+        && resource.data.workspaceId == 'military-stability'
+        && isApprovedUser();
 
-      allow create: if isValidId(caseId)
-        && isApprovedUser()
+      allow create: if isVerifiedUser()
+        && isValidId(caseId)
         && isValidActiveCase(incoming(), caseId)
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isApprovedUser();
 
-      allow update: if isValidId(caseId)
-        && isApprovedUser()
+      allow update: if isVerifiedUser()
+        && isValidId(caseId)
         && isValidActiveCase(incoming(), caseId)
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
@@ -640,62 +672,71 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
+        ])
+        && isApprovedUser();
 
-      allow delete: if isValidId(caseId)
-        && isApprovedUser()
-        && existing().workspaceId == 'military-stability';
+      // Trade-off yang disengaja: operator pengawas Shift berikutnya harus dapat menutup/menghapus
+      // active_case saat mengirim laporan OK (Selesai), sementara /handover_reports tetap terbatas
+      // pada pembuat asli, supervisor, atau admin.
+      allow delete: if isVerifiedUser()
+        && isValidId(caseId)
+        && existing().workspaceId == 'military-stability'
+        && isApprovedUser();
     }
 
     match /workspace_meta/{docId} {
-      allow get: if isValidId(docId)
+      allow get: if isVerifiedUser()
+        && isValidId(docId)
         && docId == 'active_cases_sync_v1'
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
       allow list: if false;
 
-      allow create: if isValidId(docId)
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
         && docId == 'active_cases_sync_v1'
-        && isApprovedUser()
         && isValidWorkspaceMeta(incoming(), docId)
         && incoming().syncedBy == request.auth.uid
-        && incoming().syncedAt == request.time;
+        && incoming().syncedAt == request.time
+        && isApprovedUser();
 
-      allow update: if isValidId(docId)
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
         && docId == 'active_cases_sync_v1'
-        && isApprovedUser()
         && isValidWorkspaceMeta(incoming(), docId)
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().syncedBy == request.auth.uid
         && incoming().syncedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['syncedBy', 'syncedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['syncedBy', 'syncedAt'])
+        && isSupervisorOrAdmin();
 
       allow delete: if false;
     }
 
     match /machines/{machineId} {
-      allow get: if isValidId(machineId)
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+      allow get: if isVerifiedUser()
+        && isValidId(machineId)
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
-      allow list: if isApprovedUser()
-        && resource.data.workspaceId == 'military-stability';
+      allow list: if isVerifiedUser()
+        && resource.data.workspaceId == 'military-stability'
+        && isApprovedUser();
 
       allow create: if isVerifiedUser()
         && isValidId(machineId)
         && isValidMachine(incoming(), machineId)
-        && isSupervisorOrAdmin()
         && incoming().createdBy == request.auth.uid
         && incoming().updatedBy == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isSupervisorOrAdmin();
 
       allow update: if isVerifiedUser()
         && isValidId(machineId)
         && isValidMachine(incoming(), machineId)
-        && isSupervisorOrAdmin()
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().createdBy == existing().createdBy
@@ -708,19 +749,21 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
+        ])
+        && isSupervisorOrAdmin();
 
-      allow delete: if isValidId(machineId)
-        && isVerifiedUser()
+      allow delete: if isVerifiedUser()
+        && isValidId(machineId)
         && existing().workspaceId == 'military-stability'
         && isSupervisorOrAdmin();
     }
 
     match /machine_catalog/{docId} {
-      allow get: if isValidId(docId)
+      allow get: if isVerifiedUser()
+        && isValidId(docId)
         && docId == 'military-stability'
-        && isApprovedUser()
-        && (resource == null || existing().workspaceId == 'military-stability');
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && isApprovedUser();
 
       allow list: if false;
 
@@ -728,15 +771,14 @@ service cloud.firestore {
         && isValidId(docId)
         && docId == 'military-stability'
         && isValidMachineCatalog(incoming(), docId)
-        && isSupervisorOrAdmin()
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && isSupervisorOrAdmin();
 
       allow update: if isVerifiedUser()
         && isValidId(docId)
         && docId == 'military-stability'
         && isValidMachineCatalog(incoming(), docId)
-        && isSupervisorOrAdmin()
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().updatedBy == request.auth.uid
@@ -746,7 +788,8 @@ service cloud.firestore {
           'updatedBy',
           'updatedByName',
           'updatedAt'
-        ]);
+        ])
+        && isSupervisorOrAdmin();
 
       allow delete: if false;
     }

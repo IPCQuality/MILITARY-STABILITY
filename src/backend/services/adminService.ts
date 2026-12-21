@@ -174,15 +174,44 @@ export async function updateUserApprovalByAdmin(
   updates: { approvalStatus: ApprovalStatus; role?: UserRole },
   adminUser: UserProfile
 ): Promise<{ ok: boolean; error?: string }> {
-  if (adminUser.role !== 'admin') {
-    return { ok: false, error: 'Hanya Admin yang dapat mengonfirmasi akun pengguna.' };
+  if (adminUser.role !== 'admin' || adminUser.approvalStatus !== 'approved') {
+    return { ok: false, error: 'Hanya Admin aktif yang dapat mengonfirmasi akun pengguna.' };
   }
 
-  const nextRole: UserRole = normalizeUserRole(updates.role ?? 'pengawas');
-  const nextCanEditAll = nextRole !== 'pengawas';
-  const userPath = `users/${targetUserId}`;
-  const userRef = doc(db, 'users', targetUserId);
+  const trimmedId = targetUserId.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(trimmedId)) {
+    return { ok: false, error: 'ID pengguna tidak valid.' };
+  }
+
+  if (
+    updates.approvalStatus !== 'pending' &&
+    updates.approvalStatus !== 'approved' &&
+    updates.approvalStatus !== 'rejected'
+  ) {
+    return { ok: false, error: 'Status persetujuan tidak valid.' };
+  }
+
   const storage = getBrowserLocalStorage();
+  const existingCachedUsers = readAdminUsersCache(storage, { allowExpired: true });
+  const targetCached = existingCachedUsers?.find((u) => u.id === trimmedId);
+  const isTargetPrimaryAdmin =
+    (targetCached?.email ?? '').trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+  const isCallerPrimaryAdmin =
+    adminUser.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL;
+
+  if (
+    isTargetPrimaryAdmin &&
+    (!isCallerPrimaryAdmin || updates.approvalStatus !== 'approved' || updates.role !== 'admin')
+  ) {
+    return { ok: false, error: 'Akun Admin utama tidak dapat diubah atau dinonaktifkan.' };
+  }
+
+  const nextRole: UserRole = isTargetPrimaryAdmin
+    ? 'admin'
+    : normalizeUserRole(updates.role ?? 'pengawas');
+  const nextCanEditAll = nextRole !== 'pengawas';
+  const userPath = `users/${trimmedId}`;
+  const userRef = doc(db, 'users', trimmedId);
 
   try {
     await updateDoc(userRef, {

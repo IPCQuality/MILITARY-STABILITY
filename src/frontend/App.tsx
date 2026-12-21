@@ -35,12 +35,15 @@ import { auth, db } from '../backend/config/firebase';
 import {
   attemptFirestoreClientRecovery,
   backfillActiveCasesIfNeeded,
+  clearCachedUserProfile,
   clearLegacyDemoStorage,
   createBatchReportsFirebase,
   createReportFirebase,
   deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
+  invalidateMachinesCache,
+  invalidateProductVariantsCache,
   isFirestoreInternalAssertionError,
   loadDashboardReportsFirebase,
   loadExportReportsCacheFirstFirebase,
@@ -523,21 +526,9 @@ export default function App() {
       window.clearTimeout(initFallbackTimer);
 
       if (!firebaseUser) {
-        if (typeof window !== 'undefined' && window.location.search.includes('autostart=1')) {
-          const demoUser: UserProfile = {
-            id: 'autostart-admin-id',
-            email: 'admin@military-stability.app',
-            fullName: 'Admin Verification',
-            role: 'admin',
-            approvalStatus: 'approved',
-            canEditAll: true,
-          };
-          setCurrentUser(demoUser);
-          setAuthReady(true);
-          setInitializing(false);
-          return;
-        }
-
+        clearCachedUserProfile();
+        invalidateMachinesCache();
+        invalidateProductVariantsCache();
         clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
         setDashboardWindowReports([]);
@@ -547,6 +538,9 @@ export default function App() {
         setHistoryCursor(null);
         setHistoryHasMore(false);
         variantsLoadedRef.current = false;
+        setMasterVariants([]);
+        machinesLoadedRef.current = false;
+        setCustomMachines([]);
         setAuthReady(true);
         setInitializing(false);
         return;
@@ -1017,6 +1011,9 @@ export default function App() {
 
   async function handleLogout() {
     await signOutFirebase();
+    clearCachedUserProfile();
+    invalidateMachinesCache();
+    invalidateProductVariantsCache();
     clearAllPersistentCaches(getBrowserLocalStorage());
     setCurrentUser(null);
     setDashboardWindowReports([]);
@@ -1030,6 +1027,8 @@ export default function App() {
     setExportStatusMsg(null);
     variantsLoadedRef.current = false;
     setMasterVariants([]);
+    machinesLoadedRef.current = false;
+    setCustomMachines([]);
     setEditingReport(null);
     setSelectedReport(null);
     historyInitializedRef.current = false;

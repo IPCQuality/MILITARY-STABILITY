@@ -59,6 +59,7 @@ import {
   buildHandoverFilename,
   buildHandoverWorkbook,
   MERGE_SUMMARY_COLS,
+  sanitizeSpreadsheetCellValue,
   serializeHandoverWorkbook,
   SPREADSHEET_HEADERS,
   SPREADSHEET_TITLE,
@@ -68,7 +69,11 @@ import {
   isAppHistoryEntry,
   updateHistoryEntryScroll,
 } from './navigationHistory';
-import { normalizeApprovalStatus, normalizeUserRole } from '../../backend/services';
+import {
+  normalizeApprovalStatus,
+  normalizePhotoUrl,
+  normalizeUserRole,
+} from '../../backend/services';
 import type { CategoryType, HandoverReport, UserProfile } from '../../shared/types/handover';
 
 const sampleReports: HandoverReport[] = [
@@ -1295,7 +1300,8 @@ test('normalizeApprovalStatus memvalidasi status konfirmasi Admin dengan benar',
   assert.equal(normalizeApprovalStatus('approved', false), 'approved');
   assert.equal(normalizeApprovalStatus('rejected', false), 'rejected');
   assert.equal(normalizeApprovalStatus('pending', true), 'approved');
-  assert.equal(normalizeApprovalStatus(undefined, false), 'approved');
+  assert.equal(normalizeApprovalStatus(undefined, false), 'pending');
+  assert.equal(normalizeApprovalStatus('unexpected-status', false), 'pending');
 });
 
 test('status PENDING (Belum Diuji) pada Military dan Stability tidak dihitung ganda dan diteruskan ke shift berikutnya', () => {
@@ -3915,6 +3921,55 @@ test('STABILITY RUTIN leakLine: diabaikan saat 0%, disertakan saat > 0%, dan iku
   });
   assert.equal(escalatedWithLeak.routinePayload.leakLine, 'PH L1 / PV L1N2');
   assert.equal(escalatedWithLeak.escalatedPayload?.leakLine, 'PH L1 / PV L1N2');
+});
+
+test('keamanan ekspor Excel menetralkan potensi formula injection tanpa mengubah placeholder strip tunggal', () => {
+  assert.equal(sanitizeSpreadsheetCellValue('-'), '-');
+  assert.equal(sanitizeSpreadsheetCellValue(''), '');
+  assert.equal(sanitizeSpreadsheetCellValue(42), 42);
+  assert.equal(sanitizeSpreadsheetCellValue('AST 21-16L'), 'AST 21-16L');
+  assert.equal(sanitizeSpreadsheetCellValue('=HYPERLINK("https://evil.example","klik")'), `'=HYPERLINK("https://evil.example","klik")`);
+  assert.equal(sanitizeSpreadsheetCellValue('+1+1'), "'+1+1");
+  assert.equal(sanitizeSpreadsheetCellValue('-SUM(A1:A2)'), "'-SUM(A1:A2)");
+  assert.equal(sanitizeSpreadsheetCellValue('@SUM(1,2)'), "'@SUM(1,2)");
+  assert.equal(sanitizeSpreadsheetCellValue('\t=1+1'), "'\t=1+1");
+  assert.equal(sanitizeSpreadsheetCellValue('   =CMD|"/C calc"!A0'), "'   =CMD|\"/C calc\"!A0");
+
+  const maliciousReport: HandoverReport = {
+    ...sampleReports[0],
+    id: 'sec-formula-1',
+    machine: '=1+1',
+    information: '+SUM(A1:A5)',
+    followUp: '@EXEC("x")',
+    palletLocation: '-2+3',
+    leakLine: '=HYPERLINK("https://example.com")',
+    createdByName: '\r=1',
+  };
+  const dataset = buildHandoverExportDataset([maliciousReport]);
+  const row = dataset.dataRows[0];
+  assert.equal(row[3], "'=1+1");
+  assert.equal(row[7], "'=HYPERLINK(\"https://example.com\")");
+  assert.equal(row[8], "'+SUM(A1:A5)");
+  assert.equal(row[9], "'@EXEC(\"x\")");
+  assert.equal(row[10], "'-2+3");
+  assert.equal(row[18], "'\r=1");
+});
+
+test('keamanan normalizePhotoUrl hanya menerima URL https valid tanpa kredensial tertanam', () => {
+  assert.equal(
+    normalizePhotoUrl('https://lh3.googleusercontent.com/a/avatar=s96-c'),
+    'https://lh3.googleusercontent.com/a/avatar=s96-c'
+  );
+  assert.equal(
+    normalizePhotoUrl('http://lh3.googleusercontent.com/a/avatar=s96-c'),
+    'https://lh3.googleusercontent.com/a/avatar=s96-c'
+  );
+  assert.equal(normalizePhotoUrl('javascript:alert(1)'), null);
+  assert.equal(normalizePhotoUrl('data:image/svg+xml,<svg></svg>'), null);
+  assert.equal(normalizePhotoUrl('https://user:pass@evil.example/pic.png'), null);
+  assert.equal(normalizePhotoUrl('ftp://example.com/pic.png'), null);
+  assert.equal(normalizePhotoUrl('not-a-url'), null);
+  assert.equal(normalizePhotoUrl(''), null);
 });
 
 

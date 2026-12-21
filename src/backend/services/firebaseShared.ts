@@ -84,13 +84,20 @@ export function normalizePhotoUrl(raw?: unknown): string | null {
   if (typeof raw !== 'string') return null;
   let trimmed = raw.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('http://')) {
+  if (/^http:\/\//i.test(trimmed)) {
     trimmed = `https://${trimmed.slice('http://'.length)}`;
   }
-  if (!/^https?:\/\//i.test(trimmed)) {
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (!parsed.hostname) return null;
+    const normalized = parsed.toString();
+    if (normalized.length > 1000) return null;
+    return normalized;
+  } catch {
     return null;
   }
-  return trimmed.slice(0, 1000);
 }
 
 export function extractPhotoUrlFromFirebaseUser(
@@ -249,10 +256,9 @@ export function normalizeApprovalStatus(
 ): ApprovalStatus {
   if (isPrimaryAdmin) return 'approved';
   const lower = (rawStatus ?? '').trim().toLowerCase();
-  if (lower === 'pending') return 'pending';
-  if (lower === 'rejected') return 'rejected';
   if (lower === 'approved') return 'approved';
-  return 'approved';
+  if (lower === 'rejected') return 'rejected';
+  return 'pending';
 }
 
 export function clearLegacyDemoStorage(): void {

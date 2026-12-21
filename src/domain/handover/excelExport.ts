@@ -198,6 +198,15 @@ function estimateRowHeight(row: (string | number)[], colWidths: { wch: number }[
   return Math.max(22, Math.min(260, maxVisualLines * 15 + 8));
 }
 
+export function sanitizeSpreadsheetCellValue(value: string | number): string | number {
+  if (typeof value !== 'string') return value;
+  if (value === '-' || value.length === 0) return value;
+  if (/^[\t\r]/.test(value) || /^\s*[=+\-@]/.test(value)) {
+    return `'${value}`;
+  }
+  return value;
+}
+
 function ensureStyledCell(ws: WorkSheet, r: number, c: number, style: CellStyle) {
   const addr = XLSX.utils.encode_cell({ r, c });
   if (!ws[addr]) {
@@ -331,7 +340,7 @@ export function buildHandoverExportDataset(
         : '-';
     const statusDisplay = getReportStatusDisplay(r);
 
-    return [
+    const rawRow: (string | number)[] = [
       idx + 1,
       r.reportDate,
       r.shift,
@@ -353,6 +362,7 @@ export function buildHandoverExportDataset(
       r.createdByName,
       formatDateTimeId(r.createdAt),
     ];
+    return rawRow.map(sanitizeSpreadsheetCellValue);
   });
 
   const colCount = headers.length;

@@ -27,20 +27,32 @@ export function buildAvatarCandidates(rawUrl?: string | null): string[] {
   if (!rawUrl || typeof rawUrl !== 'string') return [];
   let trimmed = rawUrl.trim();
   if (!trimmed) return [];
-  if (trimmed.startsWith('http://')) {
+  if (/^http:\/\//i.test(trimmed)) {
     trimmed = `https://${trimmed.slice('http://'.length)}`;
   }
-  if (!/^https?:\/\//i.test(trimmed)) return [];
 
-  const list: string[] = [trimmed];
+  let safeUrl: string;
+  let hostname = '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return [];
+    if (parsed.username || parsed.password) return [];
+    if (!parsed.hostname) return [];
+    safeUrl = parsed.toString();
+    hostname = parsed.hostname.toLowerCase();
+  } catch {
+    return [];
+  }
 
-  if (trimmed.includes('googleusercontent.com')) {
-    const resized = trimmed.replace(/=s\d+[^/?#]*/i, '=s192-c');
-    if (resized !== trimmed) {
+  const list: string[] = [safeUrl];
+
+  if (hostname === 'googleusercontent.com' || hostname.endsWith('.googleusercontent.com')) {
+    const resized = safeUrl.replace(/=s\d+[^/?#]*/i, '=s192-c');
+    if (resized !== safeUrl) {
       list.push(resized);
     }
-    const stripped = trimmed.replace(/=s\d+[^/?#]*$/i, '');
-    if (stripped && stripped !== trimmed && !list.includes(stripped)) {
+    const stripped = safeUrl.replace(/=s\d+[^/?#]*$/i, '');
+    if (stripped && stripped !== safeUrl && !list.includes(stripped)) {
       list.push(stripped);
     }
   }
