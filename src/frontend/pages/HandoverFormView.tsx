@@ -1183,11 +1183,21 @@ export function HandoverFormView({
                     inputMode="decimal"
                     value={routineStabilityInput}
                     onChange={(e) => {
-                      setRoutineStabilityInput(e.target.value);
-                      if (fieldErrors.routineStabilityPercent) {
+                      const nextValue = e.target.value;
+                      setRoutineStabilityInput(nextValue);
+                      const nextParsed = parseRoutineStabilityPercent(nextValue);
+                      if (
+                        fieldErrors.routineStabilityPercent ||
+                        (fieldErrors.leakLine && (nextParsed === null || nextParsed <= 0))
+                      ) {
                         setFieldErrors((prev) => ({
                           ...prev,
-                          routineStabilityPercent: undefined,
+                          ...(prev.routineStabilityPercent
+                            ? { routineStabilityPercent: undefined }
+                            : {}),
+                          ...(prev.leakLine && (nextParsed === null || nextParsed <= 0)
+                            ? { leakLine: undefined }
+                            : {}),
                         }));
                       }
                     }}
@@ -1223,11 +1233,14 @@ export function HandoverFormView({
                           htmlFor="input-routine-leak-line"
                           className="block text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0]"
                         >
-                          Bocor Line / Nozzle
+                          Bocor Line/Nozzle ?{' '}
+                          <span className="text-[#B42334] dark:text-[#F2A6B0]">*</span>
                         </label>
                         <input
                           id="input-routine-leak-line"
                           type="text"
+                          required
+                          aria-required="true"
                           maxLength={200}
                           value={leakLine}
                           onChange={(e) => {

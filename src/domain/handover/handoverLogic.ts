@@ -290,7 +290,14 @@ export function validateHandoverInput(
   }
 
   const trimmedLeakLine = (input.leakLine ?? '').trim();
-  if (trimmedLeakLine.length > 200) {
+  const routineRequiresLeakLine =
+    isRoutine &&
+    typeof input.routineStabilityPercent === 'number' &&
+    Number.isFinite(input.routineStabilityPercent) &&
+    input.routineStabilityPercent > 0;
+  if (routineRequiresLeakLine && trimmedLeakLine.length === 0) {
+    errors.leakLine = 'Bocor Line/Nozzle wajib diisi jika hasil stability lebih dari 0%.';
+  } else if (trimmedLeakLine.length > 200) {
     errors.leakLine = 'Line / Nozzle yang bocor maksimal 200 karakter.';
   }
 

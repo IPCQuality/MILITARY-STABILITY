@@ -3405,6 +3405,7 @@ test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda 
     machine: 'AST 20-16L',
     variant: '62750 · Boom Cinta Liq Pch 510Ml Lavender',
     routineStabilityPercent: 4.5,
+    leakLine: 'PH L1',
   });
   assert.equal(underFive.escalatedToHighStability, false);
   assert.equal(underFive.escalatedPayload, null);
@@ -3421,6 +3422,7 @@ test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda 
     machine: 'AST 21-16L',
     variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
     routineStabilityPercent: 5,
+    leakLine: 'PH L1 / PV L1N2',
   });
   assert.equal(atOrOverFive.escalatedToHighStability, true);
   assert.equal(atOrOverFive.routinePayload.category, 'STABILITY RUTIN');
@@ -3447,6 +3449,7 @@ test('STABILITY RUTIN memparsing persentase koma/titik, tidak tampil di Beranda 
     machine: 'AST 21-16L',
     variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
     routineStabilityPercent: 6.5,
+    leakLine: 'PV L2N1',
   });
   assert.equal(decimalEscalation.routinePayload.information, 'Hasil Stability Rutin (24 Jam): 6,5%.');
   assert.equal(decimalEscalation.escalatedPayload?.information, 'Stability tinggi 6,5%');
@@ -3921,6 +3924,43 @@ test('STABILITY RUTIN leakLine: diabaikan saat 0%, disertakan saat > 0%, dan iku
   });
   assert.equal(escalatedWithLeak.routinePayload.leakLine, 'PH L1 / PV L1N2');
   assert.equal(escalatedWithLeak.escalatedPayload?.leakLine, 'PH L1 / PV L1N2');
+
+  // Wajib diisi saat hasil > 0%, opsional saat 0%
+  assert.equal(validateHandoverInput(atZero.routinePayload).valid, true);
+  const missingLeakAboveZero = prepareRoutineStabilitySubmitPayload({
+    reportDate: '2026-12-21',
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: '80542 · Soklin Liq Mtc Pch 700Gr Fresh',
+    routineStabilityPercent: 0.5,
+    leakLine: '   ',
+  });
+  const missingLeakValidation = validateHandoverInput(missingLeakAboveZero.routinePayload);
+  assert.equal(missingLeakValidation.valid, false);
+  assert.ok(missingLeakValidation.errors.leakLine);
+
+  // Tampil di kolom Excel "Line Bocor" (index 7)
+  const dataset = buildHandoverExportDataset([
+    {
+      ...sampleReports[0],
+      id: 'rutin-leak-excel',
+      category: 'STABILITY RUTIN',
+      routineStabilityPercent: 2.5,
+      leakLine: 'PH L1 / PV L1N2',
+    },
+    {
+      ...sampleReports[0],
+      id: 'rutin-zero-excel',
+      category: 'STABILITY RUTIN',
+      routineStabilityPercent: 0,
+      leakLine: undefined,
+    },
+  ]);
+  assert.equal(dataset.headers[7], 'Line Bocor');
+  const leakRow = dataset.dataRows.find((r) => r[4] === 'STABILITY RUTIN' && r[7] === 'PH L1 / PV L1N2');
+  const zeroRow = dataset.dataRows.find((r) => r[4] === 'STABILITY RUTIN' && r[7] === '-');
+  assert.ok(leakRow);
+  assert.ok(zeroRow);
 });
 
 test('keamanan ekspor Excel menetralkan potensi formula injection tanpa mengubah placeholder strip tunggal', () => {
