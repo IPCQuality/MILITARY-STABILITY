@@ -39,6 +39,15 @@
           "description": "Status persetujuan pendaftaran oleh Admin.",
           "enum": ["pending", "approved", "rejected"]
         },
+        "allowedApps": {
+          "type": "array",
+          "description": "Daftar aplikasi yang boleh diakses pengguna (ms, press-test).",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "enum": ["ms", "press-test"]
+          }
+        },
         "photoURL": {
           "type": "string",
           "description": "URL foto profil Google pengguna.",

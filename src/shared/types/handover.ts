@@ -149,7 +149,10 @@ export const OVERHAUL_MACHINES = [
 export const USER_ROLES = ['tamu', 'operator', 'pengawas', 'supervisor', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-export type ActiveApp = 'selector' | 'ms' | 'press-test';
+export const APP_IDS = ['ms', 'press-test'] as const;
+export type AppId = (typeof APP_IDS)[number];
+
+export type ActiveApp = 'selector' | AppId;
 
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
@@ -173,6 +176,7 @@ export interface UserProfile {
   role: UserRole;
   canEditAll: boolean;
   approvalStatus: ApprovalStatus;
+  allowedApps?: AppId[];
   photoURL?: string | null;
 }
 

@@ -23,6 +23,7 @@ import {
 } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import { extractOAuthErrorFromUrl, mapAuthErrorMessage } from '../../domain/handover/handoverLogic';
+import { normalizeAllowedApps } from '../../domain/pressTest/pressTestLogic';
 import { auth, db } from '../config/firebase';
 import {
   clearCachedUserProfile,
@@ -129,6 +130,7 @@ export async function ensureFirebaseUserProfile(
             role: 'admin',
             canEditAll: true,
             approvalStatus: 'approved',
+            allowedApps: ['ms', 'press-test'],
             photoURL: authPhotoUrl,
           };
         }
@@ -147,6 +149,9 @@ export async function ensureFirebaseUserProfile(
       typeof snapData.approvalStatus === 'string' ? snapData.approvalStatus : undefined,
       isPrimaryAdmin
     );
+    const storedAllowedApps = isPrimaryAdmin
+      ? (['ms', 'press-test'] as UserProfile['allowedApps'])
+      : normalizeAllowedApps(snapData.allowedApps);
     const storedPhotoUrl = normalizePhotoUrl(snapData.photoURL);
     const effectivePhotoUrl =
       authPhotoUrl ?? storedPhotoUrl ?? normalizePhotoUrl(cachedLocalProfile?.photoURL) ?? null;
@@ -169,6 +174,7 @@ export async function ensureFirebaseUserProfile(
         effectiveRole === 'admin' ||
         effectiveRole === 'supervisor',
       approvalStatus,
+      ...(storedAllowedApps !== undefined ? { allowedApps: storedAllowedApps } : {}),
       photoURL: effectivePhotoUrl,
     };
     saveCachedUserProfile(resolvedProfile);

@@ -41,7 +41,6 @@ import {
   updatePressTestFirebase,
 } from '../../backend/services';
 import {
-  canAccessMilitaryStability,
   canEditOrDeletePressTest,
   computePressTestSummary,
   filterPressTests,
@@ -110,10 +109,7 @@ export function PressTestApp({
   onMachinesChanged,
   onSwitchToSelector,
 }: PressTestAppProps) {
-  const canSwitchApp =
-    Boolean(onSwitchToSelector) &&
-    canAccessMilitaryStability(currentUser) &&
-    currentUser.role !== 'tamu';
+  const canSwitchApp = Boolean(onSwitchToSelector);
   const canExport = currentUser.role !== 'operator' && currentUser.role !== 'tamu';
   const visibleTabs = useMemo(
     () => (canExport ? PT_TABS : PT_TABS.filter((t) => t.id !== 'export')),

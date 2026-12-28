@@ -67,11 +67,34 @@ service cloud.firestore {
         );
     }
 
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isValidAllowedApps(apps) {
+      return apps is list
+        && apps.size() <= 2
+        && apps.hasOnly(['ms', 'press-test']);
+    }
+
+    function hasConfiguredAppAccess(userData, appId, defaultRoles) {
+      return (
+        ('allowedApps' in userData && userData.allowedApps is list)
+        && (appId in userData.allowedApps)
+      ) || (
+        !('allowedApps' in userData)
+        && (userData.role in defaultRoles)
+      );
+    }
+
     function isMsAppReader() {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['tamu', 'pengawas', 'supervisor', 'admin']
+          && (
+            currentUserData().role == 'admin'
+            || hasConfiguredAppAccess(currentUserData(), 'ms', ['tamu', 'pengawas', 'supervisor', 'admin'])
+          )
         );
     }
 
@@ -79,7 +102,11 @@ service cloud.firestore {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['pengawas', 'supervisor', 'admin']
+          && currentUserData().role != 'tamu'
+          && (
+            currentUserData().role == 'admin'
+            || hasConfiguredAppAccess(currentUserData(), 'ms', ['pengawas', 'supervisor', 'admin'])
+          )
         );
     }
 
@@ -87,7 +114,10 @@ service cloud.firestore {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['operator', 'pengawas', 'supervisor', 'admin']
+          && (
+            currentUserData().role == 'admin'
+            || hasConfiguredAppAccess(currentUserData(), 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
+          )
         );
     }
 
@@ -107,13 +137,14 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'photoURL', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == userId && isValidId(data.id)
         && isValidEmail(data.email)
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
         && data.role is string && data.role in ['tamu', 'operator', 'pengawas', 'supervisor', 'admin']
         && data.canEditAll is bool
         && data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']
+        && (!('allowedApps' in data) || isValidAllowedApps(data.allowedApps))
         && (!('photoURL' in data) || isValidHttpsUrl(data.photoURL))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -494,6 +525,7 @@ service cloud.firestore {
         && incoming().email == request.auth.token.email
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
+        && (!('allowedApps' in incoming()) || isBootstrappedAdmin())
         && (
           (incoming().role == 'pengawas' && incoming().canEditAll == false && incoming().approvalStatus == 'pending')
           || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().canEditAll == true && incoming().approvalStatus == 'approved')
@@ -514,7 +546,7 @@ service cloud.firestore {
           || (
             isAdmin()
             && (existing().email != 'suryadi.k94@gmail.com' || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().approvalStatus == 'approved' && incoming().canEditAll == true))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'photoURL', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'photoURL', 'updatedAt'])
           )
         );
 
@@ -633,7 +665,7 @@ service cloud.firestore {
         && isValidId(docId)
         && docId == 'military-stability'
         && (resource == null || existing().workspaceId == 'military-stability')
-        && isMsAppReader();
+        && (isMsAppReader() || isPressTestUser());
 
       allow list: if false;
 

@@ -1,6 +1,8 @@
 import {
+  APP_IDS,
   SHIFTS,
   type ActiveApp,
+  type AppId,
   type UserProfile,
   type UserRole,
 } from '../../shared/types/handover';
@@ -18,51 +20,92 @@ import {
 
 export const WORKSPACE_ID = 'military-stability';
 
+export function getRoleDefaultAllowedApps(role: UserRole): AppId[] {
+  if (role === 'tamu') return ['ms'];
+  if (role === 'operator') return ['press-test'];
+  return ['ms', 'press-test'];
+}
+
+export function normalizeAllowedApps(raw: unknown): AppId[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const present = new Set<AppId>();
+  for (const item of raw) {
+    if (item === 'ms' || item === 'press-test') {
+      present.add(item);
+    }
+  }
+  return APP_IDS.filter((id) => present.has(id));
+}
+
+export function areAllowedAppsEqual(
+  a: readonly AppId[],
+  b: readonly AppId[]
+): boolean {
+  const normA = normalizeAllowedApps([...a]) ?? [];
+  const normB = normalizeAllowedApps([...b]) ?? [];
+  if (normA.length !== normB.length) return false;
+  return normA.every((item, idx) => item === normB[idx]);
+}
+
+export function getConfiguredAllowedApps(
+  user: Pick<UserProfile, 'role' | 'allowedApps'> | null | undefined
+): AppId[] {
+  if (!user) return [];
+  if (user.role === 'admin') return ['ms', 'press-test'];
+  const normalized = normalizeAllowedApps(user.allowedApps);
+  if (normalized !== undefined) return normalized;
+  return getRoleDefaultAllowedApps(user.role);
+}
+
 export function canAccessMilitaryStability(
-  user: Pick<UserProfile, 'role' | 'approvalStatus'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
-  return (
-    user.role === 'tamu' ||
-    user.role === 'admin' ||
-    user.role === 'supervisor' ||
-    user.role === 'pengawas'
-  );
+  return getConfiguredAllowedApps(user).includes('ms');
 }
 
 export function canAccessPressTest(
-  user: Pick<UserProfile, 'role' | 'approvalStatus'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
-  return (
-    user.role === 'operator' ||
-    user.role === 'admin' ||
-    user.role === 'supervisor' ||
-    user.role === 'pengawas'
-  );
+  return getConfiguredAllowedApps(user).includes('press-test');
+}
+
+export function canUseAppSelector(
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+): boolean {
+  if (!user || user.approvalStatus !== 'approved') return false;
+  const configured = getConfiguredAllowedApps(user);
+  return configured.length !== 1;
 }
 
 export const LAST_ACTIVE_APP_STORAGE_KEY = 'portal_last_active_app_v1';
 
 export function getDefaultActiveApp(
-  user: Pick<UserProfile, 'role' | 'approvalStatus'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
 ): ActiveApp {
-  if (!user) return 'selector';
-  if (user.role === 'operator') return 'press-test';
-  if (user.role === 'tamu') return 'ms';
+  if (!user || user.approvalStatus !== 'approved') return 'selector';
+  const configured = getConfiguredAllowedApps(user);
+  if (configured.length === 1) {
+    return configured[0];
+  }
   return 'selector';
 }
 
 export function resolveRestoredActiveApp(
-  user: Pick<UserProfile, 'role' | 'approvalStatus'> | null | undefined,
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined,
   savedApp: string | null | undefined
 ): ActiveApp {
-  if (!user) return 'selector';
-  if (user.role === 'operator') return 'press-test';
-  if (user.role === 'tamu') return 'ms';
-  if (savedApp === 'ms' || savedApp === 'press-test' || savedApp === 'selector') {
-    return savedApp;
-  }
+  if (!user || user.approvalStatus !== 'approved') return 'selector';
+  const allowMs = canAccessMilitaryStability(user);
+  const allowPt = canAccessPressTest(user);
+
+  if (allowMs && !allowPt) return 'ms';
+  if (allowPt && !allowMs) return 'press-test';
+  if (!allowMs && !allowPt) return 'selector';
+
+  if (savedApp === 'ms') return 'ms';
+  if (savedApp === 'press-test') return 'press-test';
   return 'selector';
 }
 

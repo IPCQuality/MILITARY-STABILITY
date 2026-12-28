@@ -81,8 +81,10 @@ import { AppSelectorView } from './pages/AppSelectorView';
 import {
   canAccessMilitaryStability,
   canAccessPressTest,
+  canUseAppSelector,
   getDefaultActiveApp,
   LAST_ACTIVE_APP_STORAGE_KEY,
+  normalizeAllowedApps,
   resolveRestoredActiveApp,
 } from '../domain/pressTest/pressTestLogic';
 import { mergeReportsWithPending } from '../domain/offline/offlineQueue';
@@ -298,13 +300,18 @@ export default function App() {
       currentUser.approvalStatus === 'approved' &&
       canAccessMilitaryStability(currentUser)
   );
+  const canAccessPt = Boolean(
+    currentUser &&
+      currentUser.approvalStatus === 'approved' &&
+      canAccessPressTest(currentUser)
+  );
   const canSwitchApps = Boolean(
     currentUser &&
       currentUser.approvalStatus === 'approved' &&
-      !isReadOnly &&
-      canAccessPressTest(currentUser)
+      canUseAppSelector(currentUser)
   );
-  const isMsActive = canAccessMs && (activeApp === 'ms' || isReadOnly);
+  const isMsActive =
+    canAccessMs && (activeApp === 'ms' || (!canAccessPt && !canSwitchApps));
   const canManageCatalog = canManageProductVariants(currentUser);
   const visibleMsTabs = useMemo(
     () => (isReadOnly ? PRIMARY_TABS.filter((t) => t.id !== 'export') : PRIMARY_TABS),
@@ -318,6 +325,25 @@ export default function App() {
       setActiveNav('dashboard');
     }
   }, [isReadOnly, activeNav]);
+
+  useEffect(() => {
+    if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+    if (activeApp === 'ms' && !canAccessMs) {
+      const next = resolveRestoredActiveApp(currentUser, 'selector');
+      saveLastActiveApp(next);
+      setActiveApp(next);
+    } else if (activeApp === 'press-test' && !canAccessPt) {
+      const next = resolveRestoredActiveApp(currentUser, 'selector');
+      saveLastActiveApp(next);
+      setActiveApp(next);
+    } else if (activeApp === 'selector' && !canSwitchApps) {
+      const next = resolveRestoredActiveApp(currentUser, 'selector');
+      if (next !== 'selector') {
+        saveLastActiveApp(next);
+        setActiveApp(next);
+      }
+    }
+  }, [currentUser, activeApp, canAccessMs, canAccessPt, canSwitchApps]);
 
   const readActiveScrollY = useCallback((nav: NavSection = activeNavRef.current): number => {
     if (nav === 'input' && inputScrollRef.current) {
@@ -609,23 +635,28 @@ export default function App() {
     }, 500);
   }, []);
 
-  const handleSelectAppWithTransition = useCallback((app: Exclude<ActiveApp, 'selector'>) => {
-    if (switchingTimerRef.current !== null) {
-      window.clearTimeout(switchingTimerRef.current);
-      switchingTimerRef.current = null;
-    }
-    setSelectorAdminOpen(false);
-    if (app === 'ms') {
-      setActiveNav('dashboard');
-    }
-    saveLastActiveApp(app);
-    setActiveApp(app);
-    setSwitchingApp(app);
-    switchingTimerRef.current = window.setTimeout(() => {
-      switchingTimerRef.current = null;
-      setSwitchingApp(null);
-    }, 550);
-  }, []);
+  const handleSelectAppWithTransition = useCallback(
+    (app: Exclude<ActiveApp, 'selector'>) => {
+      if (app === 'ms' && !canAccessMilitaryStability(currentUser)) return;
+      if (app === 'press-test' && !canAccessPressTest(currentUser)) return;
+      if (switchingTimerRef.current !== null) {
+        window.clearTimeout(switchingTimerRef.current);
+        switchingTimerRef.current = null;
+      }
+      setSelectorAdminOpen(false);
+      if (app === 'ms') {
+        setActiveNav('dashboard');
+      }
+      saveLastActiveApp(app);
+      setActiveApp(app);
+      setSwitchingApp(app);
+      switchingTimerRef.current = window.setTimeout(() => {
+        switchingTimerRef.current = null;
+        setSwitchingApp(null);
+      }, 550);
+    },
+    [currentUser]
+  );
 
   useEffect(() => {
     return () => {
@@ -754,11 +785,14 @@ export default function App() {
           isPrimaryAdmin ||
           nextRole === 'admin' ||
           nextRole === 'supervisor';
+        const nextAllowedApps = isPrimaryAdmin
+          ? (['ms', 'press-test'] as UserProfile['allowedApps'])
+          : normalizeAllowedApps(data.allowedApps);
         const nextName = String(data.fullName || currentUser.fullName);
 
         if (nextApproval === 'approved' && currentUser.approvalStatus !== 'approved') {
           const restoredApp = resolveRestoredActiveApp(
-            { role: nextRole, approvalStatus: nextApproval },
+            { role: nextRole, approvalStatus: nextApproval, allowedApps: nextAllowedApps },
             readLastActiveApp()
           );
           saveLastActiveApp(restoredApp);
@@ -772,12 +806,15 @@ export default function App() {
             extractPhotoUrlFromFirebaseUser(auth.currentUser) ??
             prev.photoURL ??
             null;
+          const prevAppsKey = prev.allowedApps ? prev.allowedApps.join(',') : 'undefined';
+          const nextAppsKey = nextAllowedApps ? nextAllowedApps.join(',') : 'undefined';
           if (
             prev.role === nextRole &&
             prev.approvalStatus === nextApproval &&
             prev.canEditAll === nextCanEditAll &&
             prev.fullName === nextName &&
-            prev.photoURL === nextPhoto
+            prev.photoURL === nextPhoto &&
+            prevAppsKey === nextAppsKey
           ) {
             return prev;
           }
@@ -787,6 +824,7 @@ export default function App() {
             role: nextRole,
             canEditAll: nextCanEditAll,
             approvalStatus: nextApproval,
+            ...(nextAllowedApps !== undefined ? { allowedApps: nextAllowedApps } : {}),
             photoURL: nextPhoto,
           };
         });
@@ -1913,18 +1951,18 @@ export default function App() {
   }
 
   // Transisi layar loading seragam saat berpindah aplikasi atau kembali ke Pilih Aplikasi
-  if (switchingApp === 'selector' && !isReadOnly) {
+  if (switchingApp === 'selector' && canSwitchApps) {
     return <AppLoadingScreen variant="portal" />;
   }
-  if (switchingApp === 'press-test' && !isReadOnly) {
+  if (switchingApp === 'press-test' && canAccessPt) {
     return <AppLoadingScreen variant="press-test" />;
   }
-  if (switchingApp === 'ms') {
+  if (switchingApp === 'ms' && canAccessMs) {
     return <AppLoadingScreen variant="ms" />;
   }
 
-  // Operator selalu masuk langsung ke Press-Test; Tamu terkunci di Military & Stability (baca saja)
-  if (!isReadOnly && (activeApp === 'press-test' || currentUser.role === 'operator')) {
+  // Masuk ke Press-Test bila diizinkan dan sedang aktif (atau terkunci khusus Press-Test)
+  if (canAccessPt && (activeApp === 'press-test' || (!canAccessMs && !canSwitchApps))) {
     return (
       <Suspense fallback={<AppLoadingScreen variant="press-test" />}>
         <PressTestApp
@@ -1946,18 +1984,17 @@ export default function App() {
           onMachinesChanged={() => {
             void refreshMachines(true);
           }}
-          onSwitchToSelector={
-            canAccessMilitaryStability(currentUser)
-              ? handleSwitchToSelector
-              : undefined
-          }
+          onSwitchToSelector={canSwitchApps ? handleSwitchToSelector : undefined}
         />
       </Suspense>
     );
   }
 
-  // Admin, Supervisor, Pengawas memilih aplikasi di halaman Pilih Aplikasi
-  if (activeApp === 'selector' && !isReadOnly) {
+  // Halaman Pilih Aplikasi untuk peran multi-aplikasi atau akun tanpa aplikasi aktif
+  if (
+    (activeApp === 'selector' && canSwitchApps) ||
+    !canAccessMs
+  ) {
     if (selectorAdminOpen && currentUser.role === 'admin') {
       return (
         <div className="min-h-screen bg-canvas text-ink flex flex-col">

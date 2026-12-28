@@ -11,7 +11,7 @@ import {
   type QuerySnapshot,
   type DocumentData,
 } from 'firebase/firestore';
-import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
+import type { AppId, ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import {
   getBrowserLocalStorage,
   readAdminPendingCountCache,
@@ -19,6 +19,10 @@ import {
   writeAdminPendingCountCache,
   writeAdminUsersCache,
 } from '../../domain/handover/reportCache';
+import {
+  getRoleDefaultAllowedApps,
+  normalizeAllowedApps,
+} from '../../domain/pressTest/pressTestLogic';
 import { db } from '../config/firebase';
 import {
   attemptFirestoreClientRecovery,
@@ -47,6 +51,9 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
     const role = isPrimaryAdmin
       ? 'admin'
       : normalizeUserRole(String(data.role ?? 'pengawas'));
+    const normalizedAllowedApps = isPrimaryAdmin
+      ? (['ms', 'press-test'] as AppId[])
+      : normalizeAllowedApps(data.allowedApps);
     return {
       id: d.id,
       email,
@@ -58,6 +65,7 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
         typeof data.approvalStatus === 'string' ? data.approvalStatus : undefined,
         isPrimaryAdmin
       ),
+      ...(normalizedAllowedApps !== undefined ? { allowedApps: normalizedAllowedApps } : {}),
       photoURL: normalizePhotoUrl(data.photoURL),
       createdAt: toIsoString(data.createdAt),
       updatedAt: toIsoString(data.updatedAt),
@@ -172,7 +180,7 @@ export function subscribeUsersForAdmin(
 
 export async function updateUserApprovalByAdmin(
   targetUserId: string,
-  updates: { approvalStatus: ApprovalStatus; role?: UserRole },
+  updates: { approvalStatus: ApprovalStatus; role?: UserRole; allowedApps?: AppId[] },
   adminUser: UserProfile
 ): Promise<{ ok: boolean; error?: string }> {
   if (adminUser.role !== 'admin' || adminUser.approvalStatus !== 'approved') {
@@ -211,6 +219,9 @@ export async function updateUserApprovalByAdmin(
     ? 'admin'
     : normalizeUserRole(updates.role ?? 'pengawas');
   const nextCanEditAll = nextRole === 'admin' || nextRole === 'supervisor';
+  const nextAllowedApps: AppId[] = isTargetPrimaryAdmin || nextRole === 'admin'
+    ? ['ms', 'press-test']
+    : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
   const userPath = `users/${trimmedId}`;
   const userRef = doc(db, 'users', trimmedId);
 
@@ -219,6 +230,7 @@ export async function updateUserApprovalByAdmin(
       approvalStatus: updates.approvalStatus,
       role: nextRole,
       canEditAll: nextCanEditAll,
+      allowedApps: nextAllowedApps,
       updatedAt: serverTimestamp(),
     });
 
@@ -232,6 +244,7 @@ export async function updateUserApprovalByAdmin(
               approvalStatus: updates.approvalStatus,
               role: nextRole,
               canEditAll: nextCanEditAll,
+              allowedApps: nextAllowedApps,
               updatedAt: nowIso,
             }
           : u

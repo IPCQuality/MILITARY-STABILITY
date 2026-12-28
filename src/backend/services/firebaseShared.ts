@@ -2,6 +2,7 @@ import type { User } from 'firebase/auth';
 import { Timestamp } from 'firebase/firestore';
 import type { ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
 import { mapAuthErrorMessage } from '../../domain/handover/handoverLogic';
+import { normalizeAllowedApps } from '../../domain/pressTest/pressTestLogic';
 import { auth, firebaseProjectConfig, testFirestoreConnection } from '../config/firebase';
 
 export { firebaseProjectConfig, testFirestoreConnection };
@@ -151,6 +152,7 @@ export function readCachedUserProfile(
       ? decoded.profile
       : decoded;
     if (parsed && parsed.id === uid && typeof parsed.email === 'string') {
+      const normalizedAllowedApps = normalizeAllowedApps(parsed.allowedApps);
       return {
         id: parsed.id,
         email: parsed.email,
@@ -158,6 +160,7 @@ export function readCachedUserProfile(
         role: normalizeUserRole(parsed.role),
         canEditAll: Boolean(parsed.canEditAll),
         approvalStatus: normalizeApprovalStatus(parsed.approvalStatus),
+        ...(normalizedAllowedApps !== undefined ? { allowedApps: normalizedAllowedApps } : {}),
         photoURL: normalizePhotoUrl(parsed.photoURL),
       };
     }

@@ -1,19 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  areAllowedAppsEqual,
   buildPressTestDocId,
   buildPressTestFirestorePayload,
   canAccessMilitaryStability,
   canAccessPressTest,
   canEditOrDeletePressTest,
+  canUseAppSelector,
   computePressTestSummary,
   estimateDataUrlBytes,
   filterPressTests,
   filterPressTestsForOperationalDay,
   formatPressTestLeaksSummary,
   formatRoleDisplayLabel,
+  getConfiguredAllowedApps,
   getDefaultActiveApp,
+  getRoleDefaultAllowedApps,
   isValidPressTestPhotoDataUrl,
+  normalizeAllowedApps,
   resolveRestoredActiveApp,
   validatePressTestInput,
 } from './pressTestLogic';
@@ -56,6 +61,75 @@ test('routing peran: operator langsung ke Press-Test, tamu langsung ke Military 
   assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, 'selector'), 'selector');
   assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, 'invalid'), 'selector');
   assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, null), 'selector');
+});
+
+test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran secara konsisten', () => {
+  assert.deepEqual(getRoleDefaultAllowedApps('tamu'), ['ms']);
+  assert.deepEqual(getRoleDefaultAllowedApps('operator'), ['press-test']);
+  assert.deepEqual(getRoleDefaultAllowedApps('pengawas'), ['ms', 'press-test']);
+
+  assert.equal(normalizeAllowedApps(undefined), undefined);
+  assert.deepEqual(normalizeAllowedApps(['press-test', 'ms', 'unknown', 'ms']), ['ms', 'press-test']);
+  assert.deepEqual(normalizeAllowedApps([]), []);
+  assert.equal(areAllowedAppsEqual(['press-test', 'ms'], ['ms', 'press-test']), true);
+  assert.equal(areAllowedAppsEqual(['ms'], ['press-test']), false);
+
+  // Pengawas dibatasi hanya ke Military & Stability -> langsung masuk MS melewati pemilihan aplikasi
+  const msOnlyPengawas = {
+    role: 'pengawas' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['ms' as const],
+  };
+  assert.equal(canAccessMilitaryStability(msOnlyPengawas), true);
+  assert.equal(canAccessPressTest(msOnlyPengawas), false);
+  assert.equal(canUseAppSelector(msOnlyPengawas), false);
+  assert.equal(getDefaultActiveApp(msOnlyPengawas), 'ms');
+  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'press-test'), 'ms');
+  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'selector'), 'ms');
+  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'ms'), 'ms');
+
+  // Supervisor dibatasi hanya ke Press-Test -> langsung masuk Press-Test melewati pemilihan aplikasi
+  const ptOnlySupervisor = {
+    role: 'supervisor' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['press-test' as const],
+  };
+  assert.equal(canAccessMilitaryStability(ptOnlySupervisor), false);
+  assert.equal(canAccessPressTest(ptOnlySupervisor), true);
+  assert.equal(canUseAppSelector(ptOnlySupervisor), false);
+  assert.equal(getDefaultActiveApp(ptOnlySupervisor), 'press-test');
+  assert.equal(resolveRestoredActiveApp(ptOnlySupervisor, 'ms'), 'press-test');
+  assert.equal(resolveRestoredActiveApp(ptOnlySupervisor, 'selector'), 'press-test');
+
+  // Operator diberi akses ke kedua aplikasi -> bisa membuka App Selector
+  const dualOperator = {
+    role: 'operator' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['ms' as const, 'press-test' as const],
+  };
+  assert.equal(canAccessMilitaryStability(dualOperator), true);
+  assert.equal(canAccessPressTest(dualOperator), true);
+  assert.equal(canUseAppSelector(dualOperator), true);
+  assert.equal(getDefaultActiveApp(dualOperator), 'selector');
+  assert.equal(resolveRestoredActiveApp(dualOperator, 'ms'), 'ms');
+
+  // Akun tanpa akses aplikasi sama sekali -> terkunci di Pilih Aplikasi (ikon kedua aplikasi abu-abu)
+  const lockedPengawas = {
+    role: 'pengawas' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: [] as ('ms' | 'press-test')[],
+  };
+  assert.equal(canAccessMilitaryStability(lockedPengawas), false);
+  assert.equal(canAccessPressTest(lockedPengawas), false);
+  assert.equal(canUseAppSelector(lockedPengawas), true);
+  assert.equal(resolveRestoredActiveApp(lockedPengawas, 'ms'), 'selector');
+  assert.equal(resolveRestoredActiveApp(lockedPengawas, 'press-test'), 'selector');
+
+  // Admin selalu mendapat kedua aplikasi meski field allowedApps kosong
+  assert.deepEqual(
+    getConfiguredAllowedApps({ role: 'admin', allowedApps: [] }),
+    ['ms', 'press-test']
+  );
 });
 
 test('validatePressTestInput memvalidasi mode OK (Nihil), Ada Bocor, manual turunan, dan batas foto', () => {
