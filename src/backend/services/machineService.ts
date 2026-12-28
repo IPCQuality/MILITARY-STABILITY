@@ -102,7 +102,8 @@ function readCachedMachines(): MachineItem[] | null {
     if (
       !parsed ||
       typeof parsed.savedAt !== 'number' ||
-      !Array.isArray(parsed.items)
+      !Array.isArray(parsed.items) ||
+      parsed.items.length === 0
     ) {
       return null;
     }
@@ -116,7 +117,7 @@ function readCachedMachines(): MachineItem[] | null {
 }
 
 function writeCachedMachines(items: MachineItem[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || items.length === 0) return;
   try {
     window.localStorage.setItem(
       MACHINE_CACHE_KEY,

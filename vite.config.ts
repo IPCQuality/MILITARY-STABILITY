@@ -14,11 +14,11 @@ export default defineConfig({
       injectRegister: null,
       manifest: {
         id: './',
-        name: 'MILITARY & STABILITY',
-        short_name: 'M&S Handover',
+        name: 'Quality One',
+        short_name: 'Quality One',
         description:
-          'Aplikasi pencatatan dan penerusan laporan pekerjaan antar-shift produksi dengan sinkronisasi Master Data dan ekspor Excel.',
-        theme_color: '#0F766E',
+          'Portal operasional Quality One yang menaungi aplikasi Military & Stability dan Press-Test dengan sinkronisasi cloud dan ekspor Excel.',
+        theme_color: '#0B5D44',
         background_color: '#F3F7F6',
         display: 'standalone',
         orientation: 'portrait-primary',

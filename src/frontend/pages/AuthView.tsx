@@ -7,8 +7,7 @@ import {
   signInWithGoogleFirebase,
   signUpFirebase,
 } from '../../backend/services';
-import { BrandLogo } from '../ui/BrandLogo';
-import { PWAInstallButton } from '../ui/PWAInstallButton';
+import { QualityOneLogo } from '../ui/QualityOneLogo';
 import { resetDocumentScrollPosition } from '../hooks/useBodyScrollLock';
 import { useTheme } from '../hooks/useTheme';
 
@@ -155,18 +154,17 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
         <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45">
           <div className="flex items-start justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-              <BrandLogo size={46} />
+              <QualityOneLogo size={48} />
               <div className="min-w-0">
                 <p className="text-[11px] font-mono font-semibold tracking-wider text-accent-text uppercase leading-tight">
-                  Shift Handover Log
+                  Portal Operasional
                 </p>
-                <h1 className="mt-1 text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
-                  MILITARY &amp; STABILITY
+                <h1 className="mt-0.5 font-display text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
+                  Quality One
                 </h1>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <PWAInstallButton variant="compact" />
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -180,7 +178,7 @@ export function AuthView({ onAuthenticated, sessionNotice }: AuthViewProps) {
             </div>
           </div>
           <p className="mt-2.5 text-xs text-ink-muted leading-relaxed">
-            Masuk menggunakan akun terdaftar untuk mencatat &amp; memantau handover antar-shift.
+            Masuk menggunakan akun terdaftar untuk mengakses Military &amp; Stability dan Press-Test.
           </p>
         </div>
 

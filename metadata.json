@@ -1,6 +1,6 @@
 {
-  "name": "MILITARY & STABILITY — Shift Handover",
-  "description": "Aplikasi pencatatan dan penerusan laporan pekerjaan antar-shift produksi dengan sinkronisasi Firebase Cloud dan ekspor Excel.",
+  "name": "Quality One",
+  "description": "Portal operasional Quality One yang menaungi aplikasi Military & Stability dan Press-Test dengan sinkronisasi cloud dan ekspor Excel.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

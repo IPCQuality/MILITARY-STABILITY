@@ -1,4 +1,5 @@
 import { BrandLogo } from './BrandLogo';
+import { QualityOneLogo } from './QualityOneLogo';
 import { PressTestLogo } from '../pressTest/PressTestLogo';
 
 export type AppLoadingVariant = 'portal' | 'ms' | 'press-test';
@@ -19,7 +20,7 @@ const LOADING_META: Record<
 > = {
   portal: {
     eyebrow: 'Portal Operasional',
-    title: 'MILITARY & PRESS-TEST',
+    title: 'Quality One',
     defaultMessage: 'Memeriksa sesi akun...',
     testId: 'loading-screen-portal',
   },
@@ -54,10 +55,7 @@ export function AppLoadingScreen({ variant, message }: AppLoadingScreenProps) {
           ) : variant === 'ms' ? (
             <BrandLogo size={56} />
           ) : (
-            <>
-              <BrandLogo size={42} />
-              <PressTestLogo size={42} />
-            </>
+            <QualityOneLogo size={58} />
           )}
         </div>
 

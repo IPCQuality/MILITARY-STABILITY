@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -13,13 +12,16 @@ import {
   Pencil,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Sun,
   Trash2,
   User,
   X,
 } from 'lucide-react';
-import type { UserProfile } from '../../shared/types/handover';
+import type {
+  MachineItem,
+  ProductVariant,
+  UserProfile,
+} from '../../shared/types/handover';
 import {
   PRESS_TEST_CATEGORIES,
   type PressTestCategory,
@@ -55,10 +57,9 @@ import {
 } from '../../domain/handover/handoverLogic';
 import { getExportDefaultDateRange } from '../../domain/handover/queryWindow';
 import { mergePressTestsWithPending } from '../../domain/offline/offlineQueue';
-import { AdminView } from '../pages/AdminView';
+import { CatalogManagementSection } from '../ui/CatalogManagementSection';
 import { DeleteConfirmSheet } from '../ui/DeleteConfirmSheet';
 import { OfflineIndicator } from '../ui/OfflineIndicator';
-import { PWAInstallButton } from '../ui/PWAInstallButton';
 import { SyncStatusBadge } from '../ui/SyncStatusBadge';
 import { UserAvatar } from '../ui/UserAvatar';
 import { PressTestFormSheet } from './PressTestFormSheet';
@@ -77,27 +78,47 @@ const PT_TABS: {
 interface PressTestAppProps {
   currentUser: UserProfile;
   customMachines: readonly string[];
+  variants?: readonly ProductVariant[];
+  machines?: readonly MachineItem[];
+  variantsLoaded?: boolean;
+  machinesLoaded?: boolean;
+  onRequestLoadVariants?: () => Promise<void> | void;
+  onRequestLoadMachines?: () => Promise<void> | void;
   isDark: boolean;
   onToggleTheme: () => void;
   onLogout: () => void;
   onUserUpdated: (user: UserProfile) => void;
+  onVariantsChanged?: () => void;
+  onMachinesChanged?: () => void;
   onSwitchToSelector?: () => void;
 }
 
 export function PressTestApp({
   currentUser,
   customMachines,
+  variants = [],
+  machines,
+  variantsLoaded = true,
+  machinesLoaded = true,
+  onRequestLoadVariants,
+  onRequestLoadMachines,
   isDark,
   onToggleTheme,
   onLogout,
   onUserUpdated,
+  onVariantsChanged,
+  onMachinesChanged,
   onSwitchToSelector,
 }: PressTestAppProps) {
   const canSwitchApp =
     Boolean(onSwitchToSelector) &&
     canAccessMilitaryStability(currentUser) &&
     currentUser.role !== 'tamu';
-  const isAdmin = currentUser.role === 'admin';
+  const canExport = currentUser.role !== 'operator' && currentUser.role !== 'tamu';
+  const visibleTabs = useMemo(
+    () => (canExport ? PT_TABS : PT_TABS.filter((t) => t.id !== 'export')),
+    [canExport]
+  );
 
   const defaultMonth = useMemo(() => getExportDefaultDateRange(), []);
 
@@ -228,11 +249,27 @@ export function PressTestApp({
     return () => unsub();
   }, [operationalToday, showToast]);
 
+  // Guard: Operator/Tamu tidak boleh mengakses tab Ekspor
+  useEffect(() => {
+    if (!canExport && activeNav === 'export') {
+      setActiveNav('home');
+    }
+  }, [canExport, activeNav]);
+
   // Load export data when export tab opens
   useEffect(() => {
-    if (activeNav !== 'export') return;
+    if (activeNav !== 'export' || !canExport) return;
+    if (!machinesLoaded && onRequestLoadMachines) {
+      void onRequestLoadMachines();
+    }
     void handleLoadExport();
-  }, [activeNav]);
+  }, [activeNav, canExport, machinesLoaded, onRequestLoadMachines]);
+
+  // Lazy-load machine catalog only when the input form is opened
+  useEffect(() => {
+    if (!formOpen || machinesLoaded || !onRequestLoadMachines) return;
+    void onRequestLoadMachines();
+  }, [formOpen, machinesLoaded, onRequestLoadMachines]);
 
   async function handleRefreshHome() {
     setRefreshing(true);
@@ -406,14 +443,10 @@ export function PressTestApp({
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [customMachines, mergedExportRecords]);
 
-  const rawPrimaryIndex = PT_TABS.findIndex(
-    (t) => activeNav === t.id || (t.id === 'profile' && activeNav === 'admin')
-  );
+  const rawPrimaryIndex = visibleTabs.findIndex((t) => activeNav === t.id);
   const activePrimaryIndex = Math.max(0, rawPrimaryIndex);
   const activeLabel =
-    activeNav === 'admin'
-      ? 'Menu Admin'
-      : PT_TABS.find((t) => t.id === activeNav)?.label ?? 'Beranda';
+    visibleTabs.find((t) => t.id === activeNav)?.label ?? 'Beranda';
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col md:flex-row">
@@ -438,11 +471,9 @@ export function PressTestApp({
               className="pointer-events-none absolute inset-x-0 top-0 h-[44px] rounded-xl bg-accent shadow-md shadow-accent/25 dark:shadow-black/45 transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]"
               style={{ transform: `translateY(${activePrimaryIndex * 50}px)` }}
             />
-            {PT_TABS.map((item) => {
+            {visibleTabs.map((item) => {
               const Icon = item.icon;
-              const active =
-                activeNav === item.id ||
-                (item.id === 'profile' && activeNav === 'admin');
+              const active = activeNav === item.id;
               return (
                 <button
                   key={item.id}
@@ -507,28 +538,11 @@ export function PressTestApp({
         {/* Top Header */}
         <header className="fixed top-0 left-0 right-0 md:left-60 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line shadow-sm shadow-[#0D1213]/[0.05] dark:shadow-black/35 px-4 sm:px-6 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            {activeNav === 'admin' ? (
-              <button
-                type="button"
-                onClick={() => setActiveNav('profile')}
-                aria-label="Kembali ke Profil"
-                className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover text-ink flex items-center justify-center shrink-0"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-            ) : (
-              <PressTestLogo size={38} className="md:hidden" />
-            )}
+            <PressTestLogo size={38} className="md:hidden" />
             <div className="min-w-0 leading-tight">
               <h1 className="text-sm sm:text-base font-bold tracking-tight truncate text-ink">
-                {activeNav === 'admin' ? (
-                  'Menu Admin'
-                ) : (
-                  <>
-                    <span className="md:hidden text-accent-text">PRESS-TEST</span>
-                    <span className="hidden md:inline">{activeLabel}</span>
-                  </>
-                )}
+                <span className="md:hidden text-accent-text">PRESS-TEST</span>
+                <span className="hidden md:inline">{activeLabel}</span>
               </h1>
               <p className="text-[11px] sm:text-xs text-ink-muted truncate mt-0.5">
                 <span>{headerStatus.dateFormatted}</span>
@@ -541,7 +555,6 @@ export function PressTestApp({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <PWAInstallButton variant="compact" />
             {canSwitchApp && (
               <button
                 type="button"
@@ -867,8 +880,8 @@ export function PressTestApp({
             </div>
           )}
 
-          {/* TAB 2: EKSPOR */}
-          {activeNav === 'export' && (
+          {/* TAB 2: EKSPOR (disembunyikan untuk Operator & Tamu) */}
+          {activeNav === 'export' && canExport && (
             <div className="px-3 sm:px-5 lg:px-6 py-4 space-y-4 animate-view-enter">
               <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 shadow-xs space-y-4">
                 <div>
@@ -1113,6 +1126,19 @@ export function PressTestApp({
                 </div>
               </section>
 
+              {/* Kelola Mesin & Varian (khusus Admin & Supervisor, komponen bersama) */}
+              <CatalogManagementSection
+                currentUser={currentUser}
+                variants={variants}
+                machines={machines}
+                variantsLoaded={variantsLoaded}
+                machinesLoaded={machinesLoaded}
+                onRequestLoadVariants={onRequestLoadVariants}
+                onRequestLoadMachines={onRequestLoadMachines}
+                onVariantsChanged={onVariantsChanged}
+                onMachinesChanged={onMachinesChanged}
+              />
+
               {canSwitchApp && (
                 <button
                   type="button"
@@ -1129,28 +1155,6 @@ export function PressTestApp({
                       </p>
                       <p className="text-xs text-ink-muted">
                         Kembali ke halaman Pilih Aplikasi (Military &amp; Stability / Press-Test).
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              )}
-
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('admin')}
-                  className="w-full rounded-2xl border border-line bg-surface hover:bg-hover p-4 shadow-xs flex items-center justify-between gap-3 text-left transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent-text inline-flex items-center justify-center">
-                      <ShieldCheck className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-ink">
-                        Persetujuan Pengguna (Admin)
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        Setujui akun dan atur peran Operator, Pengawas, atau Supervisor.
                       </p>
                     </div>
                   </div>
@@ -1189,11 +1193,6 @@ export function PressTestApp({
             </div>
           )}
 
-          {activeNav === 'admin' && isAdmin && (
-            <div className="animate-view-enter">
-              <AdminView currentUser={currentUser} />
-            </div>
-          )}
         </main>
       </div>
 
@@ -1214,14 +1213,18 @@ export function PressTestApp({
         </button>
       )}
 
-      {/* Mobile Bottom Nav — EXACTLY 3 TABS: Beranda, Ekspor, Profil */}
+      {/* Mobile Bottom Nav — 3 tab untuk Admin/Supervisor/Pengawas, 2 tab (tanpa Ekspor) untuk Operator */}
       <nav
         aria-label="Navigasi Mobile Press-Test"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-4px_16px_rgba(13,18,19,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] grid grid-cols-3 items-center overflow-hidden"
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-4px_16px_rgba(13,18,19,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] grid ${
+          canExport ? 'grid-cols-3' : 'grid-cols-2'
+        } items-center overflow-hidden`}
       >
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 w-1/3 transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          className={`pointer-events-none absolute inset-y-0 left-0 ${
+            canExport ? 'w-1/3' : 'w-1/2'
+          } transition-transform duration-250 ease-[cubic-bezier(0.16,1,0.3,1)]`}
           style={{ transform: `translateX(${activePrimaryIndex * 100}%)` }}
         >
           <div className="h-full w-full bg-accent-soft relative">
@@ -1229,11 +1232,9 @@ export function PressTestApp({
           </div>
         </div>
 
-        {PT_TABS.map((item) => {
+        {visibleTabs.map((item) => {
           const Icon = item.icon;
-          const active =
-            activeNav === item.id ||
-            (item.id === 'profile' && activeNav === 'admin');
+          const active = activeNav === item.id;
           return (
             <button
               key={item.id}

@@ -12,6 +12,7 @@ import type {
 } from '../../shared/types/handover';
 import {
   canManageProductVariants,
+  DEFAULT_PRODUCT_VARIANTS,
   planInitialVariantSeedBatch,
   validateProductVariantInput,
 } from '../../domain/handover/variantCatalog';
@@ -19,6 +20,7 @@ import { db } from '../config/firebase';
 import {
   formatCaughtError,
   handleFirestoreError,
+  isFirestoreInternalAssertionError,
   isFirestoreOfflineError,
   OperationType,
   toIsoString,
@@ -28,6 +30,15 @@ import {
 const BUNDLE_COLLECTION_NAME = 'varian_catalog';
 const VARIANT_CACHE_KEY = 'ms_varian_catalog_cache_v1';
 const VARIANT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
+
+function buildDefaultBundleVariants(): ProductVariant[] {
+  return DEFAULT_PRODUCT_VARIANTS.map((item) => ({
+    id: item.mid,
+    mid: item.mid,
+    description: item.description,
+    source: 'default' as const,
+  }));
+}
 
 function mapCatalogBundleToVariants(data: DocumentData): ProductVariant[] {
   const rawItems = Array.isArray(data.items) ? data.items : [];
@@ -99,7 +110,8 @@ function readCachedVariants(): ProductVariant[] | null {
     if (
       !parsed ||
       typeof parsed.savedAt !== 'number' ||
-      !Array.isArray(parsed.items)
+      !Array.isArray(parsed.items) ||
+      parsed.items.length === 0
     ) {
       return null;
     }
@@ -113,7 +125,7 @@ function readCachedVariants(): ProductVariant[] | null {
 }
 
 function writeCachedVariants(items: ProductVariant[]): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || items.length === 0) return;
   try {
     window.localStorage.setItem(
       VARIANT_CACHE_KEY,
@@ -135,14 +147,18 @@ export function invalidateProductVariantsCache(): void {
 
 async function loadLiveVariantBundle(): Promise<ProductVariant[]> {
   const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
-  if (!bundleSnap.exists()) {
-    return readCachedVariants() ?? [];
+  if (bundleSnap.exists()) {
+    const mapped = mapCatalogBundleToVariants(bundleSnap.data());
+    if (mapped.length > 0) {
+      return mapped;
+    }
   }
-  return mapCatalogBundleToVariants(bundleSnap.data());
+  return readCachedVariants() ?? buildDefaultBundleVariants();
 }
 
 /**
  * Mengambil katalog varian tunggal dari /varian_catalog/military-stability (1 read saja).
+ * Bila dokumen belum ada atau kosong, otomatis fallback & (untuk Admin/Supervisor) mengisi ulang dari katalog bawaan.
  */
 export async function loadProductVariantsFirebase(
   forceRefresh = false,
@@ -150,7 +166,7 @@ export async function loadProductVariantsFirebase(
 ): Promise<{ variants: ProductVariant[]; fromCache: boolean; error?: string }> {
   if (!forceRefresh) {
     const cached = readCachedVariants();
-    if (cached) {
+    if (cached && cached.length > 0) {
       return { variants: cached, fromCache: true };
     }
   }
@@ -161,14 +177,16 @@ export async function loadProductVariantsFirebase(
       const mappedBundle = sortVariantsNewestFirst(
         mapCatalogBundleToVariants(bundleSnap.data())
       );
-      writeCachedVariants(mappedBundle);
-      return { variants: mappedBundle, fromCache: false };
+      if (mappedBundle.length > 0) {
+        writeCachedVariants(mappedBundle);
+        return { variants: mappedBundle, fromCache: false };
+      }
     }
   } catch (bundleErr) {
-    if (isFirestoreOfflineError(bundleErr)) {
-      const cached = readCachedVariants();
+    const fallback = readCachedVariants() ?? buildDefaultBundleVariants();
+    if (isFirestoreOfflineError(bundleErr) || isFirestoreInternalAssertionError(bundleErr)) {
       return {
-        variants: cached ?? [],
+        variants: fallback,
         fromCache: true,
         error: 'Katalog varian sedang offline; menampilkan data tersimpan.',
       };
@@ -181,13 +199,14 @@ export async function loadProductVariantsFirebase(
       );
     } catch (thrown) {
       return {
-        variants: readCachedVariants() ?? [],
+        variants: fallback,
         fromCache: Boolean(readCachedVariants()),
         error: formatCaughtError(thrown, 'Gagal memuat katalog varian dari Master Data.'),
       };
     }
   }
 
+  const defaults = buildDefaultBundleVariants();
   if (actorUser && canManageProductVariants(actorUser)) {
     const seeded = planInitialVariantSeedBatch([]).map((item) => ({
       id: item.mid,
@@ -200,13 +219,28 @@ export async function loadProductVariantsFirebase(
         await syncVarianCatalogBundle(seeded, actorUser);
         writeCachedVariants(seeded);
         return { variants: seeded, fromCache: false };
-      } catch {
-        // Kembalikan kosong agar bisa dicoba ulang
+      } catch (seedErr) {
+        try {
+          handleFirestoreError(
+            seedErr,
+            OperationType.WRITE,
+            `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`
+          );
+        } catch (thrown) {
+          return {
+            variants: defaults,
+            fromCache: false,
+            error: formatCaughtError(
+              thrown,
+              'Gagal mengisi katalog varian ke Firebase; menampilkan daftar bawaan sementara.'
+            ),
+          };
+        }
       }
     }
   }
 
-  return { variants: [], fromCache: false };
+  return { variants: defaults, fromCache: false };
 }
 
 export async function seedInitialVariantsToMasterData(
@@ -221,13 +255,14 @@ export async function seedInitialVariantsToMasterData(
     };
   }
 
-  const itemsToInsert = planInitialVariantSeedBatch(existingVariants);
+  const persistedVariants = existingVariants.filter((v) => v.source === 'firebase');
+  const itemsToInsert = planInitialVariantSeedBatch(persistedVariants);
   if (itemsToInsert.length === 0) {
-    return { insertedCount: 0, skippedCount: existingVariants.length };
+    return { insertedCount: 0, skippedCount: persistedVariants.length };
   }
 
   try {
-    const liveVariants = await loadLiveVariantBundle().catch(() => [...existingVariants]);
+    const liveVariants = await loadLiveVariantBundle().catch(() => [...persistedVariants]);
     const mergedForBundle: ProductVariant[] = [
       ...liveVariants,
       ...itemsToInsert.map((item) => ({
@@ -241,7 +276,7 @@ export async function seedInitialVariantsToMasterData(
     writeCachedVariants(sortVariantsNewestFirst(mergedForBundle));
     return {
       insertedCount: itemsToInsert.length,
-      skippedCount: existingVariants.length,
+      skippedCount: persistedVariants.length,
     };
   } catch (err) {
     try {
@@ -249,7 +284,7 @@ export async function seedInitialVariantsToMasterData(
     } catch (thrown) {
       return {
         insertedCount: 0,
-        skippedCount: existingVariants.length,
+        skippedCount: persistedVariants.length,
         error: formatCaughtError(
           thrown,
           'Gagal mengisi data MID & Deskripsi ke katalog varian.'

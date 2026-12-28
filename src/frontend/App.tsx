@@ -60,7 +60,6 @@ import {
   PRIMARY_ADMIN_EMAIL,
   queryHistoryReportsFirebase,
   saveRoutineEscalationFirebase,
-  seedInitialVariantsToMasterData,
   signOutFirebase,
   subscribeActiveCasesFirebase,
   subscribeOfflineSync,
@@ -72,6 +71,7 @@ import {
   extractMachineNames,
   mergeMachines,
 } from '../domain/handover/machineCatalog';
+import { canManageProductVariants } from '../domain/handover/variantCatalog';
 import { DashboardView } from './pages/DashboardView';
 import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
@@ -95,8 +95,8 @@ const PressTestApp = lazy(() =>
 );
 import { AppLoadingScreen } from './ui/AppLoadingScreen';
 import { BrandLogo } from './ui/BrandLogo';
+import { QualityOneLogo } from './ui/QualityOneLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
-import { PWAInstallButton } from './ui/PWAInstallButton';
 import { ReportDetailModal } from './ui/ReportDetailModal';
 import { UserAvatar } from './ui/UserAvatar';
 import {
@@ -192,7 +192,8 @@ export default function App() {
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
   const [activeApp, setActiveApp] = useState<ActiveApp>('selector');
-  const [switchingApp, setSwitchingApp] = useState<'ms' | 'press-test' | null>(null);
+  const [selectorAdminOpen, setSelectorAdminOpen] = useState(false);
+  const [switchingApp, setSwitchingApp] = useState<ActiveApp | null>(null);
   const switchingTimerRef = useRef<number | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [dashboardWindowReports, setDashboardWindowReports] = useState<HandoverReport[]>([]);
@@ -276,9 +277,10 @@ export default function App() {
   reportsRef.current = allKnownReports;
   const activeNavRef = useRef<NavSection>(activeNav);
   activeNavRef.current = activeNav;
-  const variantSeedInFlightRef = useRef(false);
   const variantsLoadedRef = useRef(false);
   const machinesLoadedRef = useRef(false);
+  const [variantsLoaded, setVariantsLoaded] = useState(false);
+  const [machinesLoaded, setMachinesLoaded] = useState(false);
   const historyCacheRef = useRef<
     Map<
       string,
@@ -303,8 +305,19 @@ export default function App() {
       canAccessPressTest(currentUser)
   );
   const isMsActive = canAccessMs && (activeApp === 'ms' || isReadOnly);
+  const canManageCatalog = canManageProductVariants(currentUser);
+  const visibleMsTabs = useMemo(
+    () => (isReadOnly ? PRIMARY_TABS.filter((t) => t.id !== 'export') : PRIMARY_TABS),
+    [isReadOnly]
+  );
 
   useBodyScrollLock(isMsActive && activeNav === 'input', { restoreScroll: false });
+
+  useEffect(() => {
+    if (activeNav === 'admin' || (isReadOnly && activeNav === 'export')) {
+      setActiveNav('dashboard');
+    }
+  }, [isReadOnly, activeNav]);
 
   const readActiveScrollY = useCallback((nav: NavSection = activeNavRef.current): number => {
     if (nav === 'input' && inputScrollRef.current) {
@@ -586,9 +599,14 @@ export default function App() {
       window.clearTimeout(switchingTimerRef.current);
       switchingTimerRef.current = null;
     }
-    setSwitchingApp(null);
+    setSelectorAdminOpen(false);
     saveLastActiveApp('selector');
     setActiveApp('selector');
+    setSwitchingApp('selector');
+    switchingTimerRef.current = window.setTimeout(() => {
+      switchingTimerRef.current = null;
+      setSwitchingApp(null);
+    }, 500);
   }, []);
 
   const handleSelectAppWithTransition = useCallback((app: Exclude<ActiveApp, 'selector'>) => {
@@ -596,6 +614,7 @@ export default function App() {
       window.clearTimeout(switchingTimerRef.current);
       switchingTimerRef.current = null;
     }
+    setSelectorAdminOpen(false);
     if (app === 'ms') {
       setActiveNav('dashboard');
     }
@@ -637,6 +656,7 @@ export default function App() {
         clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
         clearLastActiveApp();
+        setSelectorAdminOpen(false);
         setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
@@ -645,8 +665,10 @@ export default function App() {
         setHistoryCursor(null);
         setHistoryHasMore(false);
         variantsLoadedRef.current = false;
+        setVariantsLoaded(false);
         setMasterVariants([]);
         machinesLoadedRef.current = false;
+        setMachinesLoaded(false);
         setCustomMachines([]);
         setAuthReady(true);
         setInitializing(false);
@@ -655,6 +677,7 @@ export default function App() {
 
       if (!firebaseUser.emailVerified) {
         setCurrentUser(null);
+        setSelectorAdminOpen(false);
         setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
@@ -663,6 +686,7 @@ export default function App() {
         setHistoryCursor(null);
         setHistoryHasMore(false);
         variantsLoadedRef.current = false;
+        setVariantsLoaded(false);
         setSessionNotice(
           'Email akun Anda belum diverifikasi. Cek inbox email Anda untuk mengaktifkan akun.'
         );
@@ -1005,57 +1029,20 @@ export default function App() {
 
   const refreshVariants = useCallback(
     async (forceRefresh = false) => {
-      if (!authReady || !isMsActive || !currentUser) {
+      const allowed =
+        isMsActive || (activeApp === 'press-test' && canManageProductVariants(currentUser));
+      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved' || !allowed) {
         return;
       }
       const res = await loadProductVariantsFirebase(forceRefresh, currentUser);
       variantsLoadedRef.current = true;
+      setVariantsLoaded(true);
       setMasterVariants(res.variants);
       if (res.error) {
         showToast(false, res.error);
-        return;
-      }
-
-      const SEED_FLAG_KEY = 'ms_varian_master_seeded_v1';
-      if (
-        (currentUser.role === 'admin' || currentUser.role === 'supervisor') &&
-        !res.fromCache &&
-        !variantSeedInFlightRef.current
-      ) {
-        let alreadySeeded = false;
-        try {
-          alreadySeeded = window.localStorage.getItem(SEED_FLAG_KEY) === 'done';
-        } catch {
-          alreadySeeded = false;
-        }
-        if (alreadySeeded) return;
-
-        variantSeedInFlightRef.current = true;
-        try {
-          const seedRes = await seedInitialVariantsToMasterData(currentUser, res.variants);
-          if (!seedRes.error) {
-            try {
-              window.localStorage.setItem(SEED_FLAG_KEY, 'done');
-            } catch {
-              // Abaikan jika penyimpanan lokal dibatasi
-            }
-            if (seedRes.insertedCount > 0) {
-              showToast(
-                true,
-                `${seedRes.insertedCount} data MID & Deskripsi berhasil dimuat ke Master Data.`
-              );
-              const reloaded = await loadProductVariantsFirebase(true, currentUser);
-              if (!reloaded.error) {
-                setMasterVariants(reloaded.variants);
-              }
-            }
-          }
-        } finally {
-          variantSeedInFlightRef.current = false;
-        }
       }
     },
-    [authReady, currentUser, showToast]
+    [authReady, currentUser, isMsActive, activeApp, showToast]
   );
 
   const refreshMachines = useCallback(
@@ -1065,6 +1052,7 @@ export default function App() {
       }
       const res = await loadMachinesFirebase(forceRefresh, currentUser);
       machinesLoadedRef.current = true;
+      setMachinesLoaded(true);
       setCustomMachines(res.machines);
       if (res.error) {
         showToast(false, res.error);
@@ -1073,36 +1061,51 @@ export default function App() {
     [authReady, currentUser, showToast]
   );
 
-  // Katalog varian (MID & Deskripsi): hemat kuota, hanya dimuat 1x (+ cache 6 jam) saat halaman Form atau Profil M&S dibuka
+  // Katalog varian (MID & Deskripsi): otomatis hanya saat membuka Input M&S.
+  // Di halaman Profil (M&S & Press-Test), katalog baru dibaca saat tombol folder diklik.
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved' || !canAccessMs) {
+    if (
+      !authReady ||
+      !currentUser ||
+      currentUser.approvalStatus !== 'approved' ||
+      (!canAccessMs && !canManageCatalog)
+    ) {
       variantsLoadedRef.current = false;
+      setVariantsLoaded(false);
       setMasterVariants([]);
       return;
     }
-    if (!isMsActive || (activeNav !== 'input' && activeNav !== 'settings')) {
+    const needsVariants = isMsActive && activeNav === 'input';
+    if (!needsVariants) {
       return;
     }
     if (variantsLoadedRef.current) {
       return;
     }
     void refreshVariants(false);
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, canAccessMs, isMsActive, activeNav, refreshVariants]);
+  }, [
+    authReady,
+    currentUser?.id,
+    currentUser?.approvalStatus,
+    canAccessMs,
+    canManageCatalog,
+    isMsActive,
+    activeNav,
+    refreshVariants,
+  ]);
 
-  // Katalog mesin kustom: dipakai bersama oleh Military & Stability dan Press-Test (1 read bundel + cache 6 jam)
+  // Katalog mesin kustom: otomatis hanya saat membuka Input/Riwayat/Ekspor M&S.
+  // Di halaman Profil (M&S & Press-Test), katalog baru dibaca saat tombol folder diklik.
   useEffect(() => {
     if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
       machinesLoadedRef.current = false;
+      setMachinesLoaded(false);
       setCustomMachines([]);
       return;
     }
     const needsMachines =
-      activeApp === 'press-test' ||
-      (isMsActive &&
-        (activeNav === 'input' ||
-          activeNav === 'settings' ||
-          activeNav === 'history' ||
-          activeNav === 'export'));
+      isMsActive &&
+      (activeNav === 'input' || activeNav === 'history' || activeNav === 'export');
     if (!needsMachines) {
       return;
     }
@@ -1110,7 +1113,7 @@ export default function App() {
       return;
     }
     void refreshMachines(false);
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeApp, isMsActive, activeNav, refreshMachines]);
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, isMsActive, activeNav, refreshMachines]);
 
   function handleAuthenticated(user: UserProfile) {
     setSessionNotice(null);
@@ -1166,6 +1169,7 @@ export default function App() {
       switchingTimerRef.current = null;
     }
     setSwitchingApp(null);
+    setSelectorAdminOpen(false);
     setCurrentUser(null);
     clearLastActiveApp();
     setActiveApp('selector');
@@ -1180,8 +1184,10 @@ export default function App() {
     setExportAppliedWindow(null);
     setExportStatusMsg(null);
     variantsLoadedRef.current = false;
+    setVariantsLoaded(false);
     setMasterVariants([]);
     machinesLoadedRef.current = false;
+    setMachinesLoaded(false);
     setCustomMachines([]);
     setEditingReport(null);
     setSelectedReport(null);
@@ -1250,7 +1256,7 @@ export default function App() {
   }
 
   async function handleApplyExportFilters(forceRefresh = false): Promise<boolean> {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved' || isReadOnly) {
       return false;
     }
     const targetWindow = { ...exportFilters };
@@ -1661,7 +1667,10 @@ export default function App() {
           );
         }
       } else if (activeNav === 'settings') {
-        await Promise.all([refreshVariants(true), refreshMachines(true)]);
+        const tasks: Promise<void>[] = [];
+        if (variantsLoadedRef.current) tasks.push(refreshVariants(true));
+        if (machinesLoadedRef.current) tasks.push(refreshMachines(true));
+        if (tasks.length > 0) await Promise.all(tasks);
         setViewRefreshNonce((prev) => prev + 1);
       } else if (activeNav === 'admin') {
         setViewRefreshNonce((prev) => prev + 1);
@@ -1782,18 +1791,17 @@ export default function App() {
         <div className="max-w-md w-full mx-auto space-y-4">
           <div className="bg-surface text-ink rounded-2xl px-5 py-5 sm:px-6 border border-line shadow-md shadow-[#0D1213]/[0.06] dark:shadow-black/45 flex items-center justify-between gap-2.5 sm:gap-3">
             <div className="flex items-center gap-3 sm:gap-3.5 min-w-0">
-              <BrandLogo size={46} />
+              <QualityOneLogo size={48} />
               <div className="min-w-0">
                 <p className="text-[11px] font-mono font-semibold tracking-wider text-accent-text uppercase leading-tight">
-                  Shift Handover Log
+                  Portal Operasional
                 </p>
-                <h1 className="mt-1 text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
-                  MILITARY &amp; STABILITY
+                <h1 className="mt-0.5 font-display text-lg sm:text-xl font-bold tracking-tight text-ink leading-tight">
+                  Quality One
                 </h1>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <PWAInstallButton variant="compact" />
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -1904,7 +1912,10 @@ export default function App() {
     );
   }
 
-  // Transisi layar loading seragam per aplikasi saat berpindah dari Pilih Aplikasi
+  // Transisi layar loading seragam saat berpindah aplikasi atau kembali ke Pilih Aplikasi
+  if (switchingApp === 'selector' && !isReadOnly) {
+    return <AppLoadingScreen variant="portal" />;
+  }
   if (switchingApp === 'press-test' && !isReadOnly) {
     return <AppLoadingScreen variant="press-test" />;
   }
@@ -1919,10 +1930,22 @@ export default function App() {
         <PressTestApp
           currentUser={currentUser}
           customMachines={customMachineNames}
+          variants={masterVariants}
+          machines={mergedMachines}
+          variantsLoaded={variantsLoaded}
+          machinesLoaded={machinesLoaded}
+          onRequestLoadVariants={() => refreshVariants(false)}
+          onRequestLoadMachines={() => refreshMachines(false)}
           isDark={isDark}
           onToggleTheme={toggleTheme}
           onLogout={handleLogout}
           onUserUpdated={setCurrentUser}
+          onVariantsChanged={() => {
+            void refreshVariants(true);
+          }}
+          onMachinesChanged={() => {
+            void refreshMachines(true);
+          }}
           onSwitchToSelector={
             canAccessMilitaryStability(currentUser)
               ? handleSwitchToSelector
@@ -1935,6 +1958,69 @@ export default function App() {
 
   // Admin, Supervisor, Pengawas memilih aplikasi di halaman Pilih Aplikasi
   if (activeApp === 'selector' && !isReadOnly) {
+    if (selectorAdminOpen && currentUser.role === 'admin') {
+      return (
+        <div className="min-h-screen bg-canvas text-ink flex flex-col">
+          <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
+            <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setSelectorAdminOpen(false)}
+                  aria-label="Kembali ke Pilih Aplikasi"
+                  title="Kembali ke Pilih Aplikasi"
+                  data-testid="selector-admin-back-btn"
+                  className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
+                  Menu Admin
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewRefreshNonce((prev) => prev + 1)}
+                aria-label="Muat ulang daftar akun"
+                title="Muat ulang daftar akun"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+              >
+                <RefreshCw className="w-4 h-4 text-accent-text" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
+                title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+              >
+                {isDark ? (
+                  <Sun className="w-4 h-4 text-accent-text" />
+                ) : (
+                  <Moon className="w-4 h-4 text-accent-text" />
+                )}
+              </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="flex-1 pt-[60px] pb-8 w-full min-w-0 animate-view-enter">
+            <AdminView
+              currentUser={currentUser}
+              refreshNonce={viewRefreshNonce}
+            />
+          </main>
+
+          <OfflineIndicator
+            userId={currentUser.id}
+            onRetrySync={() => void handleManualOfflineSync(false)}
+          />
+        </div>
+      );
+    }
+
     return (
       <>
         <AppSelectorView
@@ -1942,6 +2028,11 @@ export default function App() {
           isDark={isDark}
           onToggleTheme={toggleTheme}
           onSelectApp={handleSelectAppWithTransition}
+          onOpenAdmin={
+            currentUser.role === 'admin'
+              ? () => setSelectorAdminOpen(true)
+              : undefined
+          }
           onLogout={handleLogout}
         />
         <OfflineIndicator
@@ -1959,10 +2050,10 @@ export default function App() {
         ? editingReport
           ? 'Edit Laporan'
           : 'Input Laporan'
-        : PRIMARY_TABS.find((t) => t.id === activeNav)?.label ?? 'Beranda';
+        : visibleMsTabs.find((t) => t.id === activeNav)?.label ?? 'Beranda';
 
   const isSubPage = activeNav === 'input' || activeNav === 'admin';
-  const rawPrimaryIndex = PRIMARY_TABS.findIndex(
+  const rawPrimaryIndex = visibleMsTabs.findIndex(
     (item) => activeNav === item.id || (item.id === 'settings' && activeNav === 'admin')
   );
   const hasPrimaryActive = rawPrimaryIndex >= 0;
@@ -2007,7 +2098,7 @@ export default function App() {
               }`}
               style={{ transform: `translateY(${activePrimaryIndex * 50}px)` }}
             />
-            {PRIMARY_TABS.map((item) => {
+            {visibleMsTabs.map((item) => {
               const Icon = item.icon;
               const active =
                 activeNav === item.id ||
@@ -2133,8 +2224,7 @@ export default function App() {
                 <LayoutGrid className="w-4 h-4 text-accent-text" />
               </button>
             )}
-            <PWAInstallButton variant="compact" />
-            {(activeNav === 'history' || activeNav === 'export') && (
+            {(activeNav === 'history' || (activeNav === 'export' && !isReadOnly)) && (
               <button
                 type="button"
                 onClick={() => setFilterPanelOpen((prev) => !prev)}
@@ -2289,7 +2379,7 @@ export default function App() {
             </div>
           )}
 
-          {activeNav === 'export' && (
+          {activeNav === 'export' && !isReadOnly && (
             <div key="view-export" className="animate-view-enter">
               <Suspense
                 fallback={
@@ -2332,7 +2422,10 @@ export default function App() {
                 currentUser={currentUser}
                 variants={masterVariants}
                 machines={mergedMachines}
-                refreshNonce={viewRefreshNonce}
+                variantsLoaded={variantsLoaded}
+                machinesLoaded={machinesLoaded}
+                onRequestLoadVariants={() => refreshVariants(false)}
+                onRequestLoadMachines={() => refreshMachines(false)}
                 onLogout={handleLogout}
                 onUserUpdated={setCurrentUser}
                 onVariantsChanged={() => {
@@ -2341,24 +2434,7 @@ export default function App() {
                 onMachinesChanged={() => {
                   void refreshMachines(true);
                 }}
-                onOpenAdmin={
-                  currentUser.role === 'admin'
-                    ? () => {
-                        pushHistoryNavigation('admin');
-                        setActiveNav('admin');
-                      }
-                    : undefined
-                }
                 onSwitchToSelector={canSwitchApps ? handleSwitchToSelector : undefined}
-              />
-            </div>
-          )}
-
-          {activeNav === 'admin' && (
-            <div key="view-admin" className="animate-view-enter">
-              <AdminView
-                currentUser={currentUser}
-                refreshNonce={viewRefreshNonce}
               />
             </div>
           )}
@@ -2381,11 +2457,15 @@ export default function App() {
       {/* Mobile Full-Width Docked Bottom Navigation Bar with Sliding Dock Indicator */}
       <nav
         aria-label="Navigasi Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-4px_16px_rgba(13,18,19,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] grid grid-cols-4 items-center overflow-hidden"
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-30 bg-surface/95 backdrop-blur-md border-t border-line shadow-[0_-4px_16px_rgba(13,18,19,0.06)] dark:shadow-[0_-4px_20px_rgba(0,0,0,0.45)] grid ${
+          isReadOnly ? 'grid-cols-3' : 'grid-cols-4'
+        } items-center overflow-hidden`}
       >
         <div
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 w-1/4 transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          className={`pointer-events-none absolute inset-y-0 left-0 ${
+            isReadOnly ? 'w-1/3' : 'w-1/4'
+          } transition-[transform,opacity] duration-250 ease-[cubic-bezier(0.16,1,0.3,1)] ${
             hasPrimaryActive ? 'opacity-100' : 'opacity-0'
           }`}
           style={{ transform: `translateX(${activePrimaryIndex * 100}%)` }}
@@ -2395,7 +2475,7 @@ export default function App() {
           </div>
         </div>
 
-        {PRIMARY_TABS.map((item) => {
+        {visibleMsTabs.map((item) => {
           const Icon = item.icon;
           const active =
             activeNav === item.id ||
