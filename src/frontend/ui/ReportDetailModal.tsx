@@ -15,6 +15,7 @@ import {
 } from '../../domain/handover/handoverLogic';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { DeleteConfirmSheet } from './DeleteConfirmSheet';
+import { SyncStatusBadge } from './SyncStatusBadge';
 
 interface ReportDetailModalProps {
   report: HandoverReport | null;
@@ -121,6 +122,7 @@ export function ReportDetailModal({
               >
                 {statusDisplay.uiLabel}
               </span>
+              <SyncStatusBadge status={report.syncStatus} compact />
             </div>
           </div>
 

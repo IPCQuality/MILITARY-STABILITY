@@ -13,6 +13,7 @@ import {
   Filter,
   History,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Moon,
   Plus,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  ActiveApp,
   HandoverFormInput,
   HandoverReport,
   HistoryFilters,
@@ -42,6 +44,8 @@ import {
   deleteReportFirebase,
   ensureFirebaseUserProfile,
   extractPhotoUrlFromFirebaseUser,
+  flushOfflineQueue,
+  getPendingMsReportsLocal,
   invalidateMachinesCache,
   invalidateProductVariantsCache,
   isFirestoreInternalAssertionError,
@@ -59,6 +63,7 @@ import {
   seedInitialVariantsToMasterData,
   signOutFirebase,
   subscribeActiveCasesFirebase,
+  subscribeOfflineSync,
   subscribeRecentDashboardDeltaFirebase,
   updateReportFirebase,
 } from '../backend/services';
@@ -72,10 +77,23 @@ import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
 import { SettingsView } from './pages/SettingsView';
 import { AdminView } from './pages/AdminView';
+import { AppSelectorView } from './pages/AppSelectorView';
+import {
+  canAccessMilitaryStability,
+  canAccessPressTest,
+  getDefaultActiveApp,
+  LAST_ACTIVE_APP_STORAGE_KEY,
+  resolveRestoredActiveApp,
+} from '../domain/pressTest/pressTestLogic';
+import { mergeReportsWithPending } from '../domain/offline/offlineQueue';
 
 const ExportView = lazy(() =>
   import('./pages/ExportView').then((mod) => ({ default: mod.ExportView }))
 );
+const PressTestApp = lazy(() =>
+  import('./pressTest/PressTestApp').then((mod) => ({ default: mod.PressTestApp }))
+);
+import { AppLoadingScreen } from './ui/AppLoadingScreen';
 import { BrandLogo } from './ui/BrandLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
 import { PWAInstallButton } from './ui/PWAInstallButton';
@@ -94,6 +112,7 @@ import {
   formatDisplayDate,
   getCurrentShiftStatus,
   getOperationalDateString,
+  isReadOnlyUser,
   mapAuthErrorMessage,
 } from '../domain/handover/handoverLogic';
 import {
@@ -138,6 +157,33 @@ const PRIMARY_TABS: {
   { id: 'settings', label: 'Profil', icon: User },
 ];
 
+function readLastActiveApp(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(LAST_ACTIVE_APP_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveLastActiveApp(app: ActiveApp): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LAST_ACTIVE_APP_STORAGE_KEY, app);
+  } catch {
+    // Abaikan jika penyimpanan lokal dibatasi
+  }
+}
+
+function clearLastActiveApp(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LAST_ACTIVE_APP_STORAGE_KEY);
+  } catch {
+    // Abaikan jika penyimpanan lokal dibatasi
+  }
+}
+
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const [initializing, setInitializing] = useState(true);
@@ -145,12 +191,20 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
+  const [activeApp, setActiveApp] = useState<ActiveApp>('selector');
+  const [switchingApp, setSwitchingApp] = useState<'ms' | 'press-test' | null>(null);
+  const switchingTimerRef = useRef<number | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
   const [dashboardWindowReports, setDashboardWindowReports] = useState<HandoverReport[]>([]);
   const [activeCaseReports, setActiveCaseReports] = useState<HandoverReport[]>([]);
+  const [pendingMsReports, setPendingMsReports] = useState<HandoverReport[]>([]);
   const dashboardReports = useMemo(
-    () => mergeReportsById(dashboardWindowReports, activeCaseReports),
-    [dashboardWindowReports, activeCaseReports]
+    () =>
+      mergeReportsWithPending(
+        mergeReportsById(dashboardWindowReports, activeCaseReports),
+        pendingMsReports
+      ),
+    [dashboardWindowReports, activeCaseReports, pendingMsReports]
   );
   const [historyReports, setHistoryReports] = useState<HandoverReport[]>([]);
   const [masterVariants, setMasterVariants] = useState<ProductVariant[]>([]);
@@ -215,8 +269,8 @@ export default function App() {
   const inAppStackRef = useRef<AppHistoryEntry[]>([createHistoryEntry('dashboard', 0)]);
   const pendingScrollRestoreRef = useRef<{ nav: NavSection; scrollY: number } | null>(null);
   const allKnownReports = useMemo(
-    () => mergeReportsById(dashboardReports, historyReports),
-    [dashboardReports, historyReports]
+    () => mergeReportsWithPending(mergeReportsById(dashboardReports, historyReports), pendingMsReports),
+    [dashboardReports, historyReports, pendingMsReports]
   );
   const reportsRef = useRef<HandoverReport[]>(allKnownReports);
   reportsRef.current = allKnownReports;
@@ -236,10 +290,21 @@ export default function App() {
     >
   >(new Map());
 
-  useBodyScrollLock(
-    Boolean(currentUser) && currentUser?.approvalStatus === 'approved' && activeNav === 'input',
-    { restoreScroll: false }
+  const isReadOnly = isReadOnlyUser(currentUser);
+  const canAccessMs = Boolean(
+    currentUser &&
+      currentUser.approvalStatus === 'approved' &&
+      canAccessMilitaryStability(currentUser)
   );
+  const canSwitchApps = Boolean(
+    currentUser &&
+      currentUser.approvalStatus === 'approved' &&
+      !isReadOnly &&
+      canAccessPressTest(currentUser)
+  );
+  const isMsActive = canAccessMs && (activeApp === 'ms' || isReadOnly);
+
+  useBodyScrollLock(isMsActive && activeNav === 'input', { restoreScroll: false });
 
   const readActiveScrollY = useCallback((nav: NavSection = activeNavRef.current): number => {
     if (nav === 'input' && inputScrollRef.current) {
@@ -338,7 +403,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!isMsActive) {
       historyInitializedRef.current = false;
       return;
     }
@@ -365,10 +430,10 @@ export default function App() {
     } catch {
       // Abaikan
     }
-  }, [currentUser?.id, currentUser?.approvalStatus]);
+  }, [isMsActive]);
 
   useEffect(() => {
-    if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+    if (!isMsActive) return;
 
     const handlePopState = (event: PopStateEvent) => {
       const raw = event.state;
@@ -397,10 +462,10 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [currentUser?.id, currentUser?.approvalStatus]);
+  }, [isMsActive]);
 
   useEffect(() => {
-    if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+    if (!isMsActive) return;
     let timer: number | null = null;
     const handleScroll = () => {
       if (pendingScrollRestoreRef.current) return;
@@ -421,13 +486,7 @@ export default function App() {
       window.removeEventListener('scroll', handleScroll);
       inputEl?.removeEventListener('scroll', handleScroll);
     };
-  }, [
-    currentUser?.id,
-    currentUser?.approvalStatus,
-    activeNav,
-    readActiveScrollY,
-    syncCurrentHistoryScroll,
-  ]);
+  }, [isMsActive, activeNav, readActiveScrollY, syncCurrentHistoryScroll]);
 
   useEffect(() => {
     const pending = pendingScrollRestoreRef.current;
@@ -485,6 +544,17 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (!currentUser?.id) {
+      setPendingMsReports([]);
+      return;
+    }
+    setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+    return subscribeOfflineSync(() => {
+      setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+    }, currentUser.id);
+  }, [currentUser?.id]);
+
   // Pemulihan otomatis jika SDK Firestore mengalami Internal Assertion Failed (ca9/b815)
   useEffect(() => {
     const handleAssertionError = (candidate: unknown) => {
@@ -511,6 +581,41 @@ export default function App() {
     };
   }, [showToast]);
 
+  const handleSwitchToSelector = useCallback(() => {
+    if (switchingTimerRef.current !== null) {
+      window.clearTimeout(switchingTimerRef.current);
+      switchingTimerRef.current = null;
+    }
+    setSwitchingApp(null);
+    saveLastActiveApp('selector');
+    setActiveApp('selector');
+  }, []);
+
+  const handleSelectAppWithTransition = useCallback((app: Exclude<ActiveApp, 'selector'>) => {
+    if (switchingTimerRef.current !== null) {
+      window.clearTimeout(switchingTimerRef.current);
+      switchingTimerRef.current = null;
+    }
+    if (app === 'ms') {
+      setActiveNav('dashboard');
+    }
+    saveLastActiveApp(app);
+    setActiveApp(app);
+    setSwitchingApp(app);
+    switchingTimerRef.current = window.setTimeout(() => {
+      switchingTimerRef.current = null;
+      setSwitchingApp(null);
+    }, 550);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (switchingTimerRef.current !== null) {
+        window.clearTimeout(switchingTimerRef.current);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
     clearLegacyDemoStorage();
@@ -531,6 +636,8 @@ export default function App() {
         invalidateProductVariantsCache();
         clearAllPersistentCaches(getBrowserLocalStorage());
         setCurrentUser(null);
+        clearLastActiveApp();
+        setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
         setHistoryReports([]);
@@ -548,6 +655,7 @@ export default function App() {
 
       if (!firebaseUser.emailVerified) {
         setCurrentUser(null);
+        setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
         setHistoryReports([]);
@@ -567,6 +675,10 @@ export default function App() {
         const profile = await ensureFirebaseUserProfile(firebaseUser);
         if (!active) return;
         setCurrentUser(profile);
+        const restoredApp = resolveRestoredActiveApp(profile, readLastActiveApp());
+        saveLastActiveApp(restoredApp);
+        setActiveApp(restoredApp);
+        setPendingMsReports(getPendingMsReportsLocal(profile.id));
         setSessionNotice(null);
       } catch (err) {
         if (!active) return;
@@ -576,6 +688,7 @@ export default function App() {
             : 'Gagal memuat profil pengguna dari Master Data.';
         setSessionNotice(msg);
         setCurrentUser(null);
+        setActiveApp('selector');
       } finally {
         if (active) {
           setAuthReady(true);
@@ -613,8 +726,20 @@ export default function App() {
           isPrimaryAdmin
         );
         const nextCanEditAll =
-          Boolean(data.canEditAll) || isPrimaryAdmin || nextRole !== 'pengawas';
+          Boolean(data.canEditAll) ||
+          isPrimaryAdmin ||
+          nextRole === 'admin' ||
+          nextRole === 'supervisor';
         const nextName = String(data.fullName || currentUser.fullName);
+
+        if (nextApproval === 'approved' && currentUser.approvalStatus !== 'approved') {
+          const restoredApp = resolveRestoredActiveApp(
+            { role: nextRole, approvalStatus: nextApproval },
+            readLastActiveApp()
+          );
+          saveLastActiveApp(restoredApp);
+          setActiveApp(restoredApp);
+        }
 
         setCurrentUser((prev) => {
           if (!prev) return prev;
@@ -660,7 +785,7 @@ export default function App() {
 
   const refreshDashboard = useCallback(
     async (forceRefresh = false): Promise<boolean> => {
-      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      if (!authReady || !isMsActive) {
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
         setLoadingDashboard(false);
@@ -681,19 +806,20 @@ export default function App() {
       }
       return true;
     },
-    [authReady, currentUser?.id, currentUser?.approvalStatus, showToast]
+    [authReady, isMsActive, showToast]
   );
 
   const operationalToday = getOperationalDateString(headerNow);
 
   // Beranda: cache-first 2 menit untuk jendela 7 hari operasional terakhir
   useEffect(() => {
+    if (!isMsActive) return;
     void refreshDashboard(false);
-  }, [refreshDashboard, operationalToday]);
+  }, [isMsActive, refreshDashboard, operationalToday]);
 
   // Sinkronisasi real-time ringan khusus 2 hari operasional terakhir (kemarin & hari ini) agar semua user melihat data Beranda yang sama
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!authReady || !isMsActive) {
       return;
     }
 
@@ -724,11 +850,11 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, operationalToday]);
+  }, [authReady, isMsActive, operationalToday]);
 
   // Kasus aktif belum selesai (lintas hari / 30+ hari): sinkron real-time sampai OK (Selesai)
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!authReady || !isMsActive || !currentUser) {
       setActiveCaseReports([]);
       return;
     }
@@ -754,11 +880,11 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus]);
+  }, [authReady, isMsActive, currentUser?.id]);
 
   // Perbarui jendela 7 hari Beranda saat tab dibuka kembali jika cache 2 menit sudah kedaluwarsa
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!authReady || !isMsActive) {
       return;
     }
     const handleVisibilityChange = () => {
@@ -770,12 +896,28 @@ export default function App() {
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, refreshDashboard]);
+  }, [authReady, isMsActive, refreshDashboard]);
 
   const historyQueryPlan = useMemo(
     () => buildHistoryQueryPlan(appliedHistoryFilters),
     [appliedHistoryFilters]
   );
+
+  const displayedHistoryReports = useMemo(() => {
+    const matchingPending = pendingMsReports.filter((rep) => {
+      if (historyQueryPlan.exactDate && rep.reportDate !== historyQueryPlan.exactDate) return false;
+      if (historyQueryPlan.startDate && rep.reportDate < historyQueryPlan.startDate) return false;
+      if (historyQueryPlan.endDate && rep.reportDate > historyQueryPlan.endDate) return false;
+      if (historyQueryPlan.machine && rep.machine !== historyQueryPlan.machine) return false;
+      if (historyQueryPlan.category && rep.category !== historyQueryPlan.category) return false;
+      return true;
+    });
+    return mergeReportsWithPending(historyReports, matchingPending).sort((a, b) => {
+      const d = b.reportDate.localeCompare(a.reportDate);
+      if (d !== 0) return d;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+  }, [historyReports, pendingMsReports, historyQueryPlan]);
 
   const hasPendingHistoryServerQuery = useMemo(() => {
     const draftPlan = buildHistoryQueryPlan(historyFilters);
@@ -807,12 +949,7 @@ export default function App() {
 
   // Riwayat: cache-first (in-memory + localStorage 6 jam) sebelum membaca Firebase (default 7 hari terakhir, pencarian terarah, atau rentang filter)
   useEffect(() => {
-    if (
-      !authReady ||
-      !currentUser ||
-      currentUser.approvalStatus !== 'approved' ||
-      activeNav !== 'history'
-    ) {
+    if (!authReady || !isMsActive || activeNav !== 'history') {
       return;
     }
 
@@ -868,7 +1005,7 @@ export default function App() {
 
   const refreshVariants = useCallback(
     async (forceRefresh = false) => {
-      if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+      if (!authReady || !isMsActive || !currentUser) {
         return;
       }
       const res = await loadProductVariantsFirebase(forceRefresh, currentUser);
@@ -936,46 +1073,52 @@ export default function App() {
     [authReady, currentUser, showToast]
   );
 
-  // Katalog varian (MID & Deskripsi): hemat kuota, hanya dimuat 1x (+ cache 6 jam) saat halaman Form atau Profil dibuka
+  // Katalog varian (MID & Deskripsi): hemat kuota, hanya dimuat 1x (+ cache 6 jam) saat halaman Form atau Profil M&S dibuka
   useEffect(() => {
-    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved' || !canAccessMs) {
       variantsLoadedRef.current = false;
       setMasterVariants([]);
       return;
     }
-    if (activeNav !== 'input' && activeNav !== 'settings') {
+    if (!isMsActive || (activeNav !== 'input' && activeNav !== 'settings')) {
       return;
     }
     if (variantsLoadedRef.current) {
       return;
     }
     void refreshVariants(false);
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeNav, refreshVariants]);
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, canAccessMs, isMsActive, activeNav, refreshVariants]);
 
-  // Katalog mesin kustom: hemat kuota (1 read bundel + cache 6 jam)
+  // Katalog mesin kustom: dipakai bersama oleh Military & Stability dan Press-Test (1 read bundel + cache 6 jam)
   useEffect(() => {
     if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved') {
       machinesLoadedRef.current = false;
       setCustomMachines([]);
       return;
     }
-    if (
-      activeNav !== 'input' &&
-      activeNav !== 'settings' &&
-      activeNav !== 'history' &&
-      activeNav !== 'export'
-    ) {
+    const needsMachines =
+      activeApp === 'press-test' ||
+      (isMsActive &&
+        (activeNav === 'input' ||
+          activeNav === 'settings' ||
+          activeNav === 'history' ||
+          activeNav === 'export'));
+    if (!needsMachines) {
       return;
     }
     if (machinesLoadedRef.current) {
       return;
     }
     void refreshMachines(false);
-  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeNav, refreshMachines]);
+  }, [authReady, currentUser?.id, currentUser?.approvalStatus, activeApp, isMsActive, activeNav, refreshMachines]);
 
   function handleAuthenticated(user: UserProfile) {
     setSessionNotice(null);
     setCurrentUser(user);
+    const nextApp = getDefaultActiveApp(user);
+    clearLastActiveApp();
+    saveLastActiveApp(nextApp);
+    setActiveApp(nextApp);
     setAuthReady(true);
     const initial = createHistoryEntry('dashboard', 0, { scrollY: 0 });
     historySeqRef.current = 0;
@@ -996,6 +1139,9 @@ export default function App() {
       } else if (updated.approvalStatus === 'rejected') {
         showToast(false, 'Pendaftaran akun Anda ditolak oleh Admin.');
       } else {
+        const restoredApp = resolveRestoredActiveApp(updated, readLastActiveApp());
+        saveLastActiveApp(restoredApp);
+        setActiveApp(restoredApp);
         showToast(true, 'Akun telah disetujui. Selamat datang!');
       }
     } catch (err) {
@@ -1015,7 +1161,15 @@ export default function App() {
     invalidateMachinesCache();
     invalidateProductVariantsCache();
     clearAllPersistentCaches(getBrowserLocalStorage());
+    if (switchingTimerRef.current !== null) {
+      window.clearTimeout(switchingTimerRef.current);
+      switchingTimerRef.current = null;
+    }
+    setSwitchingApp(null);
     setCurrentUser(null);
+    clearLastActiveApp();
+    setActiveApp('selector');
+    setPendingMsReports([]);
     setDashboardWindowReports([]);
     setActiveCaseReports([]);
     setHistoryReports([]);
@@ -1204,6 +1358,44 @@ export default function App() {
     });
   }
 
+  const handleManualOfflineSync = useCallback(
+    async (silentIfEmpty = false) => {
+      if (!currentUser || isReadOnlyUser(currentUser)) return;
+      const res = await flushOfflineQueue(currentUser);
+      setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+      if (res.uploadedMsReports.length > 0) {
+        syncSavedReportsLocally(res.uploadedMsReports);
+      }
+      if (res.uploadedCount > 0) {
+        showToast(
+          true,
+          `${res.uploadedCount} laporan tertunda berhasil diunggah ke database.`
+        );
+      } else if (!silentIfEmpty && res.failedCount > 0) {
+        showToast(
+          false,
+          res.error || 'Sebagian laporan belum dapat diunggah. Periksa sinyal internet.'
+        );
+      }
+    },
+    [currentUser, showToast]
+  );
+
+  useEffect(() => {
+    if (!authReady || !currentUser || currentUser.approvalStatus !== 'approved' || isReadOnlyUser(currentUser)) {
+      return;
+    }
+    if (typeof window === 'undefined') return;
+    if (navigator.onLine) {
+      void handleManualOfflineSync(true);
+    }
+    const handleOnline = () => {
+      void handleManualOfflineSync(true);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [authReady, currentUser, handleManualOfflineSync]);
+
   async function handleSubmitReport(
     input: HandoverFormInput,
     editingId: string | null,
@@ -1211,6 +1403,9 @@ export default function App() {
   ): Promise<{ ok: boolean; error?: string }> {
     if (!currentUser) {
       return { ok: false, error: 'Sesi pengguna tidak ditemukan.' };
+    }
+    if (isReadOnlyUser(currentUser)) {
+      return { ok: false, error: 'Akun Tamu hanya memiliki akses baca (tidak dapat menyimpan laporan).' };
     }
 
     if (options?.escalatedInput) {
@@ -1237,13 +1432,18 @@ export default function App() {
         return { ok: false, error: res.error };
       }
 
-      syncSavedReportsLocally(res.reports);
+      setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+      if (!res.queuedOffline) {
+        syncSavedReportsLocally(res.reports);
+      }
       setEditingReport(null);
       setFormPreset(null);
       navigateBack('dashboard');
       showToast(
         true,
-        'Laporan STABILITY RUTIN & salinan STABILITY TINGGI berhasil disimpan.'
+        res.queuedOffline
+          ? 'Tersimpan lokal (Belum Terupload). Akan diunggah otomatis saat sinyal normal.'
+          : 'Laporan STABILITY RUTIN & salinan STABILITY TINGGI berhasil disimpan & terupload.'
       );
       return { ok: true };
     }
@@ -1259,11 +1459,19 @@ export default function App() {
         showToast(false, res.error || 'Gagal memperbarui laporan.');
         return { ok: false, error: res.error };
       }
-      syncSavedReportsLocally([res.report]);
+      setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+      if (!res.queuedOffline) {
+        syncSavedReportsLocally([res.report]);
+      }
       setEditingReport(null);
       setFormPreset(null);
       navigateBack('dashboard');
-      showToast(true, 'Laporan berhasil diperbarui dan disinkronkan.');
+      showToast(
+        true,
+        res.queuedOffline
+          ? 'Perubahan disimpan lokal (Belum Terupload). Akan diunggah otomatis saat sinyal normal.'
+          : 'Laporan berhasil diperbarui & terupload.'
+      );
       return { ok: true };
     }
 
@@ -1274,16 +1482,28 @@ export default function App() {
       return { ok: false, error: res.error };
     }
 
-    syncSavedReportsLocally([res.report]);
+    setPendingMsReports(getPendingMsReportsLocal(currentUser.id));
+    if (!res.queuedOffline) {
+      syncSavedReportsLocally([res.report]);
+    }
     setFormPreset(null);
     navigateBack('dashboard');
-    showToast(true, 'Laporan handover berhasil disimpan.');
+    showToast(
+      true,
+      res.queuedOffline
+        ? 'Laporan disimpan lokal (Belum Terupload). Akan diunggah otomatis saat sinyal normal.'
+        : 'Laporan handover berhasil disimpan & terupload.'
+    );
     return { ok: true };
   }
 
   async function handleDeleteReport(reportId: string) {
     if (!currentUser) {
       showToast(false, 'Anda harus masuk untuk menghapus laporan.');
+      return;
+    }
+    if (isReadOnlyUser(currentUser)) {
+      showToast(false, 'Akun Tamu tidak memiliki akses untuk menghapus laporan.');
       return;
     }
     const targetReport =
@@ -1510,6 +1730,7 @@ export default function App() {
   }
 
   function handleStartEdit(report: HandoverReport) {
+    if (isReadOnly) return;
     const wasModalOpen = currentHistoryEntryRef.current.modalReportId !== null;
     pushHistoryNavigation('input', { replace: wasModalOpen });
     setSelectedReport(null);
@@ -1519,6 +1740,7 @@ export default function App() {
   }
 
   function handleCreatePreset(preset: Partial<HandoverFormInput>) {
+    if (isReadOnly) return;
     pushHistoryNavigation('input');
     setEditingReport(null);
     setFormPreset(preset);
@@ -1526,6 +1748,7 @@ export default function App() {
   }
 
   function openFloatingInput() {
+    if (isReadOnly) return;
     pushHistoryNavigation('input');
     setEditingReport(null);
     setFormPreset(null);
@@ -1533,25 +1756,14 @@ export default function App() {
   }
 
   if (initializing) {
-    return (
-      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
-        <div className="text-center flex flex-col items-center gap-3 animate-fade-in">
-          <div className="animate-logo-breathe">
-            <BrandLogo size={46} />
-          </div>
-          <p className="text-sm font-bold text-ink tracking-tight">
-            MILITARY &amp; STABILITY
-          </p>
-          <div
-            aria-hidden="true"
-            className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
-          >
-            <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
-          </div>
-          <p className="text-xs text-ink-muted">Memuat sesi aplikasi...</p>
-        </div>
-      </div>
-    );
+    const savedApp = readLastActiveApp();
+    const initialBootVariant =
+      savedApp === 'press-test'
+        ? 'press-test'
+        : savedApp === 'ms'
+          ? 'ms'
+          : 'portal';
+    return <AppLoadingScreen variant={initialBootVariant} />;
   }
 
   if (!currentUser) {
@@ -1692,6 +1904,54 @@ export default function App() {
     );
   }
 
+  // Transisi layar loading seragam per aplikasi saat berpindah dari Pilih Aplikasi
+  if (switchingApp === 'press-test' && !isReadOnly) {
+    return <AppLoadingScreen variant="press-test" />;
+  }
+  if (switchingApp === 'ms') {
+    return <AppLoadingScreen variant="ms" />;
+  }
+
+  // Operator selalu masuk langsung ke Press-Test; Tamu terkunci di Military & Stability (baca saja)
+  if (!isReadOnly && (activeApp === 'press-test' || currentUser.role === 'operator')) {
+    return (
+      <Suspense fallback={<AppLoadingScreen variant="press-test" />}>
+        <PressTestApp
+          currentUser={currentUser}
+          customMachines={customMachineNames}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onLogout={handleLogout}
+          onUserUpdated={setCurrentUser}
+          onSwitchToSelector={
+            canAccessMilitaryStability(currentUser)
+              ? handleSwitchToSelector
+              : undefined
+          }
+        />
+      </Suspense>
+    );
+  }
+
+  // Admin, Supervisor, Pengawas memilih aplikasi di halaman Pilih Aplikasi
+  if (activeApp === 'selector' && !isReadOnly) {
+    return (
+      <>
+        <AppSelectorView
+          currentUser={currentUser}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
+          onSelectApp={handleSelectAppWithTransition}
+          onLogout={handleLogout}
+        />
+        <OfflineIndicator
+          userId={currentUser.id}
+          onRetrySync={() => void handleManualOfflineSync(false)}
+        />
+      </>
+    );
+  }
+
   const activeLabel =
     activeNav === 'admin'
       ? 'Menu Admin'
@@ -1774,6 +2034,20 @@ export default function App() {
               );
             })}
           </div>
+
+          {canSwitchApps && (
+            <div className="mt-4 pt-3 border-t border-line">
+              <button
+                type="button"
+                onClick={handleSwitchToSelector}
+                data-testid="ms-sidebar-switch-app-btn"
+                className="w-full h-[40px] px-3.5 rounded-xl text-left text-xs font-semibold text-ink-muted hover:text-accent-text hover:bg-hover flex items-center gap-2.5 transition-colors active:scale-[0.98]"
+              >
+                <LayoutGrid className="w-4 h-4 shrink-0" />
+                <span>Ganti Aplikasi</span>
+              </button>
+            </div>
+          )}
         </nav>
 
         <div className="px-3.5 py-3.5 border-t border-line flex items-center justify-between gap-2">
@@ -1847,6 +2121,18 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {canSwitchApps && (
+              <button
+                type="button"
+                onClick={handleSwitchToSelector}
+                aria-label="Pilih Aplikasi"
+                title="Ganti Aplikasi"
+                data-testid="ms-header-switch-app-btn"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
+              >
+                <LayoutGrid className="w-4 h-4 text-accent-text" />
+              </button>
+            )}
             <PWAInstallButton variant="compact" />
             {(activeNav === 'history' || activeNav === 'export') && (
               <button
@@ -1981,7 +2267,7 @@ export default function App() {
           {activeNav === 'history' && (
             <div key="view-history" className="animate-view-enter">
               <HistoryView
-                reports={historyReports}
+                reports={displayedHistoryReports}
                 loading={loadingHistory}
                 loadingMore={loadingMoreHistory}
                 hasMore={historyHasMore}
@@ -2063,6 +2349,7 @@ export default function App() {
                       }
                     : undefined
                 }
+                onSwitchToSelector={canSwitchApps ? handleSwitchToSelector : undefined}
               />
             </div>
           )}
@@ -2078,8 +2365,8 @@ export default function App() {
         </main>
       </div>
 
-      {/* Floating Input Button (Dashboard only) */}
-      {activeNav === 'dashboard' && !selectedReport && (
+      {/* Floating Input Button (Dashboard only, hidden for read-only Tamu) */}
+      {activeNav === 'dashboard' && !selectedReport && !isReadOnly && (
         <button
           type="button"
           onClick={openFloatingInput}
@@ -2138,7 +2425,11 @@ export default function App() {
 
       {/* Detail Modal */}
       <ReportDetailModal
-        report={selectedReport}
+        report={
+          selectedReport
+            ? allKnownReports.find((r) => r.id === selectedReport.id) ?? selectedReport
+            : null
+        }
         currentUser={currentUser}
         reports={allKnownReports}
         onClose={handleCloseReportDetail}
@@ -2146,7 +2437,10 @@ export default function App() {
         onDelete={handleDeleteReport}
       />
 
-      <OfflineIndicator />
+      <OfflineIndicator
+        userId={currentUser.id}
+        onRetrySync={() => void handleManualOfflineSync(false)}
+      />
     </div>
   );
 }

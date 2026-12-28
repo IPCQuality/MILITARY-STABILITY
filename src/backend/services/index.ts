@@ -73,3 +73,22 @@ export {
   invalidateMachinesCache,
   loadMachinesFirebase,
 } from './machineService';
+
+export {
+  createPressTestFirebase,
+  deletePressTestFirebase,
+  loadPressTestsByDateRangeFirebase,
+  subscribePressTestsByDateRangeFirebase,
+  updatePressTestFirebase,
+} from './pressTestService';
+
+export {
+  flushOfflineQueue,
+  getPendingMsReportsLocal,
+  getPendingPressTestsLocal,
+  isDeviceOffline,
+  notifyOfflineSyncChanged,
+  subscribeOfflineSync,
+  type FlushOfflineResult,
+  type OfflineSyncSnapshot,
+} from './offlineSyncService';

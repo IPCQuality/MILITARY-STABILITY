@@ -1,16 +1,8 @@
 import {
-  collection,
-  deleteDoc,
   doc,
   getDoc,
-  getDocs,
-  limit,
-  query,
   serverTimestamp,
   setDoc,
-  updateDoc,
-  where,
-  writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
 import type {
@@ -33,23 +25,9 @@ import {
   WORKSPACE_ID,
 } from './firebaseShared';
 
-const COLLECTION_NAME = 'varian';
 const BUNDLE_COLLECTION_NAME = 'varian_catalog';
 const VARIANT_CACHE_KEY = 'ms_varian_catalog_cache_v1';
 const VARIANT_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 jam
-
-function mapDocToProductVariant(id: string, data: DocumentData): ProductVariant {
-  return {
-    id,
-    mid: String(data.mid ?? id).trim(),
-    description: String(data.deskripsi ?? data.description ?? '').trim(),
-    source: 'firebase',
-    createdBy: data.createdBy ? String(data.createdBy) : undefined,
-    createdByName: data.createdByName ? String(data.createdByName) : undefined,
-    createdAt: data.createdAt ? toIsoString(data.createdAt) : undefined,
-    updatedAt: data.updatedAt ? toIsoString(data.updatedAt) : undefined,
-  };
-}
 
 function mapCatalogBundleToVariants(data: DocumentData): ProductVariant[] {
   const rawItems = Array.isArray(data.items) ? data.items : [];
@@ -155,11 +133,16 @@ export function invalidateProductVariantsCache(): void {
   }
 }
 
+async function loadLiveVariantBundle(): Promise<ProductVariant[]> {
+  const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
+  if (!bundleSnap.exists()) {
+    return readCachedVariants() ?? [];
+  }
+  return mapCatalogBundleToVariants(bundleSnap.data());
+}
+
 /**
- * Mengambil katalog varian secara super hemat:
- * 1. Baca cache localStorage (6 jam, 0 read)
- * 2. Baca 1 dokumen bundel /varian_catalog/military-stability (1 read saja untuk semua varian)
- * 3. Fallback ke koleksi /varian hanya bila bundel belum pernah dibuat, lalu backfill otomatis bila Admin/Supervisor.
+ * Mengambil katalog varian tunggal dari /varian_catalog/military-stability (1 read saja).
  */
 export async function loadProductVariantsFirebase(
   forceRefresh = false,
@@ -178,10 +161,8 @@ export async function loadProductVariantsFirebase(
       const mappedBundle = sortVariantsNewestFirst(
         mapCatalogBundleToVariants(bundleSnap.data())
       );
-      if (mappedBundle.length > 0) {
-        writeCachedVariants(mappedBundle);
-        return { variants: mappedBundle, fromCache: false };
-      }
+      writeCachedVariants(mappedBundle);
+      return { variants: mappedBundle, fromCache: false };
     }
   } catch (bundleErr) {
     if (isFirestoreOfflineError(bundleErr)) {
@@ -192,44 +173,40 @@ export async function loadProductVariantsFirebase(
         error: 'Katalog varian sedang offline; menampilkan data tersimpan.',
       };
     }
-    // Jika bundle belum diizinkan/tersedia sementara, lanjut cek fallback koleksi /varian
-  }
-
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('workspaceId', '==', WORKSPACE_ID),
-    limit(1000)
-  );
-
-  try {
-    const snapshot = await getDocs(q);
-    const mapped = sortVariantsNewestFirst(
-      snapshot.docs.map((d) => mapDocToProductVariant(d.id, d.data()))
-    );
-    writeCachedVariants(mapped);
-    if (mapped.length > 0 && actorUser && canManageProductVariants(actorUser)) {
-      void syncVarianCatalogBundle(mapped, actorUser).catch(() => undefined);
-    }
-    return { variants: mapped, fromCache: false };
-  } catch (error) {
-    if (isFirestoreOfflineError(error)) {
-      const cached = readCachedVariants();
-      return {
-        variants: cached ?? [],
-        fromCache: true,
-        error: 'Katalog varian sedang offline; menampilkan data tersimpan.',
-      };
-    }
     try {
-      handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+      handleFirestoreError(
+        bundleErr,
+        OperationType.GET,
+        `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`
+      );
     } catch (thrown) {
       return {
-        variants: [],
-        fromCache: false,
+        variants: readCachedVariants() ?? [],
+        fromCache: Boolean(readCachedVariants()),
         error: formatCaughtError(thrown, 'Gagal memuat katalog varian dari Master Data.'),
       };
     }
   }
+
+  if (actorUser && canManageProductVariants(actorUser)) {
+    const seeded = planInitialVariantSeedBatch([]).map((item) => ({
+      id: item.mid,
+      mid: item.mid,
+      description: item.description,
+      source: 'firebase' as const,
+    }));
+    if (seeded.length > 0) {
+      try {
+        await syncVarianCatalogBundle(seeded, actorUser);
+        writeCachedVariants(seeded);
+        return { variants: seeded, fromCache: false };
+      } catch {
+        // Kembalikan kosong agar bisa dicoba ulang
+      }
+    }
+  }
+
+  return { variants: [], fromCache: false };
 }
 
 export async function seedInitialVariantsToMasterData(
@@ -240,7 +217,7 @@ export async function seedInitialVariantsToMasterData(
     return {
       insertedCount: 0,
       skippedCount: existingVariants.length,
-      error: 'Hanya Admin atau Supervisor yang dapat mengisi Master Data varian.',
+      error: 'Hanya Admin atau Supervisor yang dapat mengisi katalog varian.',
     };
   }
 
@@ -249,34 +226,10 @@ export async function seedInitialVariantsToMasterData(
     return { insertedCount: 0, skippedCount: existingVariants.length };
   }
 
-  const fallbackActor = actorUser.role === 'supervisor' ? 'Supervisor' : 'Admin';
-  const actorName = (actorUser.fullName || fallbackActor).trim().slice(0, 120) || fallbackActor;
-  const CHUNK_SIZE = 200;
-
   try {
-    for (let offset = 0; offset < itemsToInsert.length; offset += CHUNK_SIZE) {
-      const chunk = itemsToInsert.slice(offset, offset + CHUNK_SIZE);
-      const batch = writeBatch(db);
-      for (const item of chunk) {
-        const ref = doc(db, COLLECTION_NAME, item.mid);
-        batch.set(ref, {
-          id: item.mid,
-          workspaceId: WORKSPACE_ID,
-          mid: item.mid,
-          deskripsi: item.description,
-          createdBy: actorUser.id,
-          createdByName: actorName,
-          updatedBy: actorUser.id,
-          updatedByName: actorName,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-      await batch.commit();
-    }
-
+    const liveVariants = await loadLiveVariantBundle().catch(() => [...existingVariants]);
     const mergedForBundle: ProductVariant[] = [
-      ...existingVariants,
+      ...liveVariants,
       ...itemsToInsert.map((item) => ({
         id: item.mid,
         mid: item.mid,
@@ -284,7 +237,7 @@ export async function seedInitialVariantsToMasterData(
         source: 'firebase' as const,
       })),
     ];
-    await syncVarianCatalogBundle(mergedForBundle, actorUser).catch(() => undefined);
+    await syncVarianCatalogBundle(mergedForBundle, actorUser);
     writeCachedVariants(sortVariantsNewestFirst(mergedForBundle));
     return {
       insertedCount: itemsToInsert.length,
@@ -292,26 +245,18 @@ export async function seedInitialVariantsToMasterData(
     };
   } catch (err) {
     try {
-      handleFirestoreError(err, OperationType.WRITE, COLLECTION_NAME);
+      handleFirestoreError(err, OperationType.WRITE, `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`);
     } catch (thrown) {
       return {
         insertedCount: 0,
         skippedCount: existingVariants.length,
         error: formatCaughtError(
           thrown,
-          'Gagal mengisi data MID & Deskripsi ke Master Data.'
+          'Gagal mengisi data MID & Deskripsi ke katalog varian.'
         ),
       };
     }
   }
-}
-
-async function loadLiveVariantBundle(): Promise<ProductVariant[]> {
-  const bundleSnap = await getDoc(doc(db, BUNDLE_COLLECTION_NAME, WORKSPACE_ID));
-  if (!bundleSnap.exists()) {
-    return readCachedVariants() ?? [];
-  }
-  return mapCatalogBundleToVariants(bundleSnap.data());
 }
 
 export async function createOrUpdateProductVariantFirebase(
@@ -319,7 +264,9 @@ export async function createOrUpdateProductVariantFirebase(
   actorUser: UserProfile
 ): Promise<{ variant?: ProductVariant; updatedExisting?: boolean; error?: string }> {
   if (!canManageProductVariants(actorUser)) {
-    return { error: 'Hanya Admin atau Supervisor yang dapat menambah atau mengubah MID & Deskripsi varian.' };
+    return {
+      error: 'Hanya Admin atau Supervisor yang dapat menambah atau mengubah MID & Deskripsi varian.',
+    };
   }
 
   const validation = validateProductVariantInput(input);
@@ -329,91 +276,42 @@ export async function createOrUpdateProductVariantFirebase(
   }
 
   const docId = validation.mid;
-  const docPath = `${COLLECTION_NAME}/${docId}`;
-  const ref = doc(db, COLLECTION_NAME, docId);
+  const docPath = `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`;
   const fallbackActor = actorUser.role === 'supervisor' ? 'Supervisor' : 'Admin';
   const actorName = (actorUser.fullName || fallbackActor).trim().slice(0, 120) || fallbackActor;
   const nowIso = new Date().toISOString();
 
   let opType: OperationType = OperationType.GET;
   try {
-    const [existingSnap, baseVariants] = await Promise.all([
-      getDoc(ref),
-      loadLiveVariantBundle().catch(() => readCachedVariants() ?? []),
-    ]);
-    if (existingSnap.exists()) {
-      opType = OperationType.UPDATE;
-      await updateDoc(ref, {
-        deskripsi: validation.description,
-        updatedBy: actorUser.id,
-        updatedByName: actorName,
-        updatedAt: serverTimestamp(),
-      });
-      const existingData = existingSnap.data();
-      const savedVariant: ProductVariant = {
-        id: docId,
-        mid: validation.mid,
-        description: validation.description,
-        source: 'firebase',
-        createdBy: String(existingData.createdBy ?? actorUser.id),
-        createdByName: String(existingData.createdByName ?? actorName),
-        createdAt: existingData.createdAt ? toIsoString(existingData.createdAt) : nowIso,
-        updatedAt: nowIso,
-      };
-      const nextBundle = [
-        savedVariant,
-        ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
-      ];
-      opType = OperationType.WRITE;
-      await syncVarianCatalogBundle(nextBundle, actorUser);
-      writeCachedVariants(sortVariantsNewestFirst(nextBundle));
-      return {
-        updatedExisting: true,
-        variant: savedVariant,
-      };
-    }
-
-    opType = OperationType.CREATE;
-    await setDoc(ref, {
-      id: docId,
-      workspaceId: WORKSPACE_ID,
-      mid: validation.mid,
-      deskripsi: validation.description,
-      createdBy: actorUser.id,
-      createdByName: actorName,
-      updatedBy: actorUser.id,
-      updatedByName: actorName,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    const createdVariant: ProductVariant = {
+    const baseVariants = await loadLiveVariantBundle();
+    const existing = baseVariants.find((v) => v.mid === validation.mid || v.id === docId);
+    const savedVariant: ProductVariant = {
       id: docId,
       mid: validation.mid,
       description: validation.description,
       source: 'firebase',
-      createdBy: actorUser.id,
-      createdByName: actorName,
-      createdAt: nowIso,
+      createdBy: existing?.createdBy ?? actorUser.id,
+      createdByName: existing?.createdByName ?? actorName,
+      createdAt: existing?.createdAt ?? nowIso,
       updatedAt: nowIso,
     };
     const nextBundle = [
-      createdVariant,
+      savedVariant,
       ...baseVariants.filter((v) => v.mid !== validation.mid && v.id !== docId),
     ];
     opType = OperationType.WRITE;
     await syncVarianCatalogBundle(nextBundle, actorUser);
     writeCachedVariants(sortVariantsNewestFirst(nextBundle));
     return {
-      updatedExisting: false,
-      variant: createdVariant,
+      updatedExisting: Boolean(existing),
+      variant: savedVariant,
     };
   } catch (err) {
     try {
       handleFirestoreError(err, opType, docPath);
     } catch (thrown) {
       return {
-        error: formatCaughtError(thrown, 'Gagal menyimpan data MID & Deskripsi ke Master Data.'),
+        error: formatCaughtError(thrown, 'Gagal menyimpan data MID & Deskripsi ke katalog.'),
       };
     }
   }
@@ -424,15 +322,16 @@ export async function deleteProductVariantFirebase(
   actorUser: UserProfile
 ): Promise<{ ok: boolean; error?: string }> {
   if (!canManageProductVariants(actorUser)) {
-    return { ok: false, error: 'Hanya Admin atau Supervisor yang dapat menghapus varian dari Master Data.' };
+    return {
+      ok: false,
+      error: 'Hanya Admin atau Supervisor yang dapat menghapus varian dari katalog.',
+    };
   }
 
-  const docPath = `${COLLECTION_NAME}/${variantId}`;
+  const docPath = `${BUNDLE_COLLECTION_NAME}/${WORKSPACE_ID}`;
   let opType: OperationType = OperationType.GET;
   try {
     const baseVariants = await loadLiveVariantBundle();
-    opType = OperationType.DELETE;
-    await deleteDoc(doc(db, COLLECTION_NAME, variantId));
     const nextBundle = baseVariants.filter(
       (v) => v.id !== variantId && v.mid !== variantId
     );
@@ -446,7 +345,7 @@ export async function deleteProductVariantFirebase(
     } catch (thrown) {
       return {
         ok: false,
-        error: formatCaughtError(thrown, 'Gagal menghapus varian dari Master Data.'),
+        error: formatCaughtError(thrown, 'Gagal menghapus varian dari katalog.'),
       };
     }
   }

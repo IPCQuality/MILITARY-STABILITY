@@ -1,0 +1,270 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  buildPressTestDocId,
+  buildPressTestFirestorePayload,
+  canAccessMilitaryStability,
+  canAccessPressTest,
+  canEditOrDeletePressTest,
+  computePressTestSummary,
+  estimateDataUrlBytes,
+  filterPressTests,
+  filterPressTestsForOperationalDay,
+  formatPressTestLeaksSummary,
+  formatRoleDisplayLabel,
+  getDefaultActiveApp,
+  isValidPressTestPhotoDataUrl,
+  resolveRestoredActiveApp,
+  validatePressTestInput,
+} from './pressTestLogic';
+import {
+  buildPressTestExportDataset,
+  PRESS_TEST_EXPORT_HEADERS,
+} from './pressTestExcelExport';
+import type { PressTestRecord } from '../../shared/types/pressTest';
+
+test('routing peran: operator langsung ke Press-Test, tamu langsung ke Military & Stability (baca saja)', () => {
+  assert.equal(getDefaultActiveApp({ role: 'tamu', approvalStatus: 'approved' }), 'ms');
+  assert.equal(getDefaultActiveApp({ role: 'operator', approvalStatus: 'approved' }), 'press-test');
+  assert.equal(getDefaultActiveApp({ role: 'pengawas', approvalStatus: 'approved' }), 'selector');
+  assert.equal(getDefaultActiveApp({ role: 'supervisor', approvalStatus: 'approved' }), 'selector');
+  assert.equal(getDefaultActiveApp({ role: 'admin', approvalStatus: 'approved' }), 'selector');
+
+  assert.equal(canAccessMilitaryStability({ role: 'tamu', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessMilitaryStability({ role: 'tamu', approvalStatus: 'pending' }), false);
+  assert.equal(canAccessMilitaryStability({ role: 'operator', approvalStatus: 'approved' }), false);
+  assert.equal(canAccessMilitaryStability({ role: 'pengawas', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessMilitaryStability({ role: 'supervisor', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessMilitaryStability({ role: 'admin', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessMilitaryStability({ role: 'admin', approvalStatus: 'pending' }), false);
+
+  assert.equal(canAccessPressTest({ role: 'tamu', approvalStatus: 'approved' }), false);
+  assert.equal(canAccessPressTest({ role: 'operator', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessPressTest({ role: 'pengawas', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessPressTest({ role: 'supervisor', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessPressTest({ role: 'admin', approvalStatus: 'approved' }), true);
+  assert.equal(canAccessPressTest({ role: 'operator', approvalStatus: 'pending' }), false);
+  assert.equal(formatRoleDisplayLabel('tamu'), 'Tamu');
+
+  // Restore last opened app on reload/refresh (operator terkunci ke press-test, tamu terkunci ke ms)
+  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'press-test'), 'ms');
+  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'selector'), 'ms');
+  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'ms'), 'press-test');
+  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'selector'), 'press-test');
+  assert.equal(resolveRestoredActiveApp({ role: 'admin', approvalStatus: 'approved' }, 'press-test'), 'press-test');
+  assert.equal(resolveRestoredActiveApp({ role: 'supervisor', approvalStatus: 'approved' }, 'ms'), 'ms');
+  assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, 'selector'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, 'invalid'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, null), 'selector');
+});
+
+test('validatePressTestInput memvalidasi mode OK (Nihil), Ada Bocor, manual turunan, dan batas foto', () => {
+  const okRes = validatePressTestInput({
+    reportDate: '2026-12-28',
+    shift: 'Shift 2',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Liq 700Gr',
+    category: 'OH',
+    turunanCount: 5,
+    hasLeak: false,
+    leaks: [],
+    notes: '',
+  });
+  assert.equal(okRes.valid, true);
+  assert.equal(okRes.sanitizedLeaks.length, 0);
+
+  const missingLeak = validatePressTestInput({
+    reportDate: '2026-12-28',
+    shift: 'Shift 2',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Liq 700Gr',
+    category: 'Bocor Bocor',
+    turunanCount: 10,
+    hasLeak: true,
+    leaks: [],
+    notes: '',
+  });
+  assert.equal(missingLeak.valid, false);
+  assert.ok(missingLeak.errors.leaks);
+
+  const invalidLeakFields = validatePressTestInput({
+    reportDate: '2026-12-28',
+    shift: 'Shift 2',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Liq 700Gr',
+    category: 'Trial / Khusus',
+    turunanCount: 7,
+    hasLeak: true,
+    leaks: [{ leakType: '  ', lineNozzle: '' }],
+    notes: '',
+  });
+  assert.equal(invalidLeakFields.valid, false);
+  assert.ok(invalidLeakFields.errors.leak_0_type);
+  assert.ok(invalidLeakFields.errors.leak_0_line);
+
+  const sampleJpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.equal(isValidPressTestPhotoDataUrl(sampleJpeg), true);
+  assert.equal(isValidPressTestPhotoDataUrl('javascript:alert(1)'), false);
+  assert.ok(estimateDataUrlBytes(sampleJpeg) > 0);
+
+  const validWithLeak = validatePressTestInput({
+    reportDate: '2026-12-28',
+    shift: 'Shift 2',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Liq 700Gr',
+    category: 'OH',
+    turunanCount: 12,
+    hasLeak: true,
+    leaks: [{ leakType: 'PH', lineNozzle: 'L1, L3N6', photoDataUrl: sampleJpeg }],
+    notes: 'Perlu cek ulang nozzle',
+  });
+  assert.equal(validWithLeak.valid, true);
+  assert.equal(validWithLeak.sanitizedLeaks.length, 1);
+
+  const payload = buildPressTestFirestorePayload({
+    id: buildPressTestDocId('AST 21-16L', '2026-12-28', new Date('2026-12-28T14:52:00')),
+    input: {
+      reportDate: '2026-12-28',
+      shift: 'Shift 2',
+      machine: 'AST 21-16L',
+      variant: 'Soklin Liq 700Gr',
+      category: 'OH',
+      turunanCount: 12,
+      hasLeak: false,
+      leaks: [{ leakType: 'PH', lineNozzle: 'L1' }],
+      notes: 'Catatan',
+    },
+    user: { id: 'op-1', fullName: 'Operator A' },
+    timestampSentinel: '__TS__',
+  });
+  assert.equal(payload.workspaceId, 'military-stability');
+  assert.equal((payload.leaks as unknown[]).length, 0);
+  assert.match(String(payload.id), /^[a-zA-Z0-9_-]{1,128}$/);
+});
+
+test('Press-Test summary, filter, otorisasi, dan ekspor Excel dengan sanitasi rumus', () => {
+  const sample: PressTestRecord[] = [
+    {
+      id: 'pt-1',
+      workspaceId: 'military-stability',
+      reportDate: '2026-12-28',
+      shift: 'Shift 1',
+      machine: 'AST 21-16L',
+      variant: 'Soklin Liq',
+      category: 'OH',
+      turunanCount: 5,
+      hasLeak: false,
+      leaks: [],
+      notes: 'Aman',
+      createdBy: 'op-1',
+      createdByName: 'Operator Satu',
+      updatedBy: 'op-1',
+      updatedByName: 'Operator Satu',
+      createdAt: '2026-12-28T07:00:00.000Z',
+      updatedAt: '2026-12-28T07:00:00.000Z',
+    },
+    {
+      id: 'pt-2',
+      workspaceId: 'military-stability',
+      reportDate: '2026-12-28',
+      shift: 'Shift 2',
+      machine: 'AST 52-16L',
+      variant: '=HYPERLINK("https://evil.example","klik")',
+      category: 'Bocor Bocor',
+      turunanCount: 10,
+      hasLeak: true,
+      leaks: [{ leakType: 'PH', lineNozzle: 'L1N2' }],
+      notes: '+SUM(A1:A2)',
+      createdBy: 'op-2',
+      createdByName: 'Operator Dua',
+      updatedBy: 'op-2',
+      updatedByName: 'Operator Dua',
+      createdAt: '2026-12-28T15:00:00.000Z',
+      updatedAt: '2026-12-28T15:00:00.000Z',
+    },
+  ];
+
+  const stats = computePressTestSummary(sample);
+  assert.deepEqual(stats, {
+    totalTests: 2,
+    okCount: 1,
+    leakCount: 1,
+    totalTurunan: 15,
+    okRatePercent: 50,
+  });
+
+  assert.equal(filterPressTests(sample, { status: 'LEAK' }).length, 1);
+  assert.equal(filterPressTests(sample, { machine: 'AST 21-16L' }).length, 1);
+  assert.equal(formatPressTestLeaksSummary(sample[1]), 'PH · L1N2');
+
+  assert.equal(
+    canEditOrDeletePressTest(sample[0], {
+      id: 'op-1',
+      role: 'operator',
+      approvalStatus: 'approved',
+      canEditAll: false,
+    }),
+    true
+  );
+  assert.equal(
+    canEditOrDeletePressTest(sample[1], {
+      id: 'op-1',
+      role: 'operator',
+      approvalStatus: 'approved',
+      canEditAll: false,
+    }),
+    false
+  );
+  assert.equal(
+    canEditOrDeletePressTest(sample[1], {
+      id: 'sup-1',
+      role: 'supervisor',
+      approvalStatus: 'approved',
+      canEditAll: true,
+    }),
+    true
+  );
+
+  const ds = buildPressTestExportDataset(sample);
+  assert.equal(ds.headers.length, PRESS_TEST_EXPORT_HEADERS.length);
+  assert.equal(ds.dataRows[1][4], "'=HYPERLINK(\"https://evil.example\",\"klik\")");
+  assert.equal(ds.dataRows[1][10], "'+SUM(A1:A2)");
+  assert.equal(ds.dataRows[1][8], 'PH · L1N2');
+});
+
+test('filterPressTestsForOperationalDay hanya menampilkan hasil Press-Test hari operasional itu', () => {
+  const mk = (id: string, reportDate: string): PressTestRecord => ({
+    id,
+    workspaceId: 'military-stability',
+    reportDate,
+    shift: 'Shift 1',
+    machine: 'AST 21-16L',
+    variant: 'Soklin Liq',
+    category: 'OH',
+    turunanCount: 5,
+    hasLeak: false,
+    leaks: [],
+    notes: '',
+    createdBy: 'op-1',
+    createdByName: 'Operator Satu',
+    updatedBy: 'op-1',
+    updatedByName: 'Operator Satu',
+    createdAt: `${reportDate}T07:00:00.000Z`,
+    updatedAt: `${reportDate}T07:00:00.000Z`,
+  });
+
+  const mixed = [
+    mk('yesterday', '2026-12-27'),
+    mk('today-1', '2026-12-28'),
+    mk('today-2', '2026-12-28'),
+  ];
+
+  const todayOnly = filterPressTestsForOperationalDay(mixed, '2026-12-28');
+  assert.deepEqual(
+    todayOnly.map((r) => r.id),
+    ['today-1', 'today-2']
+  );
+
+  // Besoknya saat tanggal berubah, hasil kemarin & hari ini otomatis tidak muncul di Beranda
+  assert.deepEqual(filterPressTestsForOperationalDay(mixed, '2026-12-29'), []);
+});

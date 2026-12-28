@@ -36,6 +36,8 @@ const APPROVAL_BADGE: Record<ApprovalStatus, { label: string; className: string 
 function formatRoleLabel(role: UserRole): string {
   if (role === 'admin') return 'Admin';
   if (role === 'supervisor') return 'Supervisor';
+  if (role === 'operator') return 'Operator';
+  if (role === 'tamu') return 'Tamu';
   return 'Pengawas';
 }
 
@@ -116,7 +118,7 @@ export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
                 ...u,
                 approvalStatus: nextStatus,
                 role: chosenRole,
-                canEditAll: chosenRole !== 'pengawas',
+                canEditAll: chosenRole === 'admin' || chosenRole === 'supervisor',
                 updatedAt: new Date().toISOString(),
               }
             : u
@@ -278,6 +280,8 @@ export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
                           }
                           className="min-h-[38px] px-2.5 py-1.5 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                         >
+                          <option value="tamu">Tamu (MS · Lihat Saja)</option>
+                          <option value="operator">Operator (Press-Test)</option>
                           <option value="pengawas">Pengawas</option>
                           <option value="supervisor">Supervisor</option>
                         </select>

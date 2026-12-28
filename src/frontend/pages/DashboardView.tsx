@@ -14,7 +14,9 @@ import {
   getCurrentShiftStatus,
   getOperationalDateString,
   groupActiveDashboardCases,
+  isReadOnlyUser,
 } from '../../domain/handover/handoverLogic';
+import { SyncStatusBadge } from '../ui/SyncStatusBadge';
 
 interface DashboardViewProps {
   reports: HandoverReport[];
@@ -114,6 +116,7 @@ export function DashboardView({
     (category) => category === 'STABILITY RUTIN' || grouped[category].length === 0
   );
   const hasOverhaulActive = grouped['OVERHAUL'].length > 0;
+  const isReadOnly = isReadOnlyUser(currentUser);
   const totalActiveMachines = DASHBOARD_CATEGORIES.reduce(
     (sum, cat) => sum + grouped[cat].length,
     0
@@ -145,21 +148,23 @@ export function DashboardView({
               · {machineGroups.length} mesin
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onCreatePreset({
-                reportDate: today,
-                shift: liveShiftStatus.primaryShift,
-                category,
-              })
-            }
-            aria-label={`Tambah laporan di ${category}`}
-            title={`Tambah di ${category}`}
-            className={`min-w-[34px] min-h-[34px] rounded-xl shadow-xs active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all ${catStyle.addBtn}`}
-          >
-            <Plus className="w-4 h-4" />
-          </button>
+          {!isReadOnly && (
+            <button
+              type="button"
+              onClick={() =>
+                onCreatePreset({
+                  reportDate: today,
+                  shift: liveShiftStatus.primaryShift,
+                  category,
+                })
+              }
+              aria-label={`Tambah laporan di ${category}`}
+              title={`Tambah di ${category}`}
+              className={`min-w-[34px] min-h-[34px] rounded-xl shadow-xs active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all ${catStyle.addBtn}`}
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Kartu Laporan Per Mesin (Terpisah dari Banner Kategori) */}
@@ -296,7 +301,8 @@ export function DashboardView({
                                       {formatDateDmy(rep.reportDate)}
                                     </span>
 
-                                    <div className="flex items-center gap-1.5 shrink-0">
+                                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                                      <SyncStatusBadge status={rep.syncStatus} compact />
                                       {badge ? (
                                         <span
                                           className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${badge.badgeClass}`}
@@ -441,29 +447,32 @@ export function DashboardView({
               Belum Ada Mesin Aktif Hari Ini
             </h2>
             <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-              Semua kasus sebelumnya sudah selesai atau belum ada laporan untuk shift berjalan.
-              Pilih kategori di bawah untuk mulai mencatat.
+              {isReadOnly
+                ? 'Semua kasus sebelumnya sudah selesai atau belum ada laporan untuk shift berjalan.'
+                : 'Semua kasus sebelumnya sudah selesai atau belum ada laporan untuk shift berjalan. Pilih kategori di bawah untuk mulai mencatat.'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            {QUICK_ADD_CATEGORIES.map((category) => (
-              <button
-                key={category}
-                type="button"
-                onClick={() =>
-                  onCreatePreset({
-                    reportDate: today,
-                    shift: liveShiftStatus.primaryShift,
-                    category,
-                  })
-                }
-                className="min-h-[40px] px-4 py-2 rounded-xl border border-accent-border bg-accent-soft hover:bg-elevated text-xs font-semibold text-accent-text shadow-xs dark:shadow-black/25 hover:shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{category}</span>
-              </button>
-            ))}
-          </div>
+          {!isReadOnly && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {QUICK_ADD_CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() =>
+                    onCreatePreset({
+                      reportDate: today,
+                      shift: liveShiftStatus.primaryShift,
+                      category,
+                    })
+                  }
+                  className="min-h-[40px] px-4 py-2 rounded-xl border border-accent-border bg-accent-soft hover:bg-elevated text-xs font-semibold text-accent-text shadow-xs dark:shadow-black/25 hover:shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-[0.98]"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{category}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <div className="w-full space-y-5">
@@ -480,7 +489,7 @@ export function DashboardView({
           )}
 
           {/* Compact Quick-Add Strip for Empty Categories & Stability Rutin */}
-          {quickAddCategories.length > 0 && (
+          {!isReadOnly && quickAddCategories.length > 0 && (
             <section
               aria-label="Tambah ke kategori lain"
               className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 px-3.5 sm:px-4 py-3 flex flex-wrap items-center gap-2"

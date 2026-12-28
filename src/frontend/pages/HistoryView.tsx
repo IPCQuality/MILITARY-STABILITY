@@ -18,6 +18,7 @@ import {
 } from '../../domain/handover/handoverLogic';
 import { createDefaultHistoryFilters } from '../../domain/handover/queryWindow';
 import { HandoverFilterBar } from '../ui/HandoverFilterBar';
+import { SyncStatusBadge } from '../ui/SyncStatusBadge';
 
 interface HistoryViewProps {
   reports: HandoverReport[];
@@ -232,7 +233,8 @@ export function HistoryView({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                            <SyncStatusBadge status={rep.syncStatus} compact />
                             {badge && (
                               <span
                                 className={`inline-block px-2.5 py-0.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap ${badge.badgeClass}`}

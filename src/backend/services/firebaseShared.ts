@@ -247,6 +247,8 @@ export function normalizeUserRole(rawRole?: string | null): UserRole {
   const lower = (rawRole ?? '').trim().toLowerCase();
   if (lower === 'admin') return 'admin';
   if (lower === 'supervisor') return 'supervisor';
+  if (lower === 'operator') return 'operator';
+  if (lower === 'tamu') return 'tamu';
   return 'pengawas';
 }
 

@@ -28,7 +28,7 @@
         "role": {
           "type": "string",
           "description": "Peran akses pengguna.",
-          "enum": ["pengawas", "supervisor", "admin"]
+          "enum": ["tamu", "operator", "pengawas", "supervisor", "admin"]
         },
         "canEditAll": {
           "type": "boolean",
@@ -768,12 +768,65 @@
         "updatedByName",
         "updatedAt"
       ]
+    },
+    "PressTest": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "workspaceId": { "type": "string", "enum": ["military-stability"] },
+        "reportDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "shift": { "type": "string", "enum": ["Shift 1", "Shift 2", "Shift 3"] },
+        "machine": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "variant": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["OH", "Bocor Bocor", "Trial / Khusus"] },
+        "turunanCount": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "hasLeak": { "type": "boolean" },
+        "leaks": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "leakType": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "lineNozzle": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "photoDataUrl": { "type": "string", "maxLength": 290000 }
+            },
+            "required": ["leakType", "lineNozzle"]
+          }
+        },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "workspaceId",
+        "reportDate",
+        "shift",
+        "machine",
+        "variant",
+        "category",
+        "turunanCount",
+        "hasLeak",
+        "leaks",
+        "notes",
+        "createdBy",
+        "createdByName",
+        "updatedBy",
+        "updatedByName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Koleksi privat profil pengguna beserta role (pengawas/supervisor/admin)."
+      "description": "Koleksi privat profil pengguna beserta role (operator/pengawas/supervisor/admin)."
     },
     "/handover_reports/{reportId}": {
       "schema": { "$ref": "#/entities/HandoverReport" },
@@ -802,6 +855,10 @@
     "/machine_catalog/{docId}": {
       "schema": { "$ref": "#/entities/MachineCatalog" },
       "description": "Dokumen bundel katalog mesin untuk pembacaan 1x read pada workspace military-stability."
+    },
+    "/presstest/{testId}": {
+      "schema": { "$ref": "#/entities/PressTest" },
+      "description": "Koleksi hasil uji tekan & deteksi bocor (Press-Test) dengan akses untuk operator, pengawas, supervisor, dan admin."
     }
   }
 }

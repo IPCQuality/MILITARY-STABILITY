@@ -146,8 +146,10 @@ export const OVERHAUL_MACHINES = [
   'AST 50-16L',
 ] as const;
 
-export const USER_ROLES = ['pengawas', 'supervisor', 'admin'] as const;
+export const USER_ROLES = ['tamu', 'operator', 'pengawas', 'supervisor', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
+
+export type ActiveApp = 'selector' | 'ms' | 'press-test';
 
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
@@ -200,6 +202,7 @@ export interface HandoverReport {
   updatedByName: string | null;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
+  syncStatus?: 'pending' | 'synced';
 }
 
 export interface HandoverFormInput {

@@ -819,6 +819,7 @@ export function groupActiveDashboardCases(
         }
 
         const canFillRow =
+          !isReadOnlyUser(user) &&
           !todayCompleted &&
           (fullAccess || isRunning || isOperatorShiftInputAllowed(today, s, now));
 
@@ -1015,8 +1016,12 @@ export function getActiveMachinesForCategory(
     .map((item) => item.label);
 }
 
+export function isReadOnlyUser(user: UserProfile | null | undefined): boolean {
+  return user?.role === 'tamu';
+}
+
 export function hasFullShiftAccess(user: UserProfile | null | undefined): boolean {
-  if (!user) return false;
+  if (!user || isReadOnlyUser(user)) return false;
   return user.role === 'admin' || user.role === 'supervisor' || Boolean(user.canEditAll);
 }
 
@@ -1024,7 +1029,7 @@ export function canEditReport(
   report: HandoverReport,
   user: UserProfile | null
 ): boolean {
-  if (!user) return false;
+  if (!user || isReadOnlyUser(user)) return false;
   if (hasFullShiftAccess(user)) {
     return true;
   }
@@ -1035,7 +1040,7 @@ export function canDeleteReport(
   report: Pick<HandoverReport, 'createdBy'>,
   user: UserProfile | null
 ): boolean {
-  if (!user) return false;
+  if (!user || isReadOnlyUser(user)) return false;
   if (user.approvalStatus && user.approvalStatus !== 'approved') {
     return false;
   }
@@ -1173,6 +1178,10 @@ export function canSubmitReport(params: {
 
   if (!user) {
     return { allowed: false, reason: 'Sesi pengguna tidak ditemukan.' };
+  }
+
+  if (isReadOnlyUser(user)) {
+    return { allowed: false, reason: 'Akun Tamu hanya memiliki akses lihat saja.' };
   }
 
   // Admin dan Supervisor punya akses penuh: bebas pilih shift/tanggal input & edit bebas

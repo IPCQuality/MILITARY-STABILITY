@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   ChevronRight,
   FolderOpen,
+  LayoutGrid,
   LogOut,
   Plus,
   RefreshCw,
@@ -47,6 +48,7 @@ interface SettingsViewProps {
   refreshNonce?: number;
   onLogout: () => void;
   onOpenAdmin?: () => void;
+  onSwitchToSelector?: () => void;
   onUserUpdated?: (user: UserProfile) => void;
   onVariantsChanged?: () => void;
   onMachinesChanged?: () => void;
@@ -55,6 +57,8 @@ interface SettingsViewProps {
 function formatRoleLabel(role: UserRole): string {
   if (role === 'admin') return 'Admin';
   if (role === 'supervisor') return 'Supervisor';
+  if (role === 'operator') return 'Operator';
+  if (role === 'tamu') return 'Tamu (Lihat Saja)';
   return 'Pengawas';
 }
 
@@ -65,11 +69,13 @@ export function SettingsView({
   refreshNonce = 0,
   onLogout,
   onOpenAdmin,
+  onSwitchToSelector,
   onUserUpdated,
   onVariantsChanged,
   onMachinesChanged,
 }: SettingsViewProps) {
-  const hasFullAccess = currentUser.canEditAll || currentUser.role !== 'pengawas';
+  const hasFullAccess =
+    currentUser.canEditAll || currentUser.role === 'admin' || currentUser.role === 'supervisor';
   const isAdmin = currentUser.role === 'admin';
   const canManageVariants = canManageProductVariants(currentUser);
   const canManageMachineCatalog = canManageMachines(currentUser);
@@ -851,6 +857,31 @@ export function SettingsView({
           await handleDeleteMachine(pendingDeleteMachine);
         }}
       />
+
+      {/* Tombol Ganti Aplikasi (Admin, Supervisor, Pengawas) */}
+      {onSwitchToSelector && (
+        <button
+          type="button"
+          onClick={onSwitchToSelector}
+          data-testid="ms-switch-app-btn"
+          className="w-full rounded-2xl border border-line bg-surface hover:bg-hover shadow-xs dark:shadow-black/25 hover:border-line-strong px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-accent-soft border border-accent-border shadow-xs dark:shadow-black/25 text-accent-text flex items-center justify-center shrink-0">
+              <LayoutGrid className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink">
+                Ganti Aplikasi
+              </p>
+              <p className="text-xs text-ink-muted mt-0.5 truncate">
+                Kembali ke pilihan Military &amp; Stability / Press-Test
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-ink-subtle shrink-0" />
+        </button>
+      )}
 
       {/* Tombol Menu Admin (Hanya Admin) */}
       {isAdmin && onOpenAdmin && (

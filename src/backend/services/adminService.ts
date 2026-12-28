@@ -52,7 +52,8 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
       email,
       fullName: String(data.fullName ?? 'Pengawas'),
       role,
-      canEditAll: Boolean(data.canEditAll) || role !== 'pengawas',
+      canEditAll:
+        Boolean(data.canEditAll) || role === 'admin' || role === 'supervisor',
       approvalStatus: normalizeApprovalStatus(
         typeof data.approvalStatus === 'string' ? data.approvalStatus : undefined,
         isPrimaryAdmin
@@ -209,7 +210,7 @@ export async function updateUserApprovalByAdmin(
   const nextRole: UserRole = isTargetPrimaryAdmin
     ? 'admin'
     : normalizeUserRole(updates.role ?? 'pengawas');
-  const nextCanEditAll = nextRole !== 'pengawas';
+  const nextCanEditAll = nextRole === 'admin' || nextRole === 'supervisor';
   const userPath = `users/${trimmedId}`;
   const userRef = doc(db, 'users', trimmedId);
 
@@ -225,7 +226,7 @@ export async function updateUserApprovalByAdmin(
     if (cachedUsers) {
       const nowIso = new Date().toISOString();
       const nextUsers = cachedUsers.map((u) =>
-        u.id === targetUserId
+        u.id === trimmedId
           ? {
               ...u,
               approvalStatus: updates.approvalStatus,

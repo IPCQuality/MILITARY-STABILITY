@@ -71,6 +71,13 @@ import {
   applyActiveCaseOpsToBatch,
   prepareActiveCaseSyncOps,
 } from './activeCaseService';
+import { isNetworkLikeError } from '../../domain/offline/offlineQueue';
+import {
+  enqueueMsCreateLocal,
+  enqueueMsEscalationLocal,
+  enqueueMsUpdateLocal,
+  isDeviceOffline,
+} from './offlineSyncService';
 
 function mapDocToReport(id: string, data: DocumentData): HandoverReport {
   return {
@@ -122,6 +129,7 @@ function mapDocToReport(id: string, data: DocumentData): HandoverReport {
     updatedByName: data.updatedByName ? String(data.updatedByName) : null,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
+    syncStatus: 'synced',
   };
 }
 
@@ -654,7 +662,7 @@ export async function createReportFirebase(
   input: HandoverFormInput,
   user: UserProfile,
   existingIds?: ReadonlySet<string>
-): Promise<{ report?: HandoverReport; error?: string }> {
+): Promise<{ report?: HandoverReport; queuedOffline?: boolean; error?: string }> {
   const permission = canSubmitReport({
     user,
     input,
@@ -684,6 +692,12 @@ export async function createReportFirebase(
     timestampSentinel: serverTimestamp(),
   });
 
+  if (isDeviceOffline()) {
+    const queued = enqueueMsCreateLocal({ docId, input, user, optimisticReport });
+    if (!queued.ok) return { error: queued.error };
+    return { report: queued.report, queuedOffline: true };
+  }
+
   try {
     const activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [{ category: input.category, machine: validation.sanitizedMachine }],
@@ -695,6 +709,11 @@ export async function createReportFirebase(
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
   } catch (err) {
+    if (isNetworkLikeError(err)) {
+      const queued = enqueueMsCreateLocal({ docId, input, user, optimisticReport });
+      if (!queued.ok) return { error: queued.error };
+      return { report: queued.report, queuedOffline: true };
+    }
     try {
       handleFirestoreError(err, OperationType.CREATE, docPath);
     } catch (thrown) {
@@ -704,7 +723,7 @@ export async function createReportFirebase(
     }
   }
 
-  return { report: optimisticReport };
+  return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };
 }
 
 export async function updateReportFirebase(
@@ -712,7 +731,7 @@ export async function updateReportFirebase(
   input: HandoverFormInput,
   user: UserProfile,
   existingReport?: HandoverReport
-): Promise<{ report?: HandoverReport; error?: string }> {
+): Promise<{ report?: HandoverReport; queuedOffline?: boolean; error?: string }> {
   if (existingReport) {
     const permission = canSubmitReport({
       user,
@@ -740,6 +759,18 @@ export async function updateReportFirebase(
     timestampSentinel: serverTimestamp(),
     deleteSentinel: deleteField(),
   });
+
+  if (isDeviceOffline()) {
+    const queued = enqueueMsUpdateLocal({
+      docId: reportId,
+      input,
+      user,
+      existingReport,
+      optimisticReport,
+    });
+    if (!queued.ok) return { error: queued.error };
+    return { report: queued.report, queuedOffline: true };
+  }
 
   try {
     let previousGroup: { category: CategoryType; machine?: string | null } | null =
@@ -775,6 +806,17 @@ export async function updateReportFirebase(
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
   } catch (err) {
+    if (isNetworkLikeError(err)) {
+      const queued = enqueueMsUpdateLocal({
+        docId: reportId,
+        input,
+        user,
+        existingReport,
+        optimisticReport,
+      });
+      if (!queued.ok) return { error: queued.error };
+      return { report: queued.report, queuedOffline: true };
+    }
     try {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
     } catch (thrown) {
@@ -787,7 +829,7 @@ export async function updateReportFirebase(
     }
   }
 
-  return { report: optimisticReport };
+  return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };
 }
 
 export async function saveRoutineEscalationFirebase(params: {
@@ -797,7 +839,7 @@ export async function saveRoutineEscalationFirebase(params: {
   editingReport?: HandoverReport | null;
   existingEscalatedReport?: HandoverReport | null;
   existingIds?: ReadonlySet<string>;
-}): Promise<{ reports?: HandoverReport[]; error?: string }> {
+}): Promise<{ reports?: HandoverReport[]; queuedOffline?: boolean; error?: string }> {
   const {
     routineInput,
     escalatedInput,
@@ -986,6 +1028,19 @@ export async function saveRoutineEscalationFirebase(params: {
     optimisticReports.push(routineCreate.optimisticReport, escCreate.optimisticReport);
   }
 
+  if (isDeviceOffline()) {
+    const queued = enqueueMsEscalationLocal({
+      routineInput,
+      escalatedInput,
+      user,
+      editingReport,
+      existingEscalatedReport,
+      optimisticReports,
+    });
+    if (!queued.ok) return { error: queued.error };
+    return { reports: queued.reports, queuedOffline: true };
+  }
+
   try {
     const activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [
@@ -1003,6 +1058,18 @@ export async function saveRoutineEscalationFirebase(params: {
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
   } catch (err) {
+    if (isNetworkLikeError(err)) {
+      const queued = enqueueMsEscalationLocal({
+        routineInput,
+        escalatedInput,
+        user,
+        editingReport,
+        existingEscalatedReport,
+        optimisticReports,
+      });
+      if (!queued.ok) return { error: queued.error };
+      return { reports: queued.reports, queuedOffline: true };
+    }
     try {
       handleFirestoreError(err, OperationType.WRITE, 'handover_reports');
     } catch (thrown) {
@@ -1015,7 +1082,10 @@ export async function saveRoutineEscalationFirebase(params: {
     }
   }
 
-  return { reports: optimisticReports };
+  return {
+    reports: optimisticReports.map((rep) => ({ ...rep, syncStatus: 'synced' })),
+    queuedOffline: false,
+  };
 }
 
 export interface BatchReleaseSummary {

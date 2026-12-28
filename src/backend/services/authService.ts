@@ -163,7 +163,11 @@ export async function ensureFirebaseUserProfile(
       email: String(snapData.email || userEmail),
       fullName: String(snapData.fullName || fallbackName),
       role: effectiveRole,
-      canEditAll: Boolean(snapData.canEditAll) || isPrimaryAdmin || effectiveRole !== 'pengawas',
+      canEditAll:
+        Boolean(snapData.canEditAll) ||
+        isPrimaryAdmin ||
+        effectiveRole === 'admin' ||
+        effectiveRole === 'supervisor',
       approvalStatus,
       photoURL: effectivePhotoUrl,
     };

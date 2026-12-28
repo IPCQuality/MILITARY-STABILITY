@@ -326,7 +326,7 @@ test('canEditReport menerapkan otorisasi pembuat vs supervisor', () => {
   assert.equal(canEditReport(sampleReports[0], shift1User), true);
   assert.equal(canEditReport(sampleReports[1], shift1User), false);
   assert.equal(canEditReport(sampleReports[1], supervisor), true);
-  assert.equal(normalizeUserRole('operator'), 'pengawas');
+  assert.equal(normalizeUserRole('operator'), 'operator');
   assert.equal(normalizeUserRole('pengawas'), 'pengawas');
   assert.equal(normalizeUserRole('supervisor'), 'supervisor');
   assert.equal(normalizeUserRole('admin'), 'admin');
@@ -897,7 +897,7 @@ test('extractOAuthErrorFromUrl, mapAuthErrorMessage, dan default role pengawas b
 
   assert.equal(normalizeUserRole(undefined), 'pengawas');
   assert.equal(normalizeUserRole(''), 'pengawas');
-  assert.equal(normalizeUserRole('operator'), 'pengawas');
+  assert.equal(normalizeUserRole('operator'), 'operator');
   assert.equal(normalizeUserRole('supervisor'), 'supervisor');
   assert.equal(normalizeUserRole('admin'), 'admin');
 });
