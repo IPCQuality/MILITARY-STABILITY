@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   DatabaseZap,
   Download,
@@ -11,24 +12,33 @@ import {
 } from 'lucide-react';
 import type { UserProfile } from '../../shared/types/handover';
 import {
+  buildPressTestPhotoTargets,
+} from '../../backend/services/backupService';
+import {
   connectAdminGoogleDriveFirebase,
-  deleteMonthlyPressTestsAfterBackup,
+  deleteMonthlyPressTestPhotosAfterBackup,
   executeMonthlyDriveBackup,
   executeMonthlyOfflineBackup,
   getDriveConnectedEmail,
   hasDriveConnection,
   loadMonthlyBackupHistory,
   loadMonthlyBackupPreview,
+  loadMonthlyPressTestPhotoTargets,
   markEmptyMonthBackupComplete,
   type MonthlyBackupPreview,
   type MonthlyBackupProgress,
+  type PressTestPhotoTarget,
 } from '../../backend/services';
 import {
   buildMonthlyBackupFilenames,
   evaluateBackupMenuUnlock,
+  formatMonthShift3ReadyLabel,
+  getJakartaCalendarParts,
   getMonthDateRange,
   getRecentMonthOptions,
   isBackupMonthUnlockedForUser,
+  isMonthOperationalComplete,
+  shiftYearMonth,
   type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
 import { canAccessBackup } from '../../domain/pressTest/pressTestLogic';
@@ -41,13 +51,15 @@ interface BackupViewProps {
   onHistoryChanged?: () => void;
 }
 
-interface PendingDeletePrompt {
+interface PendingDeletePhotoPrompt {
   yearMonth: string;
   monthLabel: string;
   methodLabel: string;
   downloadedFilename?: string;
   folderUrl?: string;
-  recordIds: string[];
+  photoCount: number;
+  photoTargets: PressTestPhotoTarget[];
+  isFollowUp?: boolean;
 }
 
 export function BackupView({
@@ -92,10 +104,15 @@ export function BackupView({
     folderUrl?: string;
   } | null>(null);
 
-  const [deletePrompt, setDeletePrompt] = useState<PendingDeletePrompt | null>(
-    null
-  );
-  const [deletingPressTests, setDeletingPressTests] = useState(false);
+  const [deletePrompt, setDeletePrompt] =
+    useState<PendingDeletePhotoPrompt | null>(null);
+  const [deletingPhotos, setDeletingPhotos] = useState(false);
+  const [loadingPhotoTargetsMonth, setLoadingPhotoTargetsMonth] = useState<
+    string | null
+  >(null);
+  const [earlyBackupConfirm, setEarlyBackupConfirm] = useState<
+    'offline' | 'gdrive' | null
+  >(null);
 
   useEffect(() => {
     if (initialMonth) {
@@ -127,6 +144,12 @@ export function BackupView({
           });
           if (evalResult.reminder) {
             setSelectedMonth(evalResult.reminder.yearMonth);
+          } else {
+            const { yearMonth: nowYm } = getJakartaCalendarParts();
+            const prevYm = shiftYearMonth(nowYm, -1);
+            if (!isMonthOperationalComplete(prevYm) && !res.entries[prevYm]) {
+              setSelectedMonth(prevYm);
+            }
           }
           setHasAppliedInitialMonth(true);
         }
@@ -142,15 +165,6 @@ export function BackupView({
     [history]
   );
 
-  const unlockEval = useMemo(
-    () =>
-      evaluateBackupMenuUnlock({
-        isAdmin,
-        backedUpMonths: backedUpSet,
-      }),
-    [isAdmin, backedUpSet]
-  );
-
   const isMonthUnlocked = useMemo(
     () =>
       isBackupMonthUnlockedForUser({
@@ -159,6 +173,15 @@ export function BackupView({
         backedUpMonths: backedUpSet,
       }),
     [selectedMonth, isAdmin, backedUpSet]
+  );
+
+  const selectedReadyLabel = useMemo(
+    () => formatMonthShift3ReadyLabel(selectedMonth),
+    [selectedMonth]
+  );
+  const isSelectedMonthComplete = useMemo(
+    () => isMonthOperationalComplete(selectedMonth),
+    [selectedMonth]
   );
 
   const selectedRange = useMemo(
@@ -256,6 +279,31 @@ export function BackupView({
     }));
   }
 
+  function requestOfflineDownloadBackup() {
+    if (!isMonthUnlocked || !canBackup || runningBackup) return;
+    if (isAdmin && !isSelectedMonthComplete) {
+      setEarlyBackupConfirm('offline');
+      return;
+    }
+    void handleOfflineDownloadBackup();
+  }
+
+  function requestDriveUploadBackup() {
+    if (!isAdmin || runningBackup) return;
+    if (!hasDriveConnection()) {
+      setStatusMsg({
+        ok: false,
+        text: 'Hubungkan akun Google Drive Admin terlebih dahulu.',
+      });
+      return;
+    }
+    if (!isSelectedMonthComplete) {
+      setEarlyBackupConfirm('gdrive');
+      return;
+    }
+    void handleDriveUploadBackup();
+  }
+
   async function handleOfflineDownloadBackup() {
     if (!isMonthUnlocked || !canBackup) return;
     setStatusMsg(null);
@@ -294,18 +342,20 @@ export function BackupView({
       setHistory(nextHistory);
       onHistoryChanged?.();
 
+      const actualPhotos = res.photoCount ?? res.entry.photoCount;
       setStatusMsg({
         ok: true,
-        text: `File ${res.downloadedFilename || targetFilenames.offlineZipFilename} berhasil diunduh (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${res.entry.photoCount} foto).`,
+        text: `File ${res.downloadedFilename || targetFilenames.offlineZipFilename} berhasil diunduh (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${actualPhotos} foto).`,
       });
 
-      if (res.pressTestRecordIds.length > 0) {
+      if (res.photoTargets && res.photoTargets.length > 0 && actualPhotos > 0) {
         setDeletePrompt({
           yearMonth: res.entry.yearMonth,
           monthLabel: selectedRange.label,
           methodLabel: 'Download Offline (PC)',
           downloadedFilename: res.downloadedFilename,
-          recordIds: res.pressTestRecordIds,
+          photoCount: actualPhotos,
+          photoTargets: res.photoTargets,
         });
       }
     } finally {
@@ -362,19 +412,21 @@ export function BackupView({
       setHistory(nextHistory);
       onHistoryChanged?.();
 
+      const actualPhotos = res.photoCount ?? res.entry.photoCount;
       setStatusMsg({
         ok: true,
-        text: `Backup ${selectedRange.label} berhasil diunggah ke Google Drive (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${res.entry.photoCount} foto).`,
+        text: `Backup ${selectedRange.label} berhasil diunggah ke Google Drive (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${actualPhotos} foto).`,
         folderUrl: res.entry.folderUrl,
       });
 
-      if (res.pressTestRecordIds.length > 0) {
+      if (res.photoTargets && res.photoTargets.length > 0 && actualPhotos > 0) {
         setDeletePrompt({
           yearMonth: res.entry.yearMonth,
           monthLabel: selectedRange.label,
           methodLabel: 'Google Drive',
           folderUrl: res.entry.folderUrl,
-          recordIds: res.pressTestRecordIds,
+          photoCount: actualPhotos,
+          photoTargets: res.photoTargets,
         });
       }
     } finally {
@@ -413,13 +465,71 @@ export function BackupView({
     }
   }
 
-  async function handleConfirmDeletePressTests() {
-    if (!deletePrompt || deletingPressTests) return;
-    setDeletingPressTests(true);
+  async function handleOpenFollowUpDeletePhotos(entry: MonthlyBackupEntry) {
+    if (!canDeletePressTest || deletingPhotos || loadingPhotoTargetsMonth) return;
+    setStatusMsg(null);
+    const label = getMonthDateRange(entry.yearMonth).label;
+    const cachedPreview = previewsByMonth[entry.yearMonth];
+
+    if (cachedPreview) {
+      const targets = buildPressTestPhotoTargets(cachedPreview.pressTestRecords);
+      const totalPhotos = targets.reduce((sum, t) => sum + t.photoCount, 0);
+      if (totalPhotos === 0) {
+        setStatusMsg({
+          ok: true,
+          text: `Tidak ada foto Press-Test yang tersisa di Firebase untuk bulan ${label}.`,
+        });
+        return;
+      }
+      setDeletePrompt({
+        yearMonth: entry.yearMonth,
+        monthLabel: label,
+        methodLabel:
+          entry.backupMethod === 'offline' ? 'Download Offline (PC)' : 'Google Drive',
+        folderUrl: entry.folderUrl,
+        photoCount: totalPhotos,
+        photoTargets: targets,
+        isFollowUp: true,
+      });
+      return;
+    }
+
+    setLoadingPhotoTargetsMonth(entry.yearMonth);
     try {
-      const res = await deleteMonthlyPressTestsAfterBackup({
+      const res = await loadMonthlyPressTestPhotoTargets(entry.yearMonth);
+      if (res.error) {
+        setStatusMsg({ ok: false, text: res.error });
+        return;
+      }
+      if (res.totalPhotos === 0 || res.targets.length === 0) {
+        setStatusMsg({
+          ok: true,
+          text: `Tidak ada foto Press-Test yang tersisa di Firebase untuk bulan ${label}.`,
+        });
+        return;
+      }
+      setDeletePrompt({
+        yearMonth: entry.yearMonth,
+        monthLabel: label,
+        methodLabel:
+          entry.backupMethod === 'offline' ? 'Download Offline (PC)' : 'Google Drive',
+        folderUrl: entry.folderUrl,
+        photoCount: res.totalPhotos,
+        photoTargets: res.targets,
+        isFollowUp: true,
+      });
+    } finally {
+      setLoadingPhotoTargetsMonth(null);
+    }
+  }
+
+  async function handleConfirmDeletePhotos() {
+    if (!deletePrompt || deletingPhotos) return;
+    setDeletingPhotos(true);
+    try {
+      const res = await deleteMonthlyPressTestPhotosAfterBackup({
         yearMonth: deletePrompt.yearMonth,
-        recordIds: deletePrompt.recordIds,
+        photoTargets: deletePrompt.photoTargets,
         actorUser: currentUser,
         existingHistory: history,
       });
@@ -428,7 +538,7 @@ export function BackupView({
           ok: false,
           text:
             res.error ||
-            'Gagal menghapus data Press-Test bulan tersebut di Firebase.',
+            'Gagal menghapus foto Press-Test bulan tersebut di Firebase.',
         });
         setDeletePrompt(null);
         return;
@@ -439,6 +549,7 @@ export function BackupView({
           [res.entry!.yearMonth]: res.entry!,
         }));
       }
+      // Pertahankan seluruh dokumen Press-Test di preview, hanya kosongkan lampiran foto
       setPreviewsByMonth((prev) => {
         const existing = prev[deletePrompt.yearMonth];
         if (!existing) return prev;
@@ -446,7 +557,13 @@ export function BackupView({
           ...prev,
           [deletePrompt.yearMonth]: {
             ...existing,
-            pressTestRecords: [],
+            pressTestRecords: existing.pressTestRecords.map((rec) => ({
+              ...rec,
+              leaks: rec.leaks.map((item) => ({
+                leakType: item.leakType,
+                lineNozzle: item.lineNozzle,
+              })),
+            })),
             photoCount: 0,
           },
         };
@@ -454,20 +571,20 @@ export function BackupView({
       onHistoryChanged?.();
       setStatusMsg({
         ok: true,
-        text: `Backup selesai dan ${res.deletedCount} data Press-Test bulan ${deletePrompt.monthLabel} telah dihapus dari Firebase.`,
+        text: `${res.deletedPhotoCount} foto Press-Test bulan ${deletePrompt.monthLabel} telah dihapus dari Firebase. Seluruh data laporan tetap aman.`,
         folderUrl: deletePrompt.folderUrl,
       });
       setDeletePrompt(null);
     } finally {
-      setDeletingPressTests(false);
+      setDeletingPhotos(false);
     }
   }
 
-  function handleKeepPressTests() {
+  function handleKeepPhotos() {
     if (!deletePrompt) return;
     setStatusMsg((prev) => ({
       ok: true,
-      text: `${prev?.text ? `${prev.text} ` : ''}Data Press-Test bulan ${deletePrompt.monthLabel} dibiarkan tersimpan di Firebase.`,
+      text: `${prev?.text ? `${prev.text} ` : ''}Foto Press-Test bulan ${deletePrompt.monthLabel} dibiarkan tersimpan di Firebase. Anda dapat menghapusnya nanti dari Riwayat Backup.`,
       folderUrl: deletePrompt.folderUrl ?? prev?.folderUrl,
     }));
     setDeletePrompt(null);
@@ -510,7 +627,9 @@ export function BackupView({
                     : 'Google Drive'}
                 </span>
               ) : !isMonthUnlocked && !isAdmin ? (
-                `Terkunci hingga ${unlockEval.unlockDateLabel}`
+                `Terkunci s/d ${selectedReadyLabel}`
+              ) : !isSelectedMonthComplete ? (
+                `Shift 3 tutup ${selectedReadyLabel}`
               ) : (
                 'Siap di-backup'
               )}
@@ -576,7 +695,19 @@ export function BackupView({
             className="rounded-xl border border-line bg-subtle px-3.5 py-2.5 flex items-center gap-2 text-xs text-ink-muted"
           >
             <Lock className="w-4 h-4 text-ink-subtle shrink-0" />
-            <span>Terkunci hingga {unlockEval.unlockDateLabel}</span>
+            <span>
+              Terkunci hingga Shift 3 tgl {selectedRange.daysInMonth} selesai ({selectedReadyLabel})
+            </span>
+          </div>
+        )}
+
+        {isAdmin && !isSelectedMonthComplete && !selectedMonthEntry && canBackup && (
+          <div
+            role="status"
+            data-testid="backup-shift3-incomplete-notice"
+            className="rounded-xl border border-[#EED29F] dark:border-[#4A3A20] bg-[#FDF5E6] dark:bg-[#271F12] px-3.5 py-2.5 text-xs text-[#8A5311] dark:text-[#F0C67F]"
+          >
+            Shift 3 akhir bulan {selectedRange.label} belum selesai ({selectedReadyLabel}).
           </div>
         )}
 
@@ -687,7 +818,7 @@ export function BackupView({
                 <button
                   type="button"
                   disabled={actionsDisabled}
-                  onClick={() => void handleOfflineDownloadBackup()}
+                  onClick={requestOfflineDownloadBackup}
                   data-testid="backup-offline-download-btn"
                   className="min-h-[44px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm shadow-accent/20 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                 >
@@ -698,7 +829,7 @@ export function BackupView({
                 <button
                   type="button"
                   disabled={actionsDisabled}
-                  onClick={() => void handleDriveUploadBackup()}
+                  onClick={requestDriveUploadBackup}
                   data-testid="backup-gdrive-upload-btn"
                   className="min-h-[44px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover disabled:opacity-45 disabled:cursor-not-allowed text-ink text-xs sm:text-sm font-semibold active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                 >
@@ -724,7 +855,7 @@ export function BackupView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  disabled={!canBackup || loadingPreview || runningBackup}
+                  disabled={!canBackup || !isMonthUnlocked || loadingPreview || runningBackup}
                   onClick={() => void handleCheckMonthCount()}
                   data-testid="backup-check-preview-btn"
                   className="min-h-[44px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover disabled:opacity-50 text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
@@ -746,7 +877,7 @@ export function BackupView({
                 <button
                   type="button"
                   disabled={actionsDisabled}
-                  onClick={() => void handleOfflineDownloadBackup()}
+                  onClick={requestOfflineDownloadBackup}
                   data-testid="backup-offline-download-btn"
                   className="min-h-[44px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm shadow-accent/20 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
                 >
@@ -791,10 +922,35 @@ export function BackupView({
               const label = getMonthDateRange(entry.yearMonth).label;
               const methodText =
                 entry.backupMethod === 'offline' ? 'Offline PC' : 'Google Drive';
+              const deletedPhotos = entry.deletedPhotoCount ?? 0;
+              const legacyDeletedDocs = entry.deletedPressTestCount ?? 0;
+              const hasUndeletedPhotos =
+                entry.photoCount > 0 &&
+                deletedPhotos < entry.photoCount &&
+                legacyDeletedDocs === 0;
+              const isLoadingTargets =
+                loadingPhotoTargetsMonth === entry.yearMonth;
+
+              let photoStatusText = 'Tanpa foto Press-Test';
+              let photoStatusClass = 'text-ink-subtle';
+              if (legacyDeletedDocs > 0 && deletedPhotos === 0) {
+                photoStatusText = `Data Press-Test lama sudah dihapus (${legacyDeletedDocs})`;
+                photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
+              } else if (entry.photoCount > 0 && deletedPhotos >= entry.photoCount) {
+                photoStatusText = `Foto sudah dihapus (${deletedPhotos}/${entry.photoCount})`;
+                photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
+              } else if (entry.photoCount > 0 && deletedPhotos > 0) {
+                photoStatusText = `Foto dihapus sebagian (${deletedPhotos}/${entry.photoCount})`;
+                photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
+              } else if (entry.photoCount > 0) {
+                photoStatusText = `Foto masih tersimpan di Firebase (${entry.photoCount})`;
+                photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
+              }
+
               return (
                 <div
                   key={entry.yearMonth}
-                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                 >
                   <div className="min-w-0 space-y-0.5">
                     <p className="text-xs sm:text-sm font-semibold text-ink flex items-center gap-1.5">
@@ -809,25 +965,45 @@ export function BackupView({
                     </p>
                     <p className="text-xs text-ink-muted tabular-nums">
                       {entry.msReportCount} M&amp;S · {entry.pressTestRecordCount}{' '}
-                      Press-Test ({entry.photoCount} foto) ·{' '}
-                      {entry.deletedPressTestCount} dihapus
+                      Press-Test ({entry.photoCount} foto)
+                    </p>
+                    <p className={`text-xs font-semibold tabular-nums ${photoStatusClass}`}>
+                      {photoStatusText}
                     </p>
                     <p className="text-[11px] text-ink-subtle truncate">
                       {formatDateTimeId(entry.backedUpAt)} ·{' '}
                       {entry.backedUpByName || entry.backedUpByEmail}
                     </p>
                   </div>
-                  {entry.folderUrl && (
-                    <a
-                      href={entry.folderUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[34px] px-3 rounded-lg border border-line-strong bg-subtle hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5 shrink-0 self-start sm:self-center"
-                    >
-                      <span>Buka Drive</span>
-                      <ExternalLink className="w-3.5 h-3.5 text-accent-text" />
-                    </a>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                    {canDeletePressTest && hasUndeletedPhotos && (
+                      <button
+                        type="button"
+                        disabled={deletingPhotos || Boolean(loadingPhotoTargetsMonth)}
+                        onClick={() => void handleOpenFollowUpDeletePhotos(entry)}
+                        data-testid={`history-delete-photos-${entry.yearMonth}`}
+                        className="min-h-[34px] px-3 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center gap-1.5"
+                      >
+                        {isLoadingTargets ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>Hapus Foto</span>
+                      </button>
+                    )}
+                    {entry.folderUrl && (
+                      <a
+                        href={entry.folderUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[34px] px-3 rounded-lg border border-line-strong bg-subtle hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5"
+                      >
+                        <span>Buka Drive</span>
+                        <ExternalLink className="w-3.5 h-3.5 text-accent-text" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -835,7 +1011,65 @@ export function BackupView({
         )}
       </section>
 
-      {/* Post-Backup Delete Press-Test Confirmation Modal */}
+      {/* Early Backup Confirmation Modal (Admin before Shift 3 completes) */}
+      {earlyBackupConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="early-backup-confirm-title"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl space-y-4 animate-modal-up">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3
+                  id="early-backup-confirm-title"
+                  className="font-display text-base font-bold text-ink"
+                >
+                  Shift 3 Akhir Bulan Belum Selesai
+                </h3>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Bulan {selectedRange.label} baru lengkap setelah Shift 3 tgl{' '}
+                  {selectedRange.daysInMonth} selesai ({selectedReadyLabel}). Input yang masuk
+                  setelah backup ini tidak akan ikut di file arsip sekarang.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setEarlyBackupConfirm(null)}
+                data-testid="early-backup-cancel-btn"
+                className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs sm:text-sm font-semibold text-ink"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const mode = earlyBackupConfirm;
+                  setEarlyBackupConfirm(null);
+                  if (mode === 'offline') {
+                    void handleOfflineDownloadBackup();
+                  } else {
+                    void handleDriveUploadBackup();
+                  }
+                }}
+                data-testid="early-backup-confirm-btn"
+                className="min-h-[40px] px-4 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold shadow-sm"
+              >
+                Ya, Tetap Backup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Post-Backup / Follow-Up Delete Press-Test Photos Modal */}
       {deletePrompt && (
         <div
           role="dialog"
@@ -853,20 +1087,24 @@ export function BackupView({
                   id="post-backup-delete-title"
                   className="font-display text-base font-bold text-ink"
                 >
-                  Backup Selesai — Hapus Data Press-Test?
+                  {deletePrompt.isFollowUp
+                    ? `Hapus Foto Press-Test ${deletePrompt.monthLabel}?`
+                    : 'Backup Selesai — Hapus Foto Press-Test?'}
                 </h3>
                 <p className="text-xs text-ink-muted leading-relaxed">
-                  Backup {deletePrompt.monthLabel} melalui {deletePrompt.methodLabel}{' '}
-                  telah selesai.{' '}
+                  {deletePrompt.isFollowUp
+                    ? `Backup ${deletePrompt.monthLabel} (${deletePrompt.methodLabel}) sudah tercatat.`
+                    : `Backup ${deletePrompt.monthLabel} melalui ${deletePrompt.methodLabel} telah selesai.`}{' '}
                   {canDeletePressTest
-                    ? `Apakah Anda ingin menghapus ${deletePrompt.recordIds.length} data Press-Test bulan ini dari Firebase atau membiarkannya tetap tersimpan?`
-                    : `${deletePrompt.recordIds.length} data Press-Test di Firebase dibiarkan tersimpan (penghapusan hanya untuk Supervisor atau Admin).`}
+                    ? `Apakah Anda ingin menghapus ${deletePrompt.photoCount} foto bukti Press-Test bulan ini dari Firebase atau membiarkannya tetap tersimpan?`
+                    : `${deletePrompt.photoCount} foto bukti Press-Test di Firebase dibiarkan tersimpan (penghapusan hanya untuk Supervisor atau Admin).`}
                 </p>
               </div>
             </div>
 
             <div className="rounded-xl bg-subtle border border-line p-3 text-xs text-ink-muted leading-relaxed">
-              Data Military &amp; Stability tidak terpengaruh dan tetap aman di Firebase.
+              Seluruh data laporan Press-Test dan Military &amp; Stability tetap aman
+              tersimpan di Firebase. Hanya lampiran foto bukti yang dihapus.
             </div>
 
             <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 pt-1">
@@ -874,8 +1112,8 @@ export function BackupView({
                 <>
                   <button
                     type="button"
-                    disabled={deletingPressTests}
-                    onClick={handleKeepPressTests}
+                    disabled={deletingPhotos}
+                    onClick={handleKeepPhotos}
                     data-testid="post-backup-keep-btn"
                     className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover disabled:opacity-50 text-xs sm:text-sm font-semibold text-ink"
                   >
@@ -883,25 +1121,25 @@ export function BackupView({
                   </button>
                   <button
                     type="button"
-                    disabled={deletingPressTests}
-                    onClick={() => void handleConfirmDeletePressTests()}
+                    disabled={deletingPhotos}
+                    onClick={() => void handleConfirmDeletePhotos()}
                     data-testid="post-backup-delete-btn"
                     className="min-h-[40px] px-4 rounded-xl bg-[#9F2433] hover:bg-[#821B28] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-sm"
                   >
-                    {deletingPressTests && (
+                    {deletingPhotos && (
                       <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                     )}
                     <span>
-                      {deletingPressTests
+                      {deletingPhotos
                         ? 'Menghapus...'
-                        : 'Ya, Hapus Data Bulan Ini'}
+                        : 'Ya, Hapus Foto Bulan Ini'}
                     </span>
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
-                  onClick={handleKeepPressTests}
+                  onClick={handleKeepPhotos}
                   data-testid="post-backup-keep-btn"
                   className="min-h-[40px] px-4 rounded-xl bg-accent hover:bg-accent-hover text-white text-xs sm:text-sm font-semibold"
                 >

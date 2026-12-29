@@ -103,7 +103,7 @@ export {
 } from './googleDriveService';
 
 export {
-  deleteMonthlyPressTestsAfterBackup,
+  deleteMonthlyPressTestPhotosAfterBackup,
   executeMonthlyDriveBackup,
   executeMonthlyOfflineBackup,
   loadFullMonthPressTestsForBackup,
@@ -111,8 +111,10 @@ export {
   loadMonthlyBackupHistory,
   loadMonthlyBackupHistoryAdmin,
   loadMonthlyBackupPreview,
+  loadMonthlyPressTestPhotoTargets,
   markEmptyMonthBackupComplete,
   type MonthlyBackupExecutionResult,
   type MonthlyBackupPreview,
   type MonthlyBackupProgress,
+  type PressTestPhotoTarget,
 } from './backupService';

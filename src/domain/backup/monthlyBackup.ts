@@ -45,6 +45,7 @@ export interface MonthlyBackupEntry {
   msReportCount: number;
   pressTestRecordCount: number;
   photoCount: number;
+  deletedPhotoCount?: number;
   deletedPressTestCount: number;
 }
 
@@ -57,8 +58,9 @@ export interface MonthlyBackupReminder {
 
 export interface BackupUnlockEvaluation {
   unlocked: boolean;
-  reason: 'admin' | 'due_end_of_month' | 'due_new_month' | 'locked';
+  reason: 'admin' | 'due_new_month' | 'locked';
   reminder: MonthlyBackupReminder | null;
+  monthEndDateLabel: string;
   unlockDateLabel: string;
 }
 
@@ -148,39 +150,67 @@ export function getRecentMonthOptions(
   return items;
 }
 
+const SHIFT_3_WEEKDAY_END_HOUR_WIB = 6;
+const SHIFT_3_INPUT_GRACE_HOURS = 4; // Sesuai SHIFT_INPUT_GRACE_HOURS (06:00 + 4 jam = 10:00 WIB)
+
+export function getMonthShift3CutoffUtcMs(yearMonth: string): number {
+  const { year, month, daysInMonth } = getMonthDateRange(yearMonth);
+  const lastDayUtc = new Date(Date.UTC(year, month - 1, daysInMonth));
+  const lastDayOfWeek = lastDayUtc.getUTCDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+
+  let readyHourWib = 0;
+  if (lastDayOfWeek >= 1 && lastDayOfWeek <= 5) {
+    // Senin–Jumat: Shift 3 terakhir berakhir 06:00 WIB tanggal 1 + 4 jam masa input = 10:00 WIB
+    readyHourWib = SHIFT_3_WEEKDAY_END_HOUR_WIB + SHIFT_3_INPUT_GRACE_HOURS;
+  } else if (lastDayOfWeek === 6) {
+    // Sabtu: Shift 3 berakhir 21:00 WIB + 4 jam masa input = 01:00 WIB tanggal 1 bulan berikutnya
+    readyHourWib = 1;
+  } else {
+    // Minggu: Libur operasional (Shift 3 Sabtu sudah tutup), bulan selesai di pergantian tanggal 1 00:00 WIB
+    readyHourWib = 0;
+  }
+
+  return Date.UTC(year, month - 1, daysInMonth + 1, readyHourWib - 7, 0, 0, 0);
+}
+
+export function isMonthOperationalComplete(
+  yearMonth: string,
+  now: Date = new Date()
+): boolean {
+  return now.getTime() >= getMonthShift3CutoffUtcMs(yearMonth);
+}
+
+export function formatMonthShift3ReadyLabel(yearMonth: string): string {
+  const cutoffMs = getMonthShift3CutoffUtcMs(yearMonth);
+  const wib = new Date(cutoffMs + 7 * 60 * 60 * 1000);
+  const day = wib.getUTCDate();
+  const shortMonth = INDONESIAN_MONTHS[wib.getUTCMonth()]?.slice(0, 3) ?? '';
+  const hh = String(wib.getUTCHours()).padStart(2, '0');
+  const mm = String(wib.getUTCMinutes()).padStart(2, '0');
+  return `${day} ${shortMonth}, ${hh}:${mm} WIB`.trim();
+}
+
 export function getEndOfMonthBackupReminder(params: {
   now?: Date;
   backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
 }): MonthlyBackupReminder | null {
   const now = params.now ?? new Date();
-  const { day, daysInMonth, yearMonth: currentYm } = getJakartaCalendarParts(now);
+  const { yearMonth: currentYm } = getJakartaCalendarParts(now);
   const hasMonth = (ym: string) =>
     params.backedUpMonths instanceof Map || params.backedUpMonths instanceof Set
       ? params.backedUpMonths.has(ym)
       : false;
 
-  // Awal bulan baru (tanggal 1..10): ingatkan bulan lalu jika belum di-backup
-  if (day <= 10) {
-    const prevYm = shiftYearMonth(currentYm, -1);
-    if (!hasMonth(prevYm)) {
-      const range = getMonthDateRange(prevYm);
-      return {
-        yearMonth: prevYm,
-        label: range.label,
-        reason: 'new_month',
-        isCurrentMonth: false,
-      };
-    }
-  }
-
-  // Akhir bulan (2 hari terakhir bulan berjalan): ingatkan bulan berjalan jika belum di-backup
-  if (day >= daysInMonth - 1 && !hasMonth(currentYm)) {
-    const range = getMonthDateRange(currentYm);
+  // Bulan lalu dibuka/diingatkan SETELAH Shift 3 hari terakhir bulan tsb selesai + masa inputnya,
+  // dan tetap terbuka tanpa batas tanggal 10 sampai bulan tersebut benar-benar tercatat selesai di-backup.
+  const prevYm = shiftYearMonth(currentYm, -1);
+  if (isMonthOperationalComplete(prevYm, now) && !hasMonth(prevYm)) {
+    const range = getMonthDateRange(prevYm);
     return {
-      yearMonth: currentYm,
+      yearMonth: prevYm,
       label: range.label,
-      reason: 'end_of_month',
-      isCurrentMonth: true,
+      reason: 'new_month',
+      isCurrentMonth: false,
     };
   }
 
@@ -188,8 +218,9 @@ export function getEndOfMonthBackupReminder(params: {
 }
 
 export function isBackupDueWindowActive(now: Date = new Date()): boolean {
-  const { day, daysInMonth } = getJakartaCalendarParts(now);
-  return day <= 10 || day >= daysInMonth - 1;
+  const { yearMonth: currentYm } = getJakartaCalendarParts(now);
+  const prevYm = shiftYearMonth(currentYm, -1);
+  return isMonthOperationalComplete(prevYm, now);
 }
 
 export function sanitizeFileToken(raw: string, fallback = 'NA'): string {
@@ -341,10 +372,20 @@ export function evaluateBackupMenuUnlock(params: {
   now?: Date;
 }): BackupUnlockEvaluation {
   const now = params.now ?? new Date();
-  const { month, daysInMonth } = getJakartaCalendarParts(now);
-  const unlockDay = Math.max(1, daysInMonth - 1);
-  const shortMonth = INDONESIAN_MONTHS[month - 1]?.slice(0, 3) ?? '';
-  const unlockDateLabel = `${unlockDay} ${shortMonth}`.trim();
+  const { yearMonth: currentYm } = getJakartaCalendarParts(now);
+  const prevYm = shiftYearMonth(currentYm, -1);
+  const hasPrevBackup =
+    params.backedUpMonths instanceof Map || params.backedUpMonths instanceof Set
+      ? params.backedUpMonths.has(prevYm)
+      : false;
+  const displayTargetYm =
+    !isMonthOperationalComplete(prevYm, now) && !hasPrevBackup
+      ? prevYm
+      : currentYm;
+  const targetRange = getMonthDateRange(displayTargetYm);
+  const shortMonth = INDONESIAN_MONTHS[targetRange.month - 1]?.slice(0, 3) ?? '';
+  const monthEndDateLabel = `${targetRange.daysInMonth} ${shortMonth}`.trim();
+  const unlockDateLabel = formatMonthShift3ReadyLabel(displayTargetYm);
 
   const reminder = getEndOfMonthBackupReminder({
     now,
@@ -356,6 +397,7 @@ export function evaluateBackupMenuUnlock(params: {
       unlocked: true,
       reason: 'admin',
       reminder,
+      monthEndDateLabel,
       unlockDateLabel,
     };
   }
@@ -363,11 +405,9 @@ export function evaluateBackupMenuUnlock(params: {
   if (reminder) {
     return {
       unlocked: true,
-      reason:
-        reminder.reason === 'end_of_month'
-          ? 'due_end_of_month'
-          : 'due_new_month',
+      reason: 'due_new_month',
       reminder,
+      monthEndDateLabel,
       unlockDateLabel,
     };
   }
@@ -376,6 +416,7 @@ export function evaluateBackupMenuUnlock(params: {
     unlocked: false,
     reason: 'locked',
     reminder: null,
+    monthEndDateLabel,
     unlockDateLabel,
   };
 }

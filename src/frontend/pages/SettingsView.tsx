@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import {
   ChevronRight,
-  LayoutGrid,
+  Home,
   LogOut,
   RefreshCw,
 } from 'lucide-react';
@@ -190,24 +190,24 @@ export function SettingsView({
         onMachinesChanged={onMachinesChanged}
       />
 
-      {/* Tombol Ganti Aplikasi (Admin, Supervisor, Pengawas) */}
+      {/* Tombol HOME (khusus mobile; di desktop tersedia di sidebar & header) */}
       {onSwitchToSelector && (
         <button
           type="button"
           onClick={onSwitchToSelector}
           data-testid="ms-switch-app-btn"
-          className="w-full rounded-2xl border border-line bg-surface hover:bg-hover shadow-xs dark:shadow-black/25 hover:border-line-strong px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
+          className="md:hidden w-full rounded-2xl border border-line bg-surface hover:bg-hover shadow-xs dark:shadow-black/25 hover:border-line-strong px-4 py-3.5 flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99]"
         >
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-accent-soft border border-accent-border shadow-xs dark:shadow-black/25 text-accent-text flex items-center justify-center shrink-0">
-              <LayoutGrid className="w-5 h-5" />
+              <Home className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">
-                Ganti Aplikasi
+                HOME
               </p>
               <p className="text-xs text-ink-muted mt-0.5 truncate">
-                Kembali ke pilihan Military &amp; Stability / Press-Test
+                Kembali ke halaman HOME
               </p>
             </div>
           </div>

@@ -5,8 +5,8 @@ import {
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  Home,
   LayoutDashboard,
-  LayoutGrid,
   LogOut,
   Moon,
   Pencil,
@@ -495,8 +495,8 @@ export function PressTestApp({
               onClick={onSwitchToSelector}
               className="w-full h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink inline-flex items-center gap-2.5 transition-colors"
             >
-              <LayoutGrid className="w-4 h-4 text-accent-text" />
-              <span>Pilih Aplikasi</span>
+              <Home className="w-4 h-4 text-accent-text" />
+              <span>HOME</span>
             </button>
           )}
         </nav>
@@ -555,12 +555,12 @@ export function PressTestApp({
               <button
                 type="button"
                 onClick={onSwitchToSelector}
-                aria-label="Pilih Aplikasi"
-                title="Ganti Aplikasi"
+                aria-label="HOME"
+                title="HOME"
                 data-testid="pt-switch-app-btn"
-                className="md:hidden min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs inline-flex items-center justify-center transition-all active:scale-[0.96]"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs inline-flex items-center justify-center transition-all active:scale-[0.96]"
               >
-                <LayoutGrid className="w-4 h-4 text-accent-text" />
+                <Home className="w-4 h-4 text-accent-text" />
               </button>
             )}
             <button
@@ -1139,18 +1139,18 @@ export function PressTestApp({
                 <button
                   type="button"
                   onClick={onSwitchToSelector}
-                  className="w-full rounded-2xl border border-line bg-surface hover:bg-hover p-4 shadow-xs flex items-center justify-between gap-3 text-left transition-colors"
+                  className="md:hidden w-full rounded-2xl border border-line bg-surface hover:bg-hover p-4 shadow-xs flex items-center justify-between gap-3 text-left transition-colors"
                 >
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent-text inline-flex items-center justify-center">
-                      <LayoutGrid className="w-5 h-5" />
+                      <Home className="w-5 h-5" />
                     </div>
                     <div>
                       <p className="text-sm font-bold text-ink">
-                        Ganti Aplikasi
+                        HOME
                       </p>
                       <p className="text-xs text-ink-muted">
-                        Kembali ke halaman Pilih Aplikasi (Military &amp; Stability / Press-Test).
+                        Kembali ke halaman HOME
                       </p>
                     </div>
                   </div>

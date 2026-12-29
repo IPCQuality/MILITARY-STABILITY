@@ -11,11 +11,13 @@ import {
   decodeBase64DataUrl,
   evaluateBackupMenuUnlock,
   extractLeakPhotosFromPressTests,
+  formatMonthShift3ReadyLabel,
   getEndOfMonthBackupReminder,
   getMonthDateRange,
   getRecentMonthOptions,
   isBackupDueWindowActive,
   isBackupMonthUnlockedForUser,
+  isMonthOperationalComplete,
   shiftYearMonth,
 } from './monthlyBackup';
 import { computeCrc32, createZipArchive } from './zipArchive';
@@ -49,41 +51,65 @@ test('getMonthDateRange & shiftYearMonth menghitung rentang tanggal termasuk tah
   assert.equal(opts[3].isCurrentMonth, false);
 });
 
-test('getEndOfMonthBackupReminder memicu pengingat akhir bulan & awal bulan berikutnya secara akurat', () => {
-  // Tanggal 30 Desember WIB -> 2 hari terakhir Desember -> ingatkan 2026-12
-  const endMonthDue = getEndOfMonthBackupReminder({
-    now: new Date('2026-12-30T03:00:00.000Z'), // 10:00 WIB
-    backedUpMonths: new Set<string>(),
-  });
-  assert.deepEqual(endMonthDue, {
-    yearMonth: '2026-12',
-    label: 'Desember 2026',
-    reason: 'end_of_month',
-    isCurrentMonth: true,
-  });
+test('getEndOfMonthBackupReminder menunggu hingga Shift 3 tanggal terakhir selesai', () => {
+  // 31 Desember 2026 adalah Kamis -> Shift 3 berakhir 1 Jan 06:00 WIB + 4 jam grace = 1 Jan 10:00 WIB (03:00 UTC)
+  assert.equal(formatMonthShift3ReadyLabel('2026-12'), '1 Jan, 10:00 WIB');
 
-  // Jika 2026-12 sudah dibackup -> tidak ada pengingat
+  // 30 & 31 Desember WIB (dengan November sudah dibackup) -> Desember BELUM selesai karena Shift 3 tanggal 31 masih berjalan/belum dimulai
   assert.equal(
     getEndOfMonthBackupReminder({
-      now: new Date('2026-12-31T10:00:00.000Z'),
-      backedUpMonths: new Set(['2026-12']),
+      now: new Date('2026-12-30T03:00:00.000Z'),
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    null
+  );
+  assert.equal(
+    getEndOfMonthBackupReminder({
+      now: new Date('2026-12-31T16:00:00.000Z'), // 23:00 WIB (Shift 3 sedang berjalan)
+      backedUpMonths: new Set(['2026-11']),
     }),
     null
   );
 
-  // Awal bulan Januari (tgl 3) dan Desember belum dibackup -> ingatkan 2026-12
-  const newMonthOverdue = getEndOfMonthBackupReminder({
-    now: new Date('2027-01-03T02:00:00.000Z'),
-    backedUpMonths: new Set<string>(),
+  // 1 Januari 01:30 UTC (08:30 WIB) -> masih dalam masa input Shift 3 (s/d 10:00 WIB) -> belum dipicu
+  assert.equal(
+    isMonthOperationalComplete('2026-12', new Date('2027-01-01T01:30:00.000Z')),
+    false
+  );
+  assert.equal(
+    getEndOfMonthBackupReminder({
+      now: new Date('2027-01-01T01:30:00.000Z'),
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    null
+  );
+
+  // 1 Januari 03:00 UTC (10:00 WIB) -> Shift 3 + masa input Desember selesai -> ingatkan 2026-12
+  assert.equal(
+    isMonthOperationalComplete('2026-12', new Date('2027-01-01T03:00:00.000Z')),
+    true
+  );
+  const decOverdue = getEndOfMonthBackupReminder({
+    now: new Date('2027-01-01T03:00:00.000Z'),
+    backedUpMonths: new Set(['2026-11']),
   });
-  assert.deepEqual(newMonthOverdue, {
+  assert.deepEqual(decOverdue, {
     yearMonth: '2026-12',
     label: 'Desember 2026',
     reason: 'new_month',
     isCurrentMonth: false,
   });
 
-  // Pertengahan bulan (tgl 15) -> tidak mengganggu jika bulan lalu sudah dibackup
+  // Jika 2026-12 sudah dibackup -> tidak ada pengingat
+  assert.equal(
+    getEndOfMonthBackupReminder({
+      now: new Date('2027-01-03T02:00:00.000Z'),
+      backedUpMonths: new Set(['2026-12']),
+    }),
+    null
+  );
+
+  // Pertengahan bulan (tgl 15) jika bulan lalu SUDAH dibackup -> tidak mengganggu
   assert.equal(
     getEndOfMonthBackupReminder({
       now: new Date('2026-12-15T05:00:00.000Z'),
@@ -92,40 +118,74 @@ test('getEndOfMonthBackupReminder memicu pengingat akhir bulan & awal bulan beri
     null
   );
 
-  // Jendela hemat kuota hanya aktif tgl 1..10 & 2 hari terakhir bulan berjalan
+  // Pertengahan/akhir bulan (tgl 15) jika bulan lalu BELUM dibackup -> tetap terbuka & mengingatkan (tanpa batas tgl 10)
+  assert.deepEqual(
+    getEndOfMonthBackupReminder({
+      now: new Date('2026-12-15T05:00:00.000Z'),
+      backedUpMonths: new Set<string>(),
+    }),
+    {
+      yearMonth: '2026-11',
+      label: 'November 2026',
+      reason: 'new_month',
+      isCurrentMonth: false,
+    }
+  );
+
+  // Jendela aktif setelah Shift 3 bulan lalu selesai sepanjang bulan berjalan (bukan hanya tgl 1..10)
+  assert.equal(isBackupDueWindowActive(new Date('2027-01-01T01:00:00.000Z')), false); // 08:00 WIB 1 Jan
+  assert.equal(isBackupDueWindowActive(new Date('2027-01-01T03:00:00.000Z')), true); // 10:00 WIB 1 Jan
   assert.equal(isBackupDueWindowActive(new Date('2026-12-05T05:00:00.000Z')), true);
-  assert.equal(isBackupDueWindowActive(new Date('2026-12-15T05:00:00.000Z')), false);
-  assert.equal(isBackupDueWindowActive(new Date('2026-12-29T05:00:00.000Z')), false);
-  assert.equal(isBackupDueWindowActive(new Date('2026-12-30T05:00:00.000Z')), true);
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-15T05:00:00.000Z')), true);
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-31T10:00:00.000Z')), true);
 });
 
-test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin sebelum waktunya dan selalu membuka admin', () => {
-  const beforeEndOfMonth = new Date('2026-12-29T05:00:00.000Z'); // 12:00 WIB (H-2)
-  const atEndOfMonth = new Date('2026-12-30T05:00:00.000Z'); // 12:00 WIB (H-1)
+test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin hingga Shift 3 akhir bulan selesai dan selalu membuka admin', () => {
+  const dec29 = new Date('2026-12-29T05:00:00.000Z'); // 12:00 WIB 29 Des
+  const jan1BeforeCutoff = new Date('2027-01-01T00:30:00.000Z'); // 07:30 WIB 1 Jan
+  const jan1AfterCutoff = new Date('2027-01-01T03:00:00.000Z'); // 10:00 WIB 1 Jan
 
   const nonAdminLocked = evaluateBackupMenuUnlock({
     isAdmin: false,
-    backedUpMonths: new Set<string>(),
-    now: beforeEndOfMonth,
+    backedUpMonths: new Set(['2026-11']),
+    now: dec29,
   });
   assert.equal(nonAdminLocked.unlocked, false);
   assert.equal(nonAdminLocked.reason, 'locked');
-  assert.equal(nonAdminLocked.unlockDateLabel, '30 Des');
+  assert.equal(nonAdminLocked.monthEndDateLabel, '31 Des');
+  assert.equal(nonAdminLocked.unlockDateLabel, '1 Jan, 10:00 WIB');
   assert.equal(
     isBackupMonthUnlockedForUser({
       targetYearMonth: '2026-12',
       isAdmin: false,
-      backedUpMonths: new Set<string>(),
-      now: beforeEndOfMonth,
+      backedUpMonths: new Set(['2026-11']),
+      now: dec29,
     }),
     false
   );
+  assert.equal(
+    isBackupMonthUnlockedForUser({
+      targetYearMonth: '2026-12',
+      isAdmin: false,
+      backedUpMonths: new Set(['2026-11']),
+      now: jan1BeforeCutoff,
+    }),
+    false
+  );
+  const nonAdminJan1BeforeCutoff = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set(['2026-11']),
+    now: jan1BeforeCutoff,
+  });
+  assert.equal(nonAdminJan1BeforeCutoff.unlocked, false);
+  assert.equal(nonAdminJan1BeforeCutoff.monthEndDateLabel, '31 Des');
+  assert.equal(nonAdminJan1BeforeCutoff.unlockDateLabel, '1 Jan, 10:00 WIB');
 
   // Admin selalu terbuka meski belum waktunya
   const adminAlwaysOpen = evaluateBackupMenuUnlock({
     isAdmin: true,
-    backedUpMonths: new Set<string>(),
-    now: beforeEndOfMonth,
+    backedUpMonths: new Set(['2026-11']),
+    now: dec29,
   });
   assert.equal(adminAlwaysOpen.unlocked, true);
   assert.equal(adminAlwaysOpen.reason, 'admin');
@@ -134,25 +194,26 @@ test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin
       targetYearMonth: '2026-12',
       isAdmin: true,
       backedUpMonths: new Set<string>(),
-      now: beforeEndOfMonth,
+      now: dec29,
     }),
     true
   );
 
-  // Non-admin terbuka saat akhir bulan jika belum backup, lalu terkunci kembali setelah backup tercatat
+  // Non-admin terbuka setelah Shift 3 tanggal 31 Des + grace period selesai (1 Jan 10:00 WIB)
   const nonAdminDue = evaluateBackupMenuUnlock({
     isAdmin: false,
     backedUpMonths: new Set<string>(),
-    now: atEndOfMonth,
+    now: jan1AfterCutoff,
   });
   assert.equal(nonAdminDue.unlocked, true);
-  assert.equal(nonAdminDue.reason, 'due_end_of_month');
+  assert.equal(nonAdminDue.reason, 'due_new_month');
+  assert.equal(nonAdminDue.reminder?.yearMonth, '2026-12');
   assert.equal(
     isBackupMonthUnlockedForUser({
       targetYearMonth: '2026-12',
       isAdmin: false,
       backedUpMonths: new Set<string>(),
-      now: atEndOfMonth,
+      now: jan1AfterCutoff,
     }),
     true
   );
@@ -160,7 +221,7 @@ test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin
   const nonAdminAfterBackup = evaluateBackupMenuUnlock({
     isAdmin: false,
     backedUpMonths: new Set(['2026-12']),
-    now: atEndOfMonth,
+    now: jan1AfterCutoff,
   });
   assert.equal(nonAdminAfterBackup.unlocked, false);
   assert.equal(nonAdminAfterBackup.reminder, null);

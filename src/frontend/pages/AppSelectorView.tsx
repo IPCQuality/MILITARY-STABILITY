@@ -345,7 +345,7 @@ export function AppSelectorView({
                     ? currentUser.role === 'admin'
                       ? 'Unduh arsip ZIP offline atau backup ke Google Drive Admin'
                       : 'Unduh arsip ZIP offline Excel 1 bulan + foto ke PC'
-                    : `Terkunci hingga akhir bulan (${unlockEval.unlockDateLabel}) · Khusus Admin sebelum waktunya`}
+                    : `Terkunci hingga tutup ${unlockEval.monthEndDateLabel} (${unlockEval.unlockDateLabel}) · Khusus Admin sebelum waktunya`}
               </p>
             </div>
             {canOpenBackup ? (

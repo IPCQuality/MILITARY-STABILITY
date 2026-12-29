@@ -12,8 +12,8 @@ import {
   FileSpreadsheet,
   Filter,
   History,
+  Home,
   LayoutDashboard,
-  LayoutGrid,
   LogOut,
   Moon,
   Plus,
@@ -2027,8 +2027,8 @@ export default function App() {
                     setSelectorBackupOpen(false);
                     setBackupTargetMonth(null);
                   }}
-                  aria-label="Kembali ke Pilih Aplikasi"
-                  title="Kembali ke Pilih Aplikasi"
+                  aria-label="HOME"
+                  title="HOME"
                   data-testid="selector-backup-back-btn"
                   className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
                 >
@@ -2092,8 +2092,8 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setSelectorAdminOpen(false)}
-                  aria-label="Kembali ke Pilih Aplikasi"
-                  title="Kembali ke Pilih Aplikasi"
+                  aria-label="HOME"
+                  title="HOME"
                   data-testid="selector-admin-back-btn"
                   className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
                 >
@@ -2268,8 +2268,8 @@ export default function App() {
                 data-testid="ms-sidebar-switch-app-btn"
                 className="w-full h-[40px] px-3.5 rounded-xl text-left text-xs font-semibold text-ink-muted hover:text-accent-text hover:bg-hover flex items-center gap-2.5 transition-colors active:scale-[0.98]"
               >
-                <LayoutGrid className="w-4 h-4 shrink-0" />
-                <span>Ganti Aplikasi</span>
+                <Home className="w-4 h-4 shrink-0" />
+                <span>HOME</span>
               </button>
             </div>
           )}
@@ -2350,12 +2350,12 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSwitchToSelector}
-                aria-label="Pilih Aplikasi"
-                title="Ganti Aplikasi"
+                aria-label="HOME"
+                title="HOME"
                 data-testid="ms-header-switch-app-btn"
                 className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.97] inline-flex items-center justify-center whitespace-nowrap transition-all"
               >
-                <LayoutGrid className="w-4 h-4 text-accent-text" />
+                <Home className="w-4 h-4 text-accent-text" />
               </button>
             )}
             {(activeNav === 'history' || (activeNav === 'export' && !isReadOnly)) && (

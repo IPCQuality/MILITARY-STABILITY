@@ -109,12 +109,20 @@ export interface MonthlyBackupProgress {
   totalUnits: number;
 }
 
+export interface PressTestPhotoTarget {
+  recordId: string;
+  leaks: PressTestLeakItem[];
+  photoCount: number;
+}
+
 export interface MonthlyBackupExecutionResult {
   ok: boolean;
   emptyMonth?: boolean;
   entry?: MonthlyBackupEntry;
   downloadedFilename?: string;
   pressTestRecordIds: string[];
+  photoCount?: number;
+  photoTargets?: PressTestPhotoTarget[];
   error?: string;
 }
 
@@ -395,6 +403,9 @@ export async function loadMonthlyBackupHistory(
         msReportCount: Number(item.msReportCount ?? 0),
         pressTestRecordCount: Number(item.pressTestRecordCount ?? 0),
         photoCount: Number(item.photoCount ?? 0),
+        ...(typeof item.deletedPhotoCount === 'number'
+          ? { deletedPhotoCount: Number(item.deletedPhotoCount) }
+          : {}),
         deletedPressTestCount: Number(item.deletedPressTestCount ?? 0),
       };
     }
@@ -451,6 +462,7 @@ async function saveMonthlyBackupLogEntry(
       msReportCount: Math.max(0, Math.round(val.msReportCount)),
       pressTestRecordCount: Math.max(0, Math.round(val.pressTestRecordCount)),
       photoCount: Math.max(0, Math.round(val.photoCount)),
+      deletedPhotoCount: Math.max(0, Math.round(val.deletedPhotoCount ?? 0)),
       deletedPressTestCount: Math.max(0, Math.round(val.deletedPressTestCount)),
     };
   }
@@ -470,28 +482,72 @@ async function saveMonthlyBackupLogEntry(
   }
 }
 
-async function deleteBackedUpPressTestsBatch(
-  recordIds: readonly string[],
-  onChunkDone?: (deletedSoFar: number) => void
-): Promise<number> {
-  if (recordIds.length === 0) return 0;
-  const CHUNK_SIZE = 450;
-  let deleted = 0;
+export function buildPressTestPhotoTargets(
+  records: readonly PressTestRecord[]
+): PressTestPhotoTarget[] {
+  const targets: PressTestPhotoTarget[] = [];
+  for (const r of records) {
+    const photoCount = r.leaks.reduce(
+      (sum, item) => sum + (item.photoDataUrl ? 1 : 0),
+      0
+    );
+    if (photoCount > 0) {
+      targets.push({
+        recordId: r.id,
+        leaks: r.leaks,
+        photoCount,
+      });
+    }
+  }
+  return targets;
+}
+
+async function stripPressTestPhotosBatch(
+  targets: readonly PressTestPhotoTarget[],
+  actorUser: UserProfile,
+  onChunkDone?: (processedPhotos: number) => void
+): Promise<{ updatedDocs: number; deletedPhotos: number }> {
+  const withPhotos = targets.filter((t) =>
+    t.leaks.some((item) => Boolean(item.photoDataUrl))
+  );
+  if (withPhotos.length === 0) {
+    return { updatedDocs: 0, deletedPhotos: 0 };
+  }
+  const actorName =
+    (actorUser.fullName || 'Pengguna').trim().slice(0, 120) || 'Pengguna';
+  const CHUNK_SIZE = 400;
+  let updatedDocs = 0;
+  let deletedPhotos = 0;
 
   try {
-    for (let offset = 0; offset < recordIds.length; offset += CHUNK_SIZE) {
-      const chunk = recordIds.slice(offset, offset + CHUNK_SIZE);
+    for (let offset = 0; offset < withPhotos.length; offset += CHUNK_SIZE) {
+      const chunk = withPhotos.slice(offset, offset + CHUNK_SIZE);
       const batch = writeBatch(db);
-      for (const id of chunk) {
-        batch.delete(doc(db, PRESS_TEST_COLLECTION, id));
+      let chunkPhotoCount = 0;
+      for (const target of chunk) {
+        const cleanedLeaks = target.leaks.map((item) => ({
+          leakType: item.leakType.trim().slice(0, 80),
+          lineNozzle: item.lineNozzle.trim().slice(0, 120),
+        }));
+        chunkPhotoCount += target.leaks.reduce(
+          (sum, item) => sum + (item.photoDataUrl ? 1 : 0),
+          0
+        );
+        batch.update(doc(db, PRESS_TEST_COLLECTION, target.recordId), {
+          leaks: cleanedLeaks,
+          updatedBy: actorUser.id,
+          updatedByName: actorName,
+          updatedAt: serverTimestamp(),
+        });
       }
       await batch.commit();
-      deleted += chunk.length;
-      onChunkDone?.(deleted);
+      updatedDocs += chunk.length;
+      deletedPhotos += chunkPhotoCount;
+      onChunkDone?.(deletedPhotos);
     }
-    return deleted;
+    return { updatedDocs, deletedPhotos };
   } catch (err) {
-    handleFirestoreError(err, OperationType.DELETE, PRESS_TEST_COLLECTION);
+    handleFirestoreError(err, OperationType.UPDATE, PRESS_TEST_COLLECTION);
   }
 }
 
@@ -608,6 +664,11 @@ export async function executeMonthlyOfflineBackup(params: {
     triggerBrowserZipDownload(zipBytes, filenames.offlineZipFilename);
 
     const prevEntry = existingHistory[range.yearMonth];
+    const prevDeletedPhotos = prevEntry?.deletedPhotoCount ?? 0;
+    const preservedPhotoCount =
+      photos.length === 0 && prevDeletedPhotos > 0
+        ? prevEntry?.photoCount ?? 0
+        : Math.max(photos.length, prevDeletedPhotos > 0 ? prevEntry?.photoCount ?? 0 : 0);
     const entry: MonthlyBackupEntry = {
       yearMonth: range.yearMonth,
       backedUpAt: new Date().toISOString(),
@@ -618,7 +679,8 @@ export async function executeMonthlyOfflineBackup(params: {
       ...(prevEntry?.folderUrl ? { folderUrl: prevEntry.folderUrl } : {}),
       msReportCount: msReports.length,
       pressTestRecordCount: pressTestRecords.length,
-      photoCount: photos.length,
+      photoCount: preservedPhotoCount,
+      deletedPhotoCount: prevDeletedPhotos,
       deletedPressTestCount: prevEntry?.deletedPressTestCount ?? 0,
     };
 
@@ -638,11 +700,14 @@ export async function executeMonthlyOfflineBackup(params: {
       totalUnits: 3,
     });
 
+    const photoTargets = buildPressTestPhotoTargets(pressTestRecords);
     return {
       ok: true,
       entry,
       downloadedFilename: filenames.offlineZipFilename,
       pressTestRecordIds: pressTestRecords.map((r) => r.id),
+      photoCount: photos.length,
+      photoTargets,
     };
   } catch (err) {
     return {
@@ -799,6 +864,11 @@ export async function executeMonthlyDriveBackup(params: {
     }
 
     const prevEntry = existingHistory[range.yearMonth];
+    const prevDeletedPhotos = prevEntry?.deletedPhotoCount ?? 0;
+    const preservedPhotoCount =
+      photos.length === 0 && prevDeletedPhotos > 0
+        ? prevEntry?.photoCount ?? 0
+        : Math.max(photos.length, prevDeletedPhotos > 0 ? prevEntry?.photoCount ?? 0 : 0);
     const entry: MonthlyBackupEntry = {
       yearMonth: range.yearMonth,
       backedUpAt: new Date().toISOString(),
@@ -811,7 +881,8 @@ export async function executeMonthlyDriveBackup(params: {
         `https://drive.google.com/drive/folders/${monthFolder.id}`,
       msReportCount: msReports.length,
       pressTestRecordCount: pressTestRecords.length,
-      photoCount: photos.length,
+      photoCount: preservedPhotoCount,
+      deletedPhotoCount: prevDeletedPhotos,
       deletedPressTestCount: prevEntry?.deletedPressTestCount ?? 0,
     };
 
@@ -831,10 +902,13 @@ export async function executeMonthlyDriveBackup(params: {
       totalUnits: totalUploadUnits,
     });
 
+    const photoTargets = buildPressTestPhotoTargets(pressTestRecords);
     return {
       ok: true,
       entry,
       pressTestRecordIds: pressTestRecords.map((r) => r.id),
+      photoCount: photos.length,
+      photoTargets,
     };
   } catch (err) {
     return {
@@ -848,29 +922,49 @@ export async function executeMonthlyDriveBackup(params: {
   }
 }
 
-export async function deleteMonthlyPressTestsAfterBackup(params: {
+export async function deleteMonthlyPressTestPhotosAfterBackup(params: {
   yearMonth: string;
-  recordIds: readonly string[];
+  photoTargets?: readonly PressTestPhotoTarget[];
   actorUser: UserProfile;
   existingHistory: Record<string, MonthlyBackupEntry>;
-}): Promise<{ ok: boolean; deletedCount: number; entry?: MonthlyBackupEntry; error?: string }> {
-  const { yearMonth, recordIds, actorUser, existingHistory } = params;
+}): Promise<{
+  ok: boolean;
+  updatedDocs: number;
+  deletedPhotoCount: number;
+  entry?: MonthlyBackupEntry;
+  error?: string;
+}> {
+  const { yearMonth, actorUser, existingHistory } = params;
 
   if (actorUser.role !== 'admin' && actorUser.role !== 'supervisor') {
     return {
       ok: false,
-      deletedCount: 0,
-      error: 'Penghapusan data bulanan Press-Test hanya dapat dilakukan oleh Supervisor atau Admin.',
+      updatedDocs: 0,
+      deletedPhotoCount: 0,
+      error: 'Penghapusan foto Press-Test hanya dapat dilakukan oleh Supervisor atau Admin.',
     };
   }
 
   try {
-    const deletedCount = await deleteBackedUpPressTestsBatch(recordIds);
+    const range = getMonthDateRange(yearMonth);
+    const targets =
+      params.photoTargets !== undefined
+        ? params.photoTargets
+        : buildPressTestPhotoTargets(
+            await loadFullMonthPressTestsForBackup(range.startDate, range.endDate)
+          );
+
+    const { updatedDocs, deletedPhotos } = await stripPressTestPhotosBatch(
+      targets,
+      actorUser
+    );
     const prev = existingHistory[yearMonth];
+    const nextDeletedPhotos = (prev?.deletedPhotoCount ?? 0) + deletedPhotos;
     const updatedEntry: MonthlyBackupEntry = prev
       ? {
           ...prev,
-          deletedPressTestCount: prev.deletedPressTestCount + deletedCount,
+          photoCount: Math.max(prev.photoCount, nextDeletedPhotos),
+          deletedPhotoCount: nextDeletedPhotos,
         }
       : {
           yearMonth,
@@ -879,21 +973,49 @@ export async function deleteMonthlyPressTestsAfterBackup(params: {
           backedUpByName: actorUser.fullName,
           backupMethod: 'offline',
           msReportCount: 0,
-          pressTestRecordCount: deletedCount,
-          photoCount: 0,
-          deletedPressTestCount: deletedCount,
+          pressTestRecordCount: updatedDocs,
+          photoCount: nextDeletedPhotos,
+          deletedPhotoCount: nextDeletedPhotos,
+          deletedPressTestCount: 0,
         };
 
     await saveMonthlyBackupLogEntry(updatedEntry, existingHistory, actorUser);
-    return { ok: true, deletedCount, entry: updatedEntry };
+    return {
+      ok: true,
+      updatedDocs,
+      deletedPhotoCount: deletedPhotos,
+      entry: updatedEntry,
+    };
   } catch (err) {
     return {
       ok: false,
-      deletedCount: 0,
+      updatedDocs: 0,
+      deletedPhotoCount: 0,
       error: formatCaughtError(
         err,
-        'Gagal menghapus data Press-Test bulan tersebut di Firebase.'
+        'Gagal menghapus foto Press-Test bulan tersebut di Firebase.'
       ),
+    };
+  }
+}
+
+export async function loadMonthlyPressTestPhotoTargets(
+  yearMonth: string
+): Promise<{ targets: PressTestPhotoTarget[]; totalPhotos: number; error?: string }> {
+  try {
+    const range = getMonthDateRange(yearMonth);
+    const records = await loadFullMonthPressTestsForBackup(
+      range.startDate,
+      range.endDate
+    );
+    const targets = buildPressTestPhotoTargets(records);
+    const totalPhotos = targets.reduce((sum, t) => sum + t.photoCount, 0);
+    return { targets, totalPhotos };
+  } catch (err) {
+    return {
+      targets: [],
+      totalPhotos: 0,
+      error: formatCaughtError(err, 'Gagal membaca foto Press-Test bulan tersebut.'),
     };
   }
 }
