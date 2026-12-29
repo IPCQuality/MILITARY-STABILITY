@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'react';
-import { CalendarClock, ChevronRight, Lock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  BellRing,
+  ChevronRight,
+  FolderArchive,
+  Lock,
+  LogOut,
+  Moon,
+  ShieldCheck,
+  Sun,
+} from 'lucide-react';
 import type { ActiveApp, UserProfile } from '../../shared/types/handover';
 import {
   getPendingUsersCountForAdmin,
-  loadMonthlyBackupHistoryAdmin,
+  loadMonthlyBackupHistory,
 } from '../../backend/services';
 import {
-  getEndOfMonthBackupReminder,
-  type MonthlyBackupReminder,
+  evaluateBackupMenuUnlock,
+  isBackupDueWindowActive,
+  type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
 import {
+  canAccessBackup,
   canAccessMilitaryStability,
   canAccessPressTest,
   formatRoleDisplayLabel,
@@ -22,17 +33,21 @@ import { PWAInstallButton } from '../ui/PWAInstallButton';
 interface AppSelectorViewProps {
   currentUser: UserProfile;
   isDark: boolean;
+  backupRefreshNonce?: number;
   onToggleTheme: () => void;
   onSelectApp: (app: Exclude<ActiveApp, 'selector'>) => void;
-  onOpenAdmin?: (section?: 'users' | 'backup') => void;
+  onOpenBackup: (targetMonth?: string) => void;
+  onOpenAdmin?: () => void;
   onLogout: () => void;
 }
 
 export function AppSelectorView({
   currentUser,
   isDark,
+  backupRefreshNonce = 0,
   onToggleTheme,
   onSelectApp,
+  onOpenBackup,
   onOpenAdmin,
   onLogout,
 }: AppSelectorViewProps) {
@@ -41,38 +56,95 @@ export function AppSelectorView({
   const isAdmin = currentUser.role === 'admin' && Boolean(onOpenAdmin);
   const allowMs = canAccessMilitaryStability(currentUser);
   const allowPt = canAccessPressTest(currentUser);
+  const allowBackup = canAccessBackup(currentUser);
+
   const [pendingCount, setPendingCount] = useState(0);
-  const [backupReminder, setBackupReminder] =
-    useState<MonthlyBackupReminder | null>(null);
+  const [backupHistory, setBackupHistory] = useState<
+    Record<string, MonthlyBackupEntry>
+  >({});
 
   useEffect(() => {
-    if (!isAdmin) return;
     let active = true;
-    void getPendingUsersCountForAdmin(false).then((count) => {
-      if (active) setPendingCount(count);
-    });
-    void loadMonthlyBackupHistoryAdmin().then((res) => {
-      if (!active || res.error) return;
-      const reminder = getEndOfMonthBackupReminder({
-        backedUpMonths: new Set(Object.keys(res.entries)),
+    if (isAdmin) {
+      void getPendingUsersCountForAdmin(false).then((count) => {
+        if (active) setPendingCount(count);
       });
-      setBackupReminder(reminder);
-    });
+    }
+
+    // Hemat kuota: hanya baca status log backup bila akun memiliki izin backup DAN (Admin atau memasuki jadwal backup akhir/awal bulan)
+    if (allowBackup && (currentUser.role === 'admin' || isBackupDueWindowActive())) {
+      void loadMonthlyBackupHistory(false).then((res) => {
+        if (!active || res.error) return;
+        setBackupHistory(res.entries);
+      });
+    } else {
+      setBackupHistory({});
+    }
+
     return () => {
       active = false;
     };
-  }, [isAdmin]);
+  }, [isAdmin, allowBackup, currentUser.role, currentUser.id, backupRefreshNonce]);
+
+  const unlockEval = useMemo(
+    () =>
+      evaluateBackupMenuUnlock({
+        isAdmin: currentUser.role === 'admin',
+        backedUpMonths: new Set(Object.keys(backupHistory)),
+      }),
+    [currentUser.role, backupHistory]
+  );
+
+  const dueReminder = allowBackup ? unlockEval.reminder : null;
+  const canOpenBackup = allowBackup && unlockEval.unlocked;
 
   return (
     <div className="relative min-h-screen bg-canvas text-ink flex flex-col justify-center px-4 sm:px-6 lg:px-8 py-6 sm:py-10 overflow-x-hidden">
+      {/* Persistent non-dismissible top notification popup when monthly backup is due */}
+      {dueReminder && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          data-testid="backup-top-popup"
+          className="fixed top-3 inset-x-4 z-40 max-w-lg md:max-w-3xl lg:max-w-4xl mx-auto rounded-2xl border border-[#E7C98F] dark:border-[#4A3B1E] bg-[#FDF6E7]/95 dark:bg-[#261E11]/95 backdrop-blur-md shadow-lg shadow-[#0D1213]/10 dark:shadow-black/50 px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 animate-modal-up"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#F8E7C4] dark:bg-[#3A2D15] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
+              <BellRing className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-[#8A5311] dark:text-[#F0C67F] truncate">
+                Waktunya Backup Bulanan ({dueReminder.label})
+              </p>
+              <p className="text-[11px] sm:text-xs text-[#8A5311]/90 dark:text-[#F0C67F]/85 truncate">
+                Segera lakukan backup offline atau ke Google Drive untuk menghilangkan pengingat ini.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onOpenBackup(dueReminder.yearMonth)}
+            data-testid="backup-top-popup-action"
+            className="min-h-[36px] px-3 sm:px-3.5 rounded-xl bg-[#8A5311] hover:bg-[#72440D] dark:bg-[#D99B38] dark:hover:bg-[#E5AA4B] text-white dark:text-[#1A140B] text-xs font-semibold shrink-0 transition-colors active:scale-[0.97]"
+          >
+            Backup Sekarang
+          </button>
+        </div>
+      )}
+
       {/* Subtle ambient background wash */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_75%_55%_at_50%_0%,rgba(15,118,110,0.10),transparent_70%)] dark:bg-[radial-gradient(ellipse_75%_55%_at_50%_0%,rgba(45,212,191,0.08),transparent_70%)]"
       />
 
-      <main className="relative z-10 w-full max-w-lg md:max-w-3xl lg:max-w-4xl mx-auto space-y-6 sm:space-y-8 animate-view-enter">
-        {/* Top identity & utility bar (tanpa header bar penuh) */}
+      <main
+        className={`relative z-10 w-full max-w-lg md:max-w-3xl lg:max-w-4xl mx-auto space-y-6 sm:space-y-8 animate-view-enter ${
+          dueReminder ? 'pt-20 sm:pt-16' : ''
+        }`}
+      >
+        {/* Top identity & utility bar */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <QualityOneLogo size={42} />
@@ -123,12 +195,12 @@ export function AppSelectorView({
           </p>
         </div>
 
-        {!allowMs && !allowPt && (
+        {!allowMs && !allowPt && !allowBackup && (
           <div
             role="status"
             className="rounded-2xl border border-[#E7C98F] dark:border-[#4A3B1E] bg-[#FDF6E7] dark:bg-[#261E11] px-4 py-3 text-xs sm:text-sm text-[#8A5311] dark:text-[#F0C67F]"
           >
-            Akun Anda belum memiliki izin untuk membuka aplikasi operasional. Hubungi Admin untuk membuka akses.
+            Akun Anda belum memiliki izin untuk membuka menu operasional. Hubungi Admin untuk membuka akses.
           </div>
         )}
 
@@ -145,7 +217,7 @@ export function AppSelectorView({
             className={
               allowMs
                 ? 'group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 lg:p-6 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left'
-                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 lg:p-6 cursor-not-allowed flex items-center gap-4 text-left'
+                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 lg:p-6 cursor-not-allowed opacity-80 flex items-center gap-4 text-left'
             }
           >
             <div
@@ -193,7 +265,7 @@ export function AppSelectorView({
             className={
               allowPt
                 ? 'group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 lg:p-6 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left'
-                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 lg:p-6 cursor-not-allowed flex items-center gap-4 text-left'
+                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 lg:p-6 cursor-not-allowed opacity-80 flex items-center gap-4 text-left'
             }
           >
             <div
@@ -231,63 +303,131 @@ export function AppSelectorView({
           </button>
         </div>
 
-        {/* Admin & install actions */}
+        {/* Standalone Backup menu (above Menu Admin), Menu Admin (visible to all accounts, disabled for non-admin), & PWA install */}
         <div className="space-y-3.5">
-          {isAdmin && backupReminder && (
-            <button
-              type="button"
-              onClick={() => onOpenAdmin?.('backup')}
-              data-testid="select-app-backup-reminder"
-              className="group w-full rounded-2xl border border-[#E7C98F] dark:border-[#4A3B1E] bg-[#FDF6E7] dark:bg-[#261E11] hover:border-[#C79A4B] p-4 sm:p-5 shadow-xs transition-all active:scale-[0.99] flex items-center gap-4 text-left"
+          <button
+            type="button"
+            disabled={!canOpenBackup}
+            aria-disabled={!canOpenBackup}
+            onClick={() => {
+              if (canOpenBackup) {
+                onOpenBackup(dueReminder?.yearMonth);
+              }
+            }}
+            data-testid="select-app-backup"
+            className={
+              canOpenBackup
+                ? 'group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left'
+                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 cursor-not-allowed opacity-80 flex items-center gap-4 text-left'
+            }
+          >
+            <div
+              className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                canOpenBackup
+                  ? 'bg-accent-soft border border-accent-border text-accent-text group-hover:scale-105'
+                  : 'bg-subtle border border-line text-ink-subtle grayscale'
+              }`}
             >
-              <div className="w-[48px] h-[48px] rounded-2xl bg-[#F8E7C4] dark:bg-[#3A2D15] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
-                <CalendarClock className="w-5 h-5" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#8A5311] dark:text-[#F0C67F] tracking-tight leading-snug">
-                  Pengingat Backup Bulanan ({backupReminder.label})
-                </h2>
-                <p className="text-xs text-[#8A5311]/90 dark:text-[#F0C67F]/85 leading-snug">
-                  Backup rekap Excel 1 bulan + foto Press-Test ke Google Drive Admin
-                </p>
-              </div>
-              <ChevronRight
-                aria-hidden="true"
-                className="w-5 h-5 shrink-0 text-[#8A5311] dark:text-[#F0C67F] group-hover:translate-x-0.5 transition-transform"
-              />
-            </button>
-          )}
-
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => onOpenAdmin?.('users')}
-              data-testid="select-app-admin"
-              className="group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left"
-            >
-              <div className="w-[52px] h-[52px] rounded-2xl bg-accent-soft border border-accent-border text-accent-text flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
-                <ShieldCheck className="w-6 h-6" />
-              </div>
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <h2 className="font-display text-base font-bold text-ink tracking-tight leading-snug">
-                  MENU ADMIN
-                </h2>
-                <p className="text-xs sm:text-sm text-ink-muted leading-snug">
-                  Persetujuan akun, peran, akses aplikasi &amp; backup Drive
-                  {pendingCount > 0 && (
-                    <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
-                      {' '}
-                      · {pendingCount} menunggu
-                    </span>
-                  )}
-                </p>
-              </div>
+              {canOpenBackup ? (
+                <FolderArchive className="w-6 h-6" />
+              ) : (
+                <Lock className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h2
+                className={`font-display text-base font-bold tracking-tight leading-snug ${
+                  canOpenBackup ? 'text-ink' : 'text-ink-muted'
+                }`}
+              >
+                BACKUP BULANAN
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted leading-snug">
+                {!allowBackup
+                  ? 'Akses belum diizinkan untuk akun ini'
+                  : canOpenBackup
+                    ? currentUser.role === 'admin'
+                      ? 'Unduh arsip ZIP offline atau backup ke Google Drive Admin'
+                      : 'Unduh arsip ZIP offline Excel 1 bulan + foto ke PC'
+                    : `Terkunci hingga akhir bulan (${unlockEval.unlockDateLabel}) · Khusus Admin sebelum waktunya`}
+              </p>
+            </div>
+            {canOpenBackup ? (
               <ChevronRight
                 aria-hidden="true"
                 className="w-5 h-5 shrink-0 text-ink-subtle group-hover:text-accent-text group-hover:translate-x-0.5 transition-all"
               />
-            </button>
-          )}
+            ) : (
+              <Lock
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 text-ink-subtle"
+              />
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={!isAdmin}
+            aria-disabled={!isAdmin}
+            onClick={() => {
+              if (isAdmin) onOpenAdmin?.();
+            }}
+            data-testid="select-app-admin"
+            className={
+              isAdmin
+                ? 'group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left'
+                : 'w-full rounded-2xl border border-line bg-subtle/75 p-4 sm:p-5 cursor-not-allowed opacity-80 flex items-center gap-4 text-left'
+            }
+          >
+            <div
+              className={`w-[52px] h-[52px] rounded-2xl flex items-center justify-center shrink-0 transition-transform duration-200 ${
+                isAdmin
+                  ? 'bg-accent-soft border border-accent-border text-accent-text group-hover:scale-105'
+                  : 'bg-subtle border border-line text-ink-subtle grayscale'
+              }`}
+            >
+              {isAdmin ? (
+                <ShieldCheck className="w-6 h-6" />
+              ) : (
+                <Lock className="w-5 h-5" />
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <h2
+                className={`font-display text-base font-bold tracking-tight leading-snug ${
+                  isAdmin ? 'text-ink' : 'text-ink-muted'
+                }`}
+              >
+                MENU ADMIN
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted leading-snug">
+                {isAdmin ? (
+                  <>
+                    Persetujuan akun, peran &amp; akses aplikasi
+                    {pendingCount > 0 && (
+                      <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
+                        {' '}
+                        · {pendingCount} menunggu
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  'Khusus akun Admin'
+                )}
+              </p>
+            </div>
+            {isAdmin ? (
+              <ChevronRight
+                aria-hidden="true"
+                className="w-5 h-5 shrink-0 text-ink-subtle group-hover:text-accent-text group-hover:translate-x-0.5 transition-all"
+              />
+            ) : (
+              <Lock
+                aria-hidden="true"
+                className="w-4 h-4 shrink-0 text-ink-subtle"
+              />
+            )}
+          </button>
 
           {/* Menu instal aplikasi (hanya satu, di halaman pemilihan aplikasi) */}
           <PWAInstallButton variant="card" />

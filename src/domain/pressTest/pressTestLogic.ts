@@ -23,14 +23,14 @@ export const WORKSPACE_ID = 'military-stability';
 export function getRoleDefaultAllowedApps(role: UserRole): AppId[] {
   if (role === 'tamu') return ['ms'];
   if (role === 'operator') return ['press-test'];
-  return ['ms', 'press-test'];
+  return ['ms', 'press-test', 'backup'];
 }
 
 export function normalizeAllowedApps(raw: unknown): AppId[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const present = new Set<AppId>();
   for (const item of raw) {
-    if (item === 'ms' || item === 'press-test') {
+    if (item === 'ms' || item === 'press-test' || item === 'backup') {
       present.add(item);
     }
   }
@@ -51,7 +51,7 @@ export function getConfiguredAllowedApps(
   user: Pick<UserProfile, 'role' | 'allowedApps'> | null | undefined
 ): AppId[] {
   if (!user) return [];
-  if (user.role === 'admin') return ['ms', 'press-test'];
+  if (user.role === 'admin') return ['ms', 'press-test', 'backup'];
   const normalized = normalizeAllowedApps(user.allowedApps);
   if (normalized !== undefined) return normalized;
   return getRoleDefaultAllowedApps(user.role);
@@ -71,24 +71,24 @@ export function canAccessPressTest(
   return getConfiguredAllowedApps(user).includes('press-test');
 }
 
-export function canUseAppSelector(
+export function canAccessBackup(
   user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
-  const configured = getConfiguredAllowedApps(user);
-  return configured.length !== 1;
+  return getConfiguredAllowedApps(user).includes('backup');
+}
+
+export function canUseAppSelector(
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+): boolean {
+  return Boolean(user && user.approvalStatus === 'approved');
 }
 
 export const LAST_ACTIVE_APP_STORAGE_KEY = 'portal_last_active_app_v1';
 
 export function getDefaultActiveApp(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  _user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
 ): ActiveApp {
-  if (!user || user.approvalStatus !== 'approved') return 'selector';
-  const configured = getConfiguredAllowedApps(user);
-  if (configured.length === 1) {
-    return configured[0];
-  }
   return 'selector';
 }
 
@@ -97,15 +97,8 @@ export function resolveRestoredActiveApp(
   savedApp: string | null | undefined
 ): ActiveApp {
   if (!user || user.approvalStatus !== 'approved') return 'selector';
-  const allowMs = canAccessMilitaryStability(user);
-  const allowPt = canAccessPressTest(user);
-
-  if (allowMs && !allowPt) return 'ms';
-  if (allowPt && !allowMs) return 'press-test';
-  if (!allowMs && !allowPt) return 'selector';
-
-  if (savedApp === 'ms') return 'ms';
-  if (savedApp === 'press-test') return 'press-test';
+  if (savedApp === 'ms' && canAccessMilitaryStability(user)) return 'ms';
+  if (savedApp === 'press-test' && canAccessPressTest(user)) return 'press-test';
   return 'selector';
 }
 

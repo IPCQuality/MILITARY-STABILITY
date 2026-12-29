@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import XLSX from 'xlsx-js-style';
@@ -5,12 +9,16 @@ import {
   buildMonthlyBackupFilenames,
   buildStructuredLeakPhotoFilename,
   decodeBase64DataUrl,
+  evaluateBackupMenuUnlock,
   extractLeakPhotosFromPressTests,
   getEndOfMonthBackupReminder,
   getMonthDateRange,
   getRecentMonthOptions,
+  isBackupDueWindowActive,
+  isBackupMonthUnlockedForUser,
   shiftYearMonth,
 } from './monthlyBackup';
+import { computeCrc32, createZipArchive } from './zipArchive';
 import {
   buildPressTestWorkbook,
   serializePressTestWorkbook,
@@ -83,6 +91,79 @@ test('getEndOfMonthBackupReminder memicu pengingat akhir bulan & awal bulan beri
     }),
     null
   );
+
+  // Jendela hemat kuota hanya aktif tgl 1..10 & 2 hari terakhir bulan berjalan
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-05T05:00:00.000Z')), true);
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-15T05:00:00.000Z')), false);
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-29T05:00:00.000Z')), false);
+  assert.equal(isBackupDueWindowActive(new Date('2026-12-30T05:00:00.000Z')), true);
+});
+
+test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin sebelum waktunya dan selalu membuka admin', () => {
+  const beforeEndOfMonth = new Date('2026-12-29T05:00:00.000Z'); // 12:00 WIB (H-2)
+  const atEndOfMonth = new Date('2026-12-30T05:00:00.000Z'); // 12:00 WIB (H-1)
+
+  const nonAdminLocked = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set<string>(),
+    now: beforeEndOfMonth,
+  });
+  assert.equal(nonAdminLocked.unlocked, false);
+  assert.equal(nonAdminLocked.reason, 'locked');
+  assert.equal(nonAdminLocked.unlockDateLabel, '30 Des');
+  assert.equal(
+    isBackupMonthUnlockedForUser({
+      targetYearMonth: '2026-12',
+      isAdmin: false,
+      backedUpMonths: new Set<string>(),
+      now: beforeEndOfMonth,
+    }),
+    false
+  );
+
+  // Admin selalu terbuka meski belum waktunya
+  const adminAlwaysOpen = evaluateBackupMenuUnlock({
+    isAdmin: true,
+    backedUpMonths: new Set<string>(),
+    now: beforeEndOfMonth,
+  });
+  assert.equal(adminAlwaysOpen.unlocked, true);
+  assert.equal(adminAlwaysOpen.reason, 'admin');
+  assert.equal(
+    isBackupMonthUnlockedForUser({
+      targetYearMonth: '2026-12',
+      isAdmin: true,
+      backedUpMonths: new Set<string>(),
+      now: beforeEndOfMonth,
+    }),
+    true
+  );
+
+  // Non-admin terbuka saat akhir bulan jika belum backup, lalu terkunci kembali setelah backup tercatat
+  const nonAdminDue = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set<string>(),
+    now: atEndOfMonth,
+  });
+  assert.equal(nonAdminDue.unlocked, true);
+  assert.equal(nonAdminDue.reason, 'due_end_of_month');
+  assert.equal(
+    isBackupMonthUnlockedForUser({
+      targetYearMonth: '2026-12',
+      isAdmin: false,
+      backedUpMonths: new Set<string>(),
+      now: atEndOfMonth,
+    }),
+    true
+  );
+
+  const nonAdminAfterBackup = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set(['2026-12']),
+    now: atEndOfMonth,
+  });
+  assert.equal(nonAdminAfterBackup.unlocked, false);
+  assert.equal(nonAdminAfterBackup.reminder, null);
 });
 
 test('penamaan foto Press-Test terstruktur, tidak acak, aman untuk Drive, dan anti-duplikat', () => {
@@ -117,9 +198,10 @@ test('penamaan foto Press-Test terstruktur, tidak acak, aman untuk Drive, dan an
   assert.equal(names.photoFolderName, 'Foto_Press_Test');
   assert.equal(names.msExcelFilename, 'Data_Military_Stability_2026-12.xlsx');
   assert.equal(names.pressTestExcelFilename, 'Data_Press_Test_2026-12.xlsx');
+  assert.equal(names.offlineZipFilename, 'Quality_One_Backup_2026-12.zip');
 });
 
-test('decodeBase64DataUrl, extractLeakPhotosFromPressTests, dan Excel Press-Test menyertakan nama file foto 1-to-1', () => {
+test('decodeBase64DataUrl, extractLeakPhotosFromPressTests, Excel Press-Test, dan createZipArchive valid', () => {
   const sampleBase64 = Buffer.from('fake-jpeg-binary-content').toString('base64');
   const jpegUrl = `data:image/jpeg;base64,${sampleBase64}`;
   const decoded = decodeBase64DataUrl(jpegUrl);
@@ -144,7 +226,11 @@ test('decodeBase64DataUrl, extractLeakPhotosFromPressTests, dan Excel Press-Test
       hasLeak: true,
       leaks: [
         { leakType: 'PH', lineNozzle: 'L1N2', photoDataUrl: jpegUrl },
-        { leakType: 'PV', lineNozzle: 'L3', photoDataUrl: `data:image/webp;base64,${sampleBase64}` },
+        {
+          leakType: 'PV',
+          lineNozzle: 'L3',
+          photoDataUrl: `data:image/webp;base64,${sampleBase64}`,
+        },
       ],
       notes: 'Uji awal',
       createdBy: 'u1',
@@ -181,4 +267,31 @@ test('decodeBase64DataUrl, extractLeakPhotosFromPressTests, dan Excel Press-Test
     aoa[2][10],
     '2026-12-28_Shift2_AST21-16L_PH_L1N2_1.jpg\n2026-12-28_Shift2_AST21-16L_PV_L3_1.webp'
   );
+
+  // Validasi CRC32 standard ('123456789' -> 0xCBF43926)
+  assert.equal(computeCrc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+
+  // Validasi archive ZIP offline (termasuk sub-folder Foto_Press_Test)
+  const zipBytes = createZipArchive([
+    { path: 'Data_Press_Test_2026-12.xlsx', bytes },
+    { path: `Foto_Press_Test/${photos[0].filename}`, bytes: photos[0].bytes },
+    { path: `Foto_Press_Test/${photos[1].filename}`, bytes: photos[1].bytes },
+  ]);
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x04034b50); // PK\x03\x04
+  assert.equal(view.getUint32(zipBytes.length - 22, true), 0x06054b50); // EOCD
+
+  // Uji dengan unzip system jika tersedia di container
+  const tmpFile = path.join(os.tmpdir(), `q1-backup-test-${Date.now()}.zip`);
+  fs.writeFileSync(tmpFile, zipBytes);
+  try {
+    const out = execFileSync('unzip', ['-t', tmpFile], { encoding: 'utf8' });
+    assert.match(out, /No errors detected/);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ENOENT') throw err;
+  } finally {
+    fs.rmSync(tmpFile, { force: true });
+  }
 });
+

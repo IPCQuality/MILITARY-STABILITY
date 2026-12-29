@@ -41,11 +41,11 @@
         },
         "allowedApps": {
           "type": "array",
-          "description": "Daftar aplikasi yang boleh diakses pengguna (ms, press-test).",
-          "maxItems": 2,
+          "description": "Daftar aplikasi yang boleh diakses pengguna (ms, press-test, backup).",
+          "maxItems": 3,
           "items": {
             "type": "string",
-            "enum": ["ms", "press-test"]
+            "enum": ["ms", "press-test", "backup"]
           }
         },
         "photoURL": {
@@ -650,7 +650,7 @@
     },
     "MonthlyBackupLog": {
       "title": "MonthlyBackupLog",
-      "description": "Catatan riwayat backup bulanan Google Drive oleh Admin pada /workspace_meta/monthly_backup_log.",
+      "description": "Catatan riwayat backup bulanan Google Drive atau offline PC pada /workspace_meta/monthly_backup_log.",
       "type": "object",
       "properties": {
         "id": {

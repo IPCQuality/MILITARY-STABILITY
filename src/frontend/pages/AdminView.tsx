@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Lock, Save, X } from 'lucide-react';
+import {
+  Check,
+  Clock,
+  Lock,
+  Save,
+  Search,
+  ShieldCheck,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import {
   APP_IDS,
   type AppId,
@@ -21,34 +30,16 @@ import {
   getRoleDefaultAllowedApps,
 } from '../../domain/pressTest/pressTestLogic';
 import { UserAvatar } from '../ui/UserAvatar';
-import { AdminBackupSection } from '../ui/AdminBackupSection';
-
-export type AdminSection = 'users' | 'backup';
 
 interface AdminViewProps {
   currentUser: UserProfile;
   refreshNonce?: number;
-  initialSection?: AdminSection;
 }
 
-const APPROVAL_META: Record<ApprovalStatus, { label: string; textClass: string }> = {
-  pending: {
-    label: 'Menunggu',
-    textClass: 'text-[#8A5311] dark:text-[#F0C67F]',
-  },
-  approved: {
-    label: 'Disetujui',
-    textClass: 'text-[#115E46] dark:text-[#8CD9BC]',
-  },
-  rejected: {
-    label: 'Ditolak',
-    textClass: 'text-[#9F2433] dark:text-[#F2A6B0]',
-  },
-};
-
-const APP_OPTIONS: { id: AppId; label: string; shortLabel: string }[] = [
-  { id: 'ms', label: 'Military & Stability', shortLabel: 'Military & Stability' },
-  { id: 'press-test', label: 'Press-Test', shortLabel: 'Press-Test' },
+const APP_OPTIONS: { id: AppId; label: string }[] = [
+  { id: 'ms', label: 'Military & Stability' },
+  { id: 'press-test', label: 'Press-Test' },
+  { id: 'backup', label: 'Backup Bulanan' },
 ];
 
 function formatRoleLabel(role: UserRole): string {
@@ -62,27 +53,25 @@ function formatRoleLabel(role: UserRole): string {
 export function AdminView({
   currentUser,
   refreshNonce = 0,
-  initialSection = 'users',
 }: AdminViewProps) {
   const isAdmin = currentUser.role === 'admin';
 
-  const [adminSection, setAdminSection] = useState<AdminSection>(initialSection);
   const [managedUsers, setManagedUsers] = useState<AdminManagedUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [activeTab, setActiveTab] = useState<'pending' | 'all'>('pending');
+
+  const [activeTab, setActiveTab] = useState<'approval' | 'access'>('approval');
+  const [approvalFilter, setApprovalFilter] = useState<'pending' | 'rejected'>('pending');
+  const [accessSearch, setAccessSearch] = useState('');
+
   const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
   const [appDrafts, setAppDrafts] = useState<Record<string, AppId[]>>({});
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    setAdminSection(initialSection);
-  }, [initialSection]);
-
-  useEffect(() => {
     resetDocumentScrollPosition();
-  }, [activeTab, adminSection]);
+  }, [activeTab]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -109,10 +98,31 @@ export function AdminView({
     [managedUsers]
   );
 
-  const visibleUsers = useMemo(
-    () => (activeTab === 'pending' ? pendingUsers : managedUsers),
-    [activeTab, pendingUsers, managedUsers]
+  const rejectedUsers = useMemo(
+    () => managedUsers.filter((u) => u.approvalStatus === 'rejected'),
+    [managedUsers]
   );
+
+  const approvedUsers = useMemo(
+    () => managedUsers.filter((u) => u.approvalStatus === 'approved'),
+    [managedUsers]
+  );
+
+  const approvalList = useMemo(
+    () => (approvalFilter === 'pending' ? pendingUsers : rejectedUsers),
+    [approvalFilter, pendingUsers, rejectedUsers]
+  );
+
+  const filteredApprovedUsers = useMemo(() => {
+    const q = accessSearch.trim().toLowerCase();
+    if (!q) return approvedUsers;
+    return approvedUsers.filter(
+      (u) =>
+        u.fullName.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        formatRoleLabel(u.role).toLowerCase().includes(q)
+    );
+  }, [approvedUsers, accessSearch]);
 
   function handleRoleChange(user: AdminManagedUser, nextRole: UserRole) {
     setRoleDrafts((prev) => ({
@@ -156,7 +166,9 @@ export function AdminView({
     const chosenApps =
       overrideApps ??
       appDrafts[target.id] ??
-      getConfiguredAllowedApps(target);
+      (nextStatus === 'approved' && target.approvalStatus !== 'approved'
+        ? getRoleDefaultAllowedApps(chosenRole)
+        : getConfiguredAllowedApps(target));
 
     try {
       const res = await updateUserApprovalByAdmin(
@@ -171,10 +183,11 @@ export function AdminView({
       if (!res.ok) {
         setActionMsg({
           ok: false,
-          text: res.error || 'Gagal memperbarui status akun pengguna.',
+          text: res.error || 'Gagal memperbarui pengaturan akun pengguna.',
         });
         return;
       }
+
       setManagedUsers((prev) =>
         prev.map((u) =>
           u.id === target.id
@@ -204,10 +217,11 @@ export function AdminView({
 
       const statusText =
         nextStatus === 'approved'
-          ? `disimpan sebagai ${formatRoleLabel(chosenRole)}`
-          : nextStatus === 'rejected'
-            ? 'ditolak'
-            : 'dikembalikan ke status menunggu';
+          ? target.approvalStatus === 'approved'
+            ? `diperbarui (${formatRoleLabel(chosenRole)})`
+            : `disetujui sebagai ${formatRoleLabel(chosenRole)}`
+          : 'ditolak';
+
       setActionMsg({
         ok: true,
         text: `Akun ${target.fullName} berhasil ${statusText}.`,
@@ -219,7 +233,7 @@ export function AdminView({
 
   if (!isAdmin) {
     return (
-      <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-6">
+      <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-6">
         <div className="rounded-2xl border border-line bg-surface p-8 text-center text-sm text-ink-muted">
           Halaman ini hanya dapat diakses oleh Admin.
         </div>
@@ -228,91 +242,52 @@ export function AdminView({
   }
 
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
-      {/* Admin section switcher */}
-      <div
-        role="tablist"
-        aria-label="Bagian Menu Admin"
-        className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-subtle border border-line"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={adminSection === 'users'}
-          onClick={() => setAdminSection('users')}
-          className={`h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
-            adminSection === 'users'
-              ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-              : 'text-ink-muted hover:text-ink'
-          }`}
-        >
-          Akun Pengguna{pendingUsers.length > 0 ? ` (${pendingUsers.length})` : ''}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={adminSection === 'backup'}
-          onClick={() => setAdminSection('backup')}
-          className={`h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
-            adminSection === 'backup'
-              ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
-              : 'text-ink-muted hover:text-ink'
-          }`}
-        >
-          Backup Google Drive
-        </button>
-      </div>
-
-      {adminSection === 'backup' ? (
-        <AdminBackupSection currentUser={currentUser} refreshNonce={refreshNonce} />
-      ) : (
-        <>
-          {/* Toolbar: heading & segmented tabs */}
-          <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-ink-muted tabular-nums">
-          {pendingUsers.length > 0 ? (
-            <>
-              <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F]">
-                {pendingUsers.length} menunggu
-              </span>
-              <span aria-hidden="true"> · </span>
-              <span>{managedUsers.length} total akun</span>
-            </>
-          ) : (
-            <span>{managedUsers.length} total akun terdaftar</span>
-          )}
-        </p>
+    <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
+      {/* Main Segmented Switch: Persetujuan vs Akses Aplikasi */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-0.5">
+          <p className="text-sm font-semibold text-ink tabular-nums">
+            {approvedUsers.length} akun aktif · {pendingUsers.length} menunggu persetujuan
+          </p>
+          <p className="text-xs text-ink-muted">
+            Kelola pendaftaran akun baru dan hak akses setiap menu aplikasi secara terpisah.
+          </p>
+        </div>
 
         <div
           role="tablist"
-          aria-label="Filter status akun"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line shrink-0"
+          aria-label="Bagian Menu Admin"
+          className="inline-flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line shrink-0 self-start sm:self-auto"
         >
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'pending'}
-            onClick={() => setActiveTab('pending')}
-            className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
-              activeTab === 'pending'
+            aria-selected={activeTab === 'approval'}
+            onClick={() => setActiveTab('approval')}
+            data-testid="admin-tab-approval"
+            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap tabular-nums ${
+              activeTab === 'approval'
                 ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Menunggu ({pendingUsers.length})
+            <UserCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Persetujuan ({pendingUsers.length})</span>
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'all'}
-            onClick={() => setActiveTab('all')}
-            className={`h-8 px-3 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
-              activeTab === 'all'
+            aria-selected={activeTab === 'access'}
+            onClick={() => setActiveTab('access')}
+            data-testid="admin-tab-access"
+            className={`h-9 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap tabular-nums ${
+              activeTab === 'access'
                 ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
                 : 'text-ink-muted hover:text-ink'
             }`}
           >
-            Semua ({managedUsers.length})
+            <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+            <span>Akses Aplikasi ({approvedUsers.length})</span>
           </button>
         </div>
       </div>
@@ -340,58 +315,88 @@ export function AdminView({
         </div>
       )}
 
-      {/* User list surface */}
-      <section className="rounded-2xl border border-line bg-surface overflow-hidden">
-        {loadingUsers ? (
-          <p className="text-sm text-ink-muted py-12 text-center">
-            Memuat daftar pengguna...
-          </p>
-        ) : visibleUsers.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-1.5">
-            <Clock className="w-5 h-5 text-ink-subtle mx-auto" />
-            <p className="text-sm font-medium text-ink">
-              {activeTab === 'pending'
-                ? 'Tidak ada akun yang menunggu'
-                : 'Belum ada pengguna terdaftar'}
-            </p>
-            <p className="text-xs text-ink-muted">
-              {activeTab === 'pending'
-                ? 'Semua pendaftaran baru sudah diproses.'
-                : 'Pengguna yang mendaftar akan muncul di sini.'}
-            </p>
+      {/* SECTION 1: PERSETUJUAN AKUN */}
+      {activeTab === 'approval' && (
+        <section
+          aria-label="Daftar Persetujuan Akun"
+          className="rounded-2xl border border-line bg-surface overflow-hidden"
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-ink">
+              Persetujuan Pendaftaran Akun
+            </h2>
+
+            <div
+              role="group"
+              aria-label="Status pendaftaran"
+              className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-subtle border border-line"
+            >
+              <button
+                type="button"
+                onClick={() => setApprovalFilter('pending')}
+                className={`h-7 px-2.5 rounded-md text-xs font-semibold transition-colors tabular-nums ${
+                  approvalFilter === 'pending'
+                    ? 'bg-surface dark:bg-elevated text-ink shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                Menunggu ({pendingUsers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setApprovalFilter('rejected')}
+                className={`h-7 px-2.5 rounded-md text-xs font-semibold transition-colors tabular-nums ${
+                  approvalFilter === 'rejected'
+                    ? 'bg-surface dark:bg-elevated text-ink shadow-xs'
+                    : 'text-ink-muted hover:text-ink'
+                }`}
+              >
+                Ditolak ({rejectedUsers.length})
+              </button>
+            </div>
           </div>
-        ) : (
-          <div className="divide-y divide-line">
-            {visibleUsers.map((user) => {
-              const isPrimaryAdmin =
-                user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
-                user.id === currentUser.id;
-              const statusMeta = APPROVAL_META[user.approvalStatus];
-              const selectedRole: UserRole =
-                roleDrafts[user.id] ??
-                (user.role === 'admin' ? 'pengawas' : user.role);
-              const savedApps = getConfiguredAllowedApps(user);
-              const selectedApps: AppId[] =
-                appDrafts[user.id] ??
-                (roleDrafts[user.id]
-                  ? getRoleDefaultAllowedApps(roleDrafts[user.id])
-                  : savedApps);
 
-              const isSaving = savingUserId === user.id;
-              const roleChanged =
-                user.approvalStatus === 'approved' && selectedRole !== user.role;
-              const appsChanged =
-                user.approvalStatus === 'approved' &&
-                !areAllowedAppsEqual(selectedApps, savedApps);
-              const hasPendingUpdates = roleChanged || appsChanged;
-
-              return (
-                <div
-                  key={user.id}
-                  className="px-4 py-4 space-y-3 hover:bg-hover/50 transition-colors"
+          {loadingUsers ? (
+            <p className="text-sm text-ink-muted py-12 text-center">
+              Memuat daftar pendaftaran...
+            </p>
+          ) : approvalList.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-2">
+              <Clock className="w-5 h-5 text-ink-subtle mx-auto" />
+              <p className="text-sm font-medium text-ink">
+                {approvalFilter === 'pending'
+                  ? 'Tidak ada akun yang menunggu persetujuan'
+                  : 'Tidak ada akun yang ditolak'}
+              </p>
+              <p className="text-xs text-ink-muted">
+                {approvalFilter === 'pending'
+                  ? 'Semua pendaftaran baru sudah diproses.'
+                  : 'Akun yang ditolak akan tampil di sini bila ingin diaktifkan kembali.'}
+              </p>
+              {approvalFilter === 'pending' && approvedUsers.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('access')}
+                  className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-accent-text hover:underline underline-offset-2"
                 >
-                  {/* Top row: identity + role/approval controls */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  Atur Akses Aplikasi Akun Aktif →
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {approvalList.map((user) => {
+                const selectedRole: UserRole =
+                  roleDrafts[user.id] ??
+                  (user.role === 'admin' ? 'pengawas' : user.role);
+                const defaultAppsForRole = getRoleDefaultAllowedApps(selectedRole);
+                const isSaving = savingUserId === user.id;
+
+                return (
+                  <div
+                    key={user.id}
+                    className="px-4 sm:px-5 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 hover:bg-hover/40 transition-colors"
+                  >
                     <div className="flex items-center gap-3 min-w-0">
                       <UserAvatar
                         photoURL={user.photoURL}
@@ -400,153 +405,273 @@ export function AdminView({
                         size="sm"
                       />
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-sm font-semibold text-ink truncate">
-                            {user.fullName}
-                          </span>
-                          <span
-                            className={`text-xs font-semibold shrink-0 ${statusMeta.textClass}`}
-                          >
-                            {statusMeta.label}
-                          </span>
-                        </div>
+                        <p className="text-sm font-semibold text-ink truncate">
+                          {user.fullName}
+                        </p>
                         <p className="text-xs text-ink-muted truncate">
                           <span className="font-mono text-ink/80">{user.email}</span>
                           <span aria-hidden="true"> · </span>
                           <span className="tabular-nums">
-                            {formatDateTimeId(user.createdAt)}
+                            Daftar {formatDateTimeId(user.createdAt)}
                           </span>
                         </p>
                       </div>
                     </div>
 
-                    {isPrimaryAdmin ? (
-                      <span className="text-xs font-semibold text-accent-text shrink-0 sm:text-right pl-11 sm:pl-0">
-                        Admin Utama (Semua Aplikasi)
-                      </span>
-                    ) : (
-                      <div className="flex items-center gap-2 shrink-0 pl-11 sm:pl-0">
-                        <select
-                          aria-label={`Pilih peran untuk ${user.fullName}`}
-                          value={selectedRole}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 sm:pl-0">
+                      <select
+                        aria-label={`Pilih peran untuk ${user.fullName}`}
+                        value={selectedRole}
+                        disabled={isSaving}
+                        onChange={(e) =>
+                          handleRoleChange(user, e.target.value as UserRole)
+                        }
+                        className="h-[38px] min-w-[144px] flex-1 sm:flex-initial px-3 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                      >
+                        <option value="tamu">Tamu</option>
+                        <option value="operator">Operator</option>
+                        <option value="pengawas">Pengawas</option>
+                        <option value="supervisor">Supervisor</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        disabled={isSaving}
+                        onClick={() =>
+                          void handleUpdateApproval(
+                            user,
+                            'approved',
+                            selectedRole,
+                            defaultAppsForRole
+                          )
+                        }
+                        aria-label={`Setujui akun ${user.fullName}`}
+                        className="h-[38px] px-3.5 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+                      >
+                        <Check className="w-3.5 h-3.5 shrink-0" />
+                        <span>Setujui</span>
+                      </button>
+
+                      {user.approvalStatus !== 'rejected' && (
+                        <button
+                          type="button"
                           disabled={isSaving}
-                          onChange={(e) =>
-                            handleRoleChange(user, e.target.value as UserRole)
+                          onClick={() =>
+                            void handleUpdateApproval(
+                              user,
+                              'rejected',
+                              selectedRole,
+                              defaultAppsForRole
+                            )
                           }
-                          className="h-[38px] min-w-[144px] flex-1 sm:flex-initial px-3 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                          aria-label={`Tolak akun ${user.fullName}`}
+                          className="h-[38px] px-3 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-[#9F2433] dark:text-[#F2A6B0] active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
                         >
-                          <option value="tamu">Tamu (MS)</option>
-                          <option value="operator">Operator (PT)</option>
-                          <option value="pengawas">Pengawas</option>
-                          <option value="supervisor">Supervisor</option>
-                        </select>
+                          <X className="w-3.5 h-3.5 shrink-0" />
+                          <span>Tolak</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-                        {user.approvalStatus !== 'approved' && (
-                          <button
-                            type="button"
+      {/* SECTION 2: PENGATURAN AKSES APLIKASI */}
+      {activeTab === 'access' && (
+        <section
+          aria-label="Pengaturan Akses Aplikasi"
+          className="rounded-2xl border border-line bg-surface overflow-hidden"
+        >
+          <div className="px-4 sm:px-5 py-3.5 border-b border-line flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div>
+              <h2 className="text-sm font-bold text-ink">
+                Peran &amp; Akses Menu Aplikasi
+              </h2>
+              <p className="text-xs text-ink-muted">
+                Aktifkan atau kunci akses Military &amp; Stability, Press-Test, dan Backup Bulanan per akun.
+              </p>
+            </div>
+
+            <div className="relative w-full sm:w-64 shrink-0">
+              <Search
+                aria-hidden="true"
+                className="w-3.5 h-3.5 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="search"
+                value={accessSearch}
+                onChange={(e) => setAccessSearch(e.target.value)}
+                placeholder="Cari nama atau email..."
+                aria-label="Cari akun aktif"
+                className="w-full h-[36px] pl-8 pr-3 text-xs border border-line-strong rounded-lg bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+              />
+            </div>
+          </div>
+
+          {loadingUsers ? (
+            <p className="text-sm text-ink-muted py-12 text-center">
+              Memuat daftar akun aktif...
+            </p>
+          ) : filteredApprovedUsers.length === 0 ? (
+            <div className="py-12 px-4 text-center space-y-1.5">
+              <p className="text-sm font-medium text-ink">
+                {accessSearch.trim()
+                  ? 'Tidak ada akun yang cocok dengan pencarian'
+                  : 'Belum ada akun aktif'}
+              </p>
+              <p className="text-xs text-ink-muted">
+                {accessSearch.trim()
+                  ? 'Coba kata kunci nama atau email lain.'
+                  : 'Setujui akun baru di tab Persetujuan terlebih dahulu.'}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {filteredApprovedUsers.map((user) => {
+                const isPrimaryAdmin =
+                  user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
+                  user.id === currentUser.id;
+                const selectedRole: UserRole =
+                  roleDrafts[user.id] ??
+                  (user.role === 'admin' ? 'pengawas' : user.role);
+                const savedApps = getConfiguredAllowedApps(user);
+                const selectedApps: AppId[] =
+                  appDrafts[user.id] ??
+                  (roleDrafts[user.id]
+                    ? getRoleDefaultAllowedApps(roleDrafts[user.id])
+                    : savedApps);
+
+                const isSaving = savingUserId === user.id;
+                const roleChanged = selectedRole !== user.role;
+                const appsChanged = !areAllowedAppsEqual(selectedApps, savedApps);
+                const hasPendingUpdates = roleChanged || appsChanged;
+
+                return (
+                  <div
+                    key={user.id}
+                    className="px-4 sm:px-5 py-4 space-y-3 hover:bg-hover/40 transition-colors"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar
+                          photoURL={user.photoURL}
+                          fullName={user.fullName}
+                          email={user.email}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-sm font-semibold text-ink truncate">
+                            {user.fullName}
+                          </p>
+                          <p className="text-xs text-ink-muted truncate font-mono">
+                            {user.email}
+                          </p>
+                        </div>
+                      </div>
+
+                      {isPrimaryAdmin ? (
+                        <span className="text-xs font-semibold text-accent-text shrink-0 sm:text-right pl-11 sm:pl-0">
+                          Admin Utama · Semua Akses Terbuka
+                        </span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 sm:pl-0">
+                          <select
+                            aria-label={`Ubah peran untuk ${user.fullName}`}
+                            value={selectedRole}
                             disabled={isSaving}
-                            onClick={() =>
-                              handleUpdateApproval(
-                                user,
-                                'approved',
-                                selectedRole,
-                                selectedApps
-                              )
+                            onChange={(e) =>
+                              handleRoleChange(user, e.target.value as UserRole)
                             }
-                            aria-label={`Setujui akun ${user.fullName}`}
-                            title="Setujui akun"
-                            className="h-[38px] w-[38px] rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.96] flex items-center justify-center transition-colors shrink-0"
+                            className="h-[36px] min-w-[138px] flex-1 sm:flex-initial px-3 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
                           >
-                            <Check className="w-4 h-4" />
-                          </button>
-                        )}
+                            <option value="tamu">Tamu</option>
+                            <option value="operator">Operator</option>
+                            <option value="pengawas">Pengawas</option>
+                            <option value="supervisor">Supervisor</option>
+                          </select>
 
-                        {hasPendingUpdates && (
+                          {hasPendingUpdates && (
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() =>
+                                void handleUpdateApproval(
+                                  user,
+                                  'approved',
+                                  selectedRole,
+                                  selectedApps
+                                )
+                              }
+                              aria-label={`Simpan pengaturan untuk ${user.fullName}`}
+                              className="h-[36px] px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+                            >
+                              <Save className="w-3.5 h-3.5 shrink-0" />
+                              <span>Simpan</span>
+                            </button>
+                          )}
+
                           <button
                             type="button"
                             disabled={isSaving}
                             onClick={() =>
-                              handleUpdateApproval(
-                                user,
-                                'approved',
-                                selectedRole,
-                                selectedApps
-                              )
-                            }
-                            aria-label={`Simpan pengaturan untuk ${user.fullName}`}
-                            title="Simpan perubahan peran dan akses aplikasi"
-                            className="h-[38px] px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.96] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
-                          >
-                            <Save className="w-3.5 h-3.5 shrink-0" />
-                            <span>Simpan</span>
-                          </button>
-                        )}
-
-                        {user.approvalStatus !== 'rejected' && (
-                          <button
-                            type="button"
-                            disabled={isSaving}
-                            onClick={() =>
-                              handleUpdateApproval(
+                              void handleUpdateApproval(
                                 user,
                                 'rejected',
                                 selectedRole,
                                 selectedApps
                               )
                             }
-                            aria-label={`Tolak akun ${user.fullName}`}
-                            title="Tolak akun"
-                            className="h-[38px] w-[38px] rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-[#9F2433] dark:text-[#F2A6B0] active:scale-[0.96] flex items-center justify-center transition-colors shrink-0"
+                            aria-label={`Nonaktifkan akun ${user.fullName}`}
+                            title="Nonaktifkan akun"
+                            className="h-[36px] w-[36px] rounded-lg border border-line-strong bg-subtle hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] hover:border-[#F0C2C8] dark:hover:border-[#4D232A] disabled:opacity-50 text-ink-muted hover:text-[#9F2433] dark:hover:text-[#F2A6B0] active:scale-[0.97] inline-flex items-center justify-center transition-colors shrink-0"
                           >
                             <X className="w-4 h-4" />
                           </button>
-                        )}
+                        </div>
+                      )}
+                    </div>
+
+                    {!isPrimaryAdmin && (
+                      <div className="pl-11 flex flex-wrap items-center gap-2">
+                        {APP_OPTIONS.map((opt) => {
+                          const allowed = selectedApps.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={isSaving}
+                              aria-pressed={allowed}
+                              aria-label={`Akses ${opt.label} untuk ${user.fullName}`}
+                              onClick={() =>
+                                handleToggleAppAccess(user, selectedApps, opt.id)
+                              }
+                              className={`h-[34px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                                allowed
+                                  ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                                  : 'bg-subtle border-line text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              {allowed ? (
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <Lock className="w-3 h-3 shrink-0 text-ink-subtle" />
+                              )}
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-
-                  {/* Per-account app access toggles */}
-                  {!isPrimaryAdmin && (
-                    <div className="pl-11 flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-medium text-ink-muted mr-1">
-                        Akses Aplikasi:
-                      </span>
-                      {APP_OPTIONS.map((opt) => {
-                        const allowed = selectedApps.includes(opt.id);
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={isSaving}
-                            aria-pressed={allowed}
-                            aria-label={`Akses ${opt.label} untuk ${user.fullName}`}
-                            onClick={() =>
-                              handleToggleAppAccess(user, selectedApps, opt.id)
-                            }
-                            className={`h-[32px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
-                              allowed
-                                ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
-                                : 'bg-subtle border-line text-ink-muted hover:text-ink'
-                            }`}
-                          >
-                            {allowed ? (
-                              <Check className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <Lock className="w-3 h-3 shrink-0 text-ink-subtle" />
-                            )}
-                            <span>{opt.shortLabel}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-        </>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

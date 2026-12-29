@@ -52,7 +52,7 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
       ? 'admin'
       : normalizeUserRole(String(data.role ?? 'pengawas'));
     const normalizedAllowedApps = isPrimaryAdmin
-      ? (['ms', 'press-test'] as AppId[])
+      ? (['ms', 'press-test', 'backup'] as AppId[])
       : normalizeAllowedApps(data.allowedApps);
     return {
       id: d.id,
@@ -220,7 +220,7 @@ export async function updateUserApprovalByAdmin(
     : normalizeUserRole(updates.role ?? 'pengawas');
   const nextCanEditAll = nextRole === 'admin' || nextRole === 'supervisor';
   const nextAllowedApps: AppId[] = isTargetPrimaryAdmin || nextRole === 'admin'
-    ? ['ms', 'press-test']
+    ? ['ms', 'press-test', 'backup']
     : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
   const userPath = `users/${trimmedId}`;
   const userRef = doc(db, 'users', trimmedId);

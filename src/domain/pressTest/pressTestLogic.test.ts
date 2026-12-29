@@ -28,12 +28,17 @@ import {
 } from './pressTestExcelExport';
 import type { PressTestRecord } from '../../shared/types/pressTest';
 
-test('routing peran: operator langsung ke Press-Test, tamu langsung ke Military & Stability (baca saja)', () => {
-  assert.equal(getDefaultActiveApp({ role: 'tamu', approvalStatus: 'approved' }), 'ms');
-  assert.equal(getDefaultActiveApp({ role: 'operator', approvalStatus: 'approved' }), 'press-test');
+test('routing peran: semua akun masuk pemilihan aplikasi saat login dan hanya merestore app jika sebelumnya dibuka', () => {
+  assert.equal(getDefaultActiveApp({ role: 'tamu', approvalStatus: 'approved' }), 'selector');
+  assert.equal(getDefaultActiveApp({ role: 'operator', approvalStatus: 'approved' }), 'selector');
   assert.equal(getDefaultActiveApp({ role: 'pengawas', approvalStatus: 'approved' }), 'selector');
   assert.equal(getDefaultActiveApp({ role: 'supervisor', approvalStatus: 'approved' }), 'selector');
   assert.equal(getDefaultActiveApp({ role: 'admin', approvalStatus: 'approved' }), 'selector');
+
+  assert.equal(canUseAppSelector({ role: 'tamu', approvalStatus: 'approved' }), true);
+  assert.equal(canUseAppSelector({ role: 'operator', approvalStatus: 'approved' }), true);
+  assert.equal(canUseAppSelector({ role: 'pengawas', approvalStatus: 'approved' }), true);
+  assert.equal(canUseAppSelector({ role: 'tamu', approvalStatus: 'pending' }), false);
 
   assert.equal(canAccessMilitaryStability({ role: 'tamu', approvalStatus: 'approved' }), true);
   assert.equal(canAccessMilitaryStability({ role: 'tamu', approvalStatus: 'pending' }), false);
@@ -51,11 +56,13 @@ test('routing peran: operator langsung ke Press-Test, tamu langsung ke Military 
   assert.equal(canAccessPressTest({ role: 'operator', approvalStatus: 'pending' }), false);
   assert.equal(formatRoleDisplayLabel('tamu'), 'Tamu');
 
-  // Restore last opened app on reload/refresh (operator terkunci ke press-test, tamu terkunci ke ms)
-  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'press-test'), 'ms');
-  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'selector'), 'ms');
-  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'ms'), 'press-test');
-  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'selector'), 'press-test');
+  // Restore last opened app on reload/refresh hanya jika app diizinkan, selainnya tetap di selector
+  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'press-test'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'selector'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'tamu', approvalStatus: 'approved' }, 'ms'), 'ms');
+  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'ms'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'selector'), 'selector');
+  assert.equal(resolveRestoredActiveApp({ role: 'operator', approvalStatus: 'approved' }, 'press-test'), 'press-test');
   assert.equal(resolveRestoredActiveApp({ role: 'admin', approvalStatus: 'approved' }, 'press-test'), 'press-test');
   assert.equal(resolveRestoredActiveApp({ role: 'supervisor', approvalStatus: 'approved' }, 'ms'), 'ms');
   assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, 'selector'), 'selector');
@@ -63,18 +70,17 @@ test('routing peran: operator langsung ke Press-Test, tamu langsung ke Military 
   assert.equal(resolveRestoredActiveApp({ role: 'pengawas', approvalStatus: 'approved' }, null), 'selector');
 });
 
-test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran secara konsisten', () => {
+test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran untuk ms, press-test, dan backup', () => {
   assert.deepEqual(getRoleDefaultAllowedApps('tamu'), ['ms']);
   assert.deepEqual(getRoleDefaultAllowedApps('operator'), ['press-test']);
-  assert.deepEqual(getRoleDefaultAllowedApps('pengawas'), ['ms', 'press-test']);
+  assert.deepEqual(getRoleDefaultAllowedApps('pengawas'), ['ms', 'press-test', 'backup']);
 
   assert.equal(normalizeAllowedApps(undefined), undefined);
-  assert.deepEqual(normalizeAllowedApps(['press-test', 'ms', 'unknown', 'ms']), ['ms', 'press-test']);
+  assert.deepEqual(normalizeAllowedApps(['backup', 'press-test', 'ms', 'unknown', 'ms']), ['ms', 'press-test', 'backup']);
   assert.deepEqual(normalizeAllowedApps([]), []);
-  assert.equal(areAllowedAppsEqual(['press-test', 'ms'], ['ms', 'press-test']), true);
+  assert.equal(areAllowedAppsEqual(['press-test', 'ms', 'backup'], ['ms', 'backup', 'press-test']), true);
   assert.equal(areAllowedAppsEqual(['ms'], ['press-test']), false);
 
-  // Pengawas dibatasi hanya ke Military & Stability -> langsung masuk MS melewati pemilihan aplikasi
   const msOnlyPengawas = {
     role: 'pengawas' as const,
     approvalStatus: 'approved' as const,
@@ -82,30 +88,25 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran sec
   };
   assert.equal(canAccessMilitaryStability(msOnlyPengawas), true);
   assert.equal(canAccessPressTest(msOnlyPengawas), false);
-  assert.equal(canUseAppSelector(msOnlyPengawas), false);
-  assert.equal(getDefaultActiveApp(msOnlyPengawas), 'ms');
-  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'press-test'), 'ms');
-  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'selector'), 'ms');
+  assert.equal(canUseAppSelector(msOnlyPengawas), true);
+  assert.equal(getDefaultActiveApp(msOnlyPengawas), 'selector');
+  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'press-test'), 'selector');
+  assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'selector'), 'selector');
   assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'ms'), 'ms');
 
-  // Supervisor dibatasi hanya ke Press-Test -> langsung masuk Press-Test melewati pemilihan aplikasi
-  const ptOnlySupervisor = {
-    role: 'supervisor' as const,
+  const backupOnlyOperator = {
+    role: 'operator' as const,
     approvalStatus: 'approved' as const,
-    allowedApps: ['press-test' as const],
+    allowedApps: ['backup' as const],
   };
-  assert.equal(canAccessMilitaryStability(ptOnlySupervisor), false);
-  assert.equal(canAccessPressTest(ptOnlySupervisor), true);
-  assert.equal(canUseAppSelector(ptOnlySupervisor), false);
-  assert.equal(getDefaultActiveApp(ptOnlySupervisor), 'press-test');
-  assert.equal(resolveRestoredActiveApp(ptOnlySupervisor, 'ms'), 'press-test');
-  assert.equal(resolveRestoredActiveApp(ptOnlySupervisor, 'selector'), 'press-test');
+  assert.equal(canAccessMilitaryStability(backupOnlyOperator), false);
+  assert.equal(canAccessPressTest(backupOnlyOperator), false);
+  assert.equal(canUseAppSelector(backupOnlyOperator), true);
 
-  // Operator diberi akses ke kedua aplikasi -> bisa membuka App Selector
   const dualOperator = {
     role: 'operator' as const,
     approvalStatus: 'approved' as const,
-    allowedApps: ['ms' as const, 'press-test' as const],
+    allowedApps: ['ms' as const, 'press-test' as const, 'backup' as const],
   };
   assert.equal(canAccessMilitaryStability(dualOperator), true);
   assert.equal(canAccessPressTest(dualOperator), true);
@@ -113,11 +114,10 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran sec
   assert.equal(getDefaultActiveApp(dualOperator), 'selector');
   assert.equal(resolveRestoredActiveApp(dualOperator, 'ms'), 'ms');
 
-  // Akun tanpa akses aplikasi sama sekali -> terkunci di Pilih Aplikasi (ikon kedua aplikasi abu-abu)
   const lockedPengawas = {
     role: 'pengawas' as const,
     approvalStatus: 'approved' as const,
-    allowedApps: [] as ('ms' | 'press-test')[],
+    allowedApps: [] as ('ms' | 'press-test' | 'backup')[],
   };
   assert.equal(canAccessMilitaryStability(lockedPengawas), false);
   assert.equal(canAccessPressTest(lockedPengawas), false);
@@ -125,10 +125,10 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran sec
   assert.equal(resolveRestoredActiveApp(lockedPengawas, 'ms'), 'selector');
   assert.equal(resolveRestoredActiveApp(lockedPengawas, 'press-test'), 'selector');
 
-  // Admin selalu mendapat kedua aplikasi meski field allowedApps kosong
+  // Admin selalu mendapat semua menu meski field allowedApps kosong
   assert.deepEqual(
     getConfiguredAllowedApps({ role: 'admin', allowedApps: [] }),
-    ['ms', 'press-test']
+    ['ms', 'press-test', 'backup']
   );
 });
 

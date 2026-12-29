@@ -77,9 +77,11 @@ import { DashboardView } from './pages/DashboardView';
 import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
 import { SettingsView } from './pages/SettingsView';
-import { AdminView, type AdminSection } from './pages/AdminView';
+import { AdminView } from './pages/AdminView';
 import { AppSelectorView } from './pages/AppSelectorView';
+import { BackupView } from './pages/BackupView';
 import {
+  canAccessBackup,
   canAccessMilitaryStability,
   canAccessPressTest,
   canUseAppSelector,
@@ -196,8 +198,9 @@ export default function App() {
 
   const [activeApp, setActiveApp] = useState<ActiveApp>('selector');
   const [selectorAdminOpen, setSelectorAdminOpen] = useState(false);
-  const [selectorAdminSection, setSelectorAdminSection] =
-    useState<AdminSection>('users');
+  const [selectorBackupOpen, setSelectorBackupOpen] = useState(false);
+  const [backupTargetMonth, setBackupTargetMonth] = useState<string | null>(null);
+  const [backupRefreshNonce, setBackupRefreshNonce] = useState(0);
   const [switchingApp, setSwitchingApp] = useState<ActiveApp | null>(null);
   const switchingTimerRef = useRef<number | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
@@ -331,6 +334,9 @@ export default function App() {
 
   useEffect(() => {
     if (!currentUser || currentUser.approvalStatus !== 'approved') return;
+    if (selectorBackupOpen && !canAccessBackup(currentUser)) {
+      setSelectorBackupOpen(false);
+    }
     if (activeApp === 'ms' && !canAccessMs) {
       const next = resolveRestoredActiveApp(currentUser, 'selector');
       saveLastActiveApp(next);
@@ -346,7 +352,7 @@ export default function App() {
         setActiveApp(next);
       }
     }
-  }, [currentUser, activeApp, canAccessMs, canAccessPt, canSwitchApps]);
+  }, [currentUser, activeApp, selectorBackupOpen, canAccessMs, canAccessPt, canSwitchApps]);
 
   const readActiveScrollY = useCallback((nav: NavSection = activeNavRef.current): number => {
     if (nav === 'input' && inputScrollRef.current) {
@@ -629,6 +635,8 @@ export default function App() {
       switchingTimerRef.current = null;
     }
     setSelectorAdminOpen(false);
+    setSelectorBackupOpen(false);
+    setBackupTargetMonth(null);
     saveLastActiveApp('selector');
     setActiveApp('selector');
     setSwitchingApp('selector');
@@ -647,6 +655,8 @@ export default function App() {
         switchingTimerRef.current = null;
       }
       setSelectorAdminOpen(false);
+      setSelectorBackupOpen(false);
+      setBackupTargetMonth(null);
       if (app === 'ms') {
         setActiveNav('dashboard');
       }
@@ -692,7 +702,8 @@ export default function App() {
         setCurrentUser(null);
         clearLastActiveApp();
         setSelectorAdminOpen(false);
-        setSelectorAdminSection('users');
+        setSelectorBackupOpen(false);
+        setBackupTargetMonth(null);
         setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
@@ -714,6 +725,8 @@ export default function App() {
       if (!firebaseUser.emailVerified) {
         setCurrentUser(null);
         setSelectorAdminOpen(false);
+        setSelectorBackupOpen(false);
+        setBackupTargetMonth(null);
         setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
@@ -1213,6 +1226,8 @@ export default function App() {
     }
     setSwitchingApp(null);
     setSelectorAdminOpen(false);
+    setSelectorBackupOpen(false);
+    setBackupTargetMonth(null);
     setCurrentUser(null);
     clearLastActiveApp();
     setActiveApp('selector');
@@ -2000,11 +2015,79 @@ export default function App() {
     (activeApp === 'selector' && canSwitchApps) ||
     !canAccessMs
   ) {
-    if (selectorAdminOpen && currentUser.role === 'admin') {
+    if (selectorBackupOpen && canAccessBackup(currentUser)) {
       return (
         <div className="min-h-screen bg-canvas text-ink flex flex-col">
           <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
             <div className="w-full max-w-3xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectorBackupOpen(false);
+                    setBackupTargetMonth(null);
+                  }}
+                  aria-label="Kembali ke Pilih Aplikasi"
+                  title="Kembali ke Pilih Aplikasi"
+                  data-testid="selector-backup-back-btn"
+                  className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
+                  Backup Bulanan
+                </h1>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBackupRefreshNonce((prev) => prev + 1)}
+                  aria-label="Muat ulang data backup"
+                  title="Muat ulang data backup"
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+                >
+                  <RefreshCw className="w-4 h-4 text-accent-text" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
+                  title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+                  className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+                >
+                  {isDark ? (
+                    <Sun className="w-4 h-4 text-accent-text" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-accent-text" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="flex-1 pt-[60px] pb-8 w-full min-w-0 animate-view-enter">
+            <BackupView
+              currentUser={currentUser}
+              initialMonth={backupTargetMonth}
+              refreshNonce={backupRefreshNonce}
+              onHistoryChanged={() => setBackupRefreshNonce((prev) => prev + 1)}
+            />
+          </main>
+
+          <OfflineIndicator
+            userId={currentUser.id}
+            onRetrySync={() => void handleManualOfflineSync(false)}
+          />
+        </div>
+      );
+    }
+
+    if (selectorAdminOpen && currentUser.role === 'admin') {
+      return (
+        <div className="min-h-screen bg-canvas text-ink flex flex-col">
+          <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
+            <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
@@ -2052,7 +2135,6 @@ export default function App() {
             <AdminView
               currentUser={currentUser}
               refreshNonce={viewRefreshNonce}
-              initialSection={selectorAdminSection}
             />
           </main>
 
@@ -2069,12 +2151,18 @@ export default function App() {
         <AppSelectorView
           currentUser={currentUser}
           isDark={isDark}
+          backupRefreshNonce={backupRefreshNonce}
           onToggleTheme={toggleTheme}
           onSelectApp={handleSelectAppWithTransition}
+          onOpenBackup={(targetMonth) => {
+            setBackupTargetMonth(targetMonth ?? null);
+            setSelectorAdminOpen(false);
+            setSelectorBackupOpen(true);
+          }}
           onOpenAdmin={
             currentUser.role === 'admin'
-              ? (section = 'users') => {
-                  setSelectorAdminSection(section);
+              ? () => {
+                  setSelectorBackupOpen(false);
                   setSelectorAdminOpen(true);
                 }
               : undefined

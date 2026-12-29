@@ -131,7 +131,7 @@ export async function ensureFirebaseUserProfile(
             role: 'admin',
             canEditAll: true,
             approvalStatus: 'approved',
-            allowedApps: ['ms', 'press-test'],
+            allowedApps: ['ms', 'press-test', 'backup'],
             photoURL: authPhotoUrl,
           };
         }
@@ -151,7 +151,7 @@ export async function ensureFirebaseUserProfile(
       isPrimaryAdmin
     );
     const storedAllowedApps = isPrimaryAdmin
-      ? (['ms', 'press-test'] as UserProfile['allowedApps'])
+      ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
       : normalizeAllowedApps(snapData.allowedApps);
     const storedPhotoUrl = normalizePhotoUrl(snapData.photoURL);
     const effectivePhotoUrl =

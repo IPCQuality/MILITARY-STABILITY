@@ -32,10 +32,14 @@ export interface MonthOptionItem extends MonthDateRange {
   isCurrentMonth: boolean;
 }
 
+export type BackupMethod = 'gdrive' | 'offline';
+
 export interface MonthlyBackupEntry {
   yearMonth: string;
   backedUpAt: string; // ISO string
   backedUpByEmail: string;
+  backedUpByName?: string;
+  backupMethod?: BackupMethod;
   folderId?: string;
   folderUrl?: string;
   msReportCount: number;
@@ -49,6 +53,13 @@ export interface MonthlyBackupReminder {
   label: string;
   reason: 'end_of_month' | 'new_month';
   isCurrentMonth: boolean;
+}
+
+export interface BackupUnlockEvaluation {
+  unlocked: boolean;
+  reason: 'admin' | 'due_end_of_month' | 'due_new_month' | 'locked';
+  reminder: MonthlyBackupReminder | null;
+  unlockDateLabel: string;
 }
 
 export interface DecodedDataUrlImage {
@@ -174,6 +185,11 @@ export function getEndOfMonthBackupReminder(params: {
   }
 
   return null;
+}
+
+export function isBackupDueWindowActive(now: Date = new Date()): boolean {
+  const { day, daysInMonth } = getJakartaCalendarParts(now);
+  return day <= 10 || day >= daysInMonth - 1;
 }
 
 export function sanitizeFileToken(raw: string, fallback = 'NA'): string {
@@ -315,5 +331,66 @@ export function buildMonthlyBackupFilenames(yearMonth: string) {
     photoFolderName: BACKUP_PHOTO_FOLDER_NAME,
     msExcelFilename: `Data_Military_Stability_${cleanYm}.xlsx`,
     pressTestExcelFilename: `Data_Press_Test_${cleanYm}.xlsx`,
+    offlineZipFilename: `Quality_One_Backup_${cleanYm}.zip`,
   };
 }
+
+export function evaluateBackupMenuUnlock(params: {
+  isAdmin: boolean;
+  backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+  now?: Date;
+}): BackupUnlockEvaluation {
+  const now = params.now ?? new Date();
+  const { month, daysInMonth } = getJakartaCalendarParts(now);
+  const unlockDay = Math.max(1, daysInMonth - 1);
+  const shortMonth = INDONESIAN_MONTHS[month - 1]?.slice(0, 3) ?? '';
+  const unlockDateLabel = `${unlockDay} ${shortMonth}`.trim();
+
+  const reminder = getEndOfMonthBackupReminder({
+    now,
+    backedUpMonths: params.backedUpMonths,
+  });
+
+  if (params.isAdmin) {
+    return {
+      unlocked: true,
+      reason: 'admin',
+      reminder,
+      unlockDateLabel,
+    };
+  }
+
+  if (reminder) {
+    return {
+      unlocked: true,
+      reason:
+        reminder.reason === 'end_of_month'
+          ? 'due_end_of_month'
+          : 'due_new_month',
+      reminder,
+      unlockDateLabel,
+    };
+  }
+
+  return {
+    unlocked: false,
+    reason: 'locked',
+    reminder: null,
+    unlockDateLabel,
+  };
+}
+
+export function isBackupMonthUnlockedForUser(params: {
+  targetYearMonth: string;
+  isAdmin: boolean;
+  backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+  now?: Date;
+}): boolean {
+  if (params.isAdmin) return true;
+  const reminder = getEndOfMonthBackupReminder({
+    now: params.now,
+    backedUpMonths: params.backedUpMonths,
+  });
+  return Boolean(reminder && reminder.yearMonth === params.targetYearMonth);
+}
+

@@ -21,6 +21,7 @@ export const HISTORY_CACHE_KEY = 'ms_history_reports_cache_v1';
 export const EXPORT_CACHE_KEY = 'ms_export_reports_cache_v1';
 export const ADMIN_USERS_CACHE_KEY = 'ms_admin_users_cache_v1';
 export const ADMIN_PENDING_COUNT_CACHE_KEY = 'ms_admin_pending_count_v1';
+export const MONTHLY_BACKUP_HISTORY_CACHE_KEY = 'ms_monthly_backup_history_v1';
 export const MAX_HISTORY_CACHE_ENTRIES = 8;
 
 export interface ExportCachePayload {
@@ -451,6 +452,7 @@ export function clearAllPersistentCaches(storage: StorageLike | null): void {
     EXPORT_CACHE_KEY,
     ADMIN_USERS_CACHE_KEY,
     ADMIN_PENDING_COUNT_CACHE_KEY,
+    MONTHLY_BACKUP_HISTORY_CACHE_KEY,
   ]) {
     try {
       storage.removeItem(key);
@@ -543,6 +545,52 @@ export function writeAdminPendingCountCache(
     storage.setItem(
       ADMIN_PENDING_COUNT_CACHE_KEY,
       JSON.stringify({ savedAt: nowMs, count })
+    );
+  } catch {
+    // Abaikan
+  }
+}
+
+export function readMonthlyBackupHistoryCache<T>(
+  storage: StorageLike | null,
+  options?: { nowMs?: number; allowExpired?: boolean }
+): Record<string, T> | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(MONTHLY_BACKUP_HISTORY_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      savedAt?: number;
+      entries?: Record<string, T>;
+    };
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !parsed.entries ||
+      typeof parsed.entries !== 'object'
+    ) {
+      return null;
+    }
+    if (!options?.allowExpired && nowMs - parsed.savedAt > REPORT_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.entries;
+  } catch {
+    return null;
+  }
+}
+
+export function writeMonthlyBackupHistoryCache<T>(
+  storage: StorageLike | null,
+  entries: Record<string, T>,
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      MONTHLY_BACKUP_HISTORY_CACHE_KEY,
+      JSON.stringify({ savedAt: nowMs, entries })
     );
   } catch {
     // Abaikan

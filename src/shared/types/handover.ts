@@ -149,10 +149,10 @@ export const OVERHAUL_MACHINES = [
 export const USER_ROLES = ['tamu', 'operator', 'pengawas', 'supervisor', 'admin'] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
-export const APP_IDS = ['ms', 'press-test'] as const;
+export const APP_IDS = ['ms', 'press-test', 'backup'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
-export type ActiveApp = 'selector' | AppId;
+export type ActiveApp = 'selector' | 'ms' | 'press-test';
 
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];

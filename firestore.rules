@@ -73,8 +73,8 @@ service cloud.firestore {
 
     function isValidAllowedApps(apps) {
       return apps is list
-        && apps.size() <= 2
-        && apps.hasOnly(['ms', 'press-test']);
+        && apps.size() <= 3
+        && apps.hasOnly(['ms', 'press-test', 'backup']);
     }
 
     function hasConfiguredAppAccess(userData, appId, defaultRoles) {
@@ -117,6 +117,17 @@ service cloud.firestore {
           && (
             currentUserData().role == 'admin'
             || hasConfiguredAppAccess(currentUserData(), 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
+          )
+        );
+    }
+
+    function isBackupUser() {
+      return isBootstrappedAdmin()
+        || (
+          isApprovedUser()
+          && (
+            currentUserData().role == 'admin'
+            || hasConfiguredAppAccess(currentUserData(), 'backup', ['pengawas', 'supervisor', 'admin'])
           )
         );
     }
@@ -582,11 +593,11 @@ service cloud.firestore {
       allow get: if isVerifiedUser()
         && isValidId(reportId)
         && (resource == null || existing().workspaceId == 'military-stability')
-        && isMsAppReader();
+        && (isMsAppReader() || isBackupUser());
 
       allow list: if isVerifiedUser()
         && resource.data.workspaceId == 'military-stability'
-        && isMsAppReader();
+        && (isMsAppReader() || isBackupUser());
 
       allow create: if isVerifiedUser()
         && isValidId(reportId)
@@ -771,7 +782,7 @@ service cloud.firestore {
         && (resource == null || existing().workspaceId == 'military-stability')
         && (
           (docId == 'active_cases_sync_v1' && isMsAppReader())
-          || (docId == 'monthly_backup_log' && isAdmin())
+          || (docId == 'monthly_backup_log' && isBackupUser())
         );
 
       allow list: if false;
@@ -791,7 +802,7 @@ service cloud.firestore {
             && isValidMonthlyBackupLog(incoming(), docId)
             && incoming().updatedBy == request.auth.uid
             && incoming().updatedAt == request.time
-            && isAdmin()
+            && isBackupUser()
           )
         );
 
@@ -814,7 +825,7 @@ service cloud.firestore {
             && incoming().updatedBy == request.auth.uid
             && incoming().updatedAt == request.time
             && incoming().diff(existing()).affectedKeys().hasOnly(['months', 'updatedBy', 'updatedByName', 'updatedAt'])
-            && isAdmin()
+            && isBackupUser()
           )
         );
 
@@ -983,11 +994,11 @@ service cloud.firestore {
       allow get: if isVerifiedUser()
         && isValidId(testId)
         && (resource == null || existing().workspaceId == 'military-stability')
-        && isPressTestUser();
+        && (isPressTestUser() || isBackupUser());
 
       allow list: if isVerifiedUser()
         && resource.data.workspaceId == 'military-stability'
-        && isPressTestUser();
+        && (isPressTestUser() || isBackupUser());
 
       allow create: if isVerifiedUser()
         && isValidId(testId)

@@ -103,11 +103,15 @@ export {
 } from './googleDriveService';
 
 export {
-  executeMonthlyDriveBackupAndCleanup,
+  deleteMonthlyPressTestsAfterBackup,
+  executeMonthlyDriveBackup,
+  executeMonthlyOfflineBackup,
   loadFullMonthPressTestsForBackup,
   loadFullMonthReportsForBackup,
+  loadMonthlyBackupHistory,
   loadMonthlyBackupHistoryAdmin,
   loadMonthlyBackupPreview,
+  markEmptyMonthBackupComplete,
   type MonthlyBackupExecutionResult,
   type MonthlyBackupPreview,
   type MonthlyBackupProgress,

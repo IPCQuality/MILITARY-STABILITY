@@ -35,8 +35,11 @@ import {
   buildMonthlyBackupFilenames,
   extractLeakPhotosFromPressTests,
   getMonthDateRange,
+  isBackupMonthUnlockedForUser,
+  type BackupMethod,
   type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
+import { createZipArchive, type ZipInputEntry } from '../../domain/backup/zipArchive';
 import {
   buildHandoverWorkbook,
   serializeHandoverWorkbook,
@@ -45,10 +48,21 @@ import {
   buildPressTestWorkbook,
   serializePressTestWorkbook,
 } from '../../domain/pressTest/pressTestExcelExport';
+import {
+  canAccessBackup,
+  canAccessMilitaryStability,
+  canAccessPressTest,
+} from '../../domain/pressTest/pressTestLogic';
+import {
+  getBrowserLocalStorage,
+  readMonthlyBackupHistoryCache,
+  writeMonthlyBackupHistoryCache,
+} from '../../domain/handover/reportCache';
 import { db } from '../config/firebase';
 import {
   formatCaughtError,
   handleFirestoreError,
+  isFirestoreOfflineError,
   OperationType,
   toIsoString,
   WORKSPACE_ID,
@@ -76,6 +90,8 @@ export interface MonthlyBackupPreview {
   msReports: HandoverReport[];
   pressTestRecords: PressTestRecord[];
   photoCount: number;
+  canAccessMs: boolean;
+  canAccessPt: boolean;
 }
 
 export interface MonthlyBackupProgress {
@@ -84,6 +100,7 @@ export interface MonthlyBackupProgress {
     | 'creating_folders'
     | 'uploading_excel'
     | 'uploading_photos'
+    | 'packaging_zip'
     | 'saving_log'
     | 'deleting_presstest'
     | 'done';
@@ -94,7 +111,10 @@ export interface MonthlyBackupProgress {
 
 export interface MonthlyBackupExecutionResult {
   ok: boolean;
+  emptyMonth?: boolean;
   entry?: MonthlyBackupEntry;
+  downloadedFilename?: string;
+  pressTestRecordIds: string[];
   error?: string;
 }
 
@@ -281,13 +301,22 @@ export async function loadFullMonthPressTestsForBackup(
 }
 
 export async function loadMonthlyBackupPreview(
-  yearMonth: string
+  yearMonth: string,
+  user?: UserProfile | null
 ): Promise<{ preview?: MonthlyBackupPreview; error?: string }> {
   try {
     const range = getMonthDateRange(yearMonth);
+    const hasBackupPerm = user ? canAccessBackup(user) : true;
+    const allowMs = hasBackupPerm || (user ? canAccessMilitaryStability(user) : true);
+    const allowPt = hasBackupPerm || (user ? canAccessPressTest(user) : true);
+
     const [msReports, pressTestRecords] = await Promise.all([
-      loadFullMonthReportsForBackup(range.startDate, range.endDate),
-      loadFullMonthPressTestsForBackup(range.startDate, range.endDate),
+      allowMs
+        ? loadFullMonthReportsForBackup(range.startDate, range.endDate)
+        : Promise.resolve<HandoverReport[]>([]),
+      allowPt
+        ? loadFullMonthPressTestsForBackup(range.startDate, range.endDate)
+        : Promise.resolve<PressTestRecord[]>([]),
     ]);
     const { photos } = extractLeakPhotosFromPressTests(pressTestRecords);
     return {
@@ -299,6 +328,8 @@ export async function loadMonthlyBackupPreview(
         msReports,
         pressTestRecords,
         photoCount: photos.length,
+        canAccessMs: allowMs,
+        canAccessPt: allowPt,
       },
     };
   } catch (err) {
@@ -308,14 +339,28 @@ export async function loadMonthlyBackupPreview(
   }
 }
 
-export async function loadMonthlyBackupHistoryAdmin(): Promise<{
+export async function loadMonthlyBackupHistory(
+  forceRefresh = false
+): Promise<{
   entries: Record<string, MonthlyBackupEntry>;
+  fromCache?: boolean;
   error?: string;
 }> {
+  const storage = getBrowserLocalStorage();
+  if (!forceRefresh) {
+    const cached = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(storage);
+    if (cached) {
+      return { entries: cached, fromCache: true };
+    }
+  }
+
   const path = `${WORKSPACE_META_COLLECTION}/${MONTHLY_BACKUP_LOG_DOC_ID}`;
   try {
-    const snap = await getDoc(doc(db, WORKSPACE_META_COLLECTION, MONTHLY_BACKUP_LOG_DOC_ID));
+    const snap = await getDoc(
+      doc(db, WORKSPACE_META_COLLECTION, MONTHLY_BACKUP_LOG_DOC_ID)
+    );
     if (!snap.exists()) {
+      writeMonthlyBackupHistoryCache(storage, {});
       return { entries: {} };
     }
     const data = snap.data();
@@ -329,10 +374,18 @@ export async function loadMonthlyBackupHistoryAdmin(): Promise<{
         continue;
       }
       const item = raw as Record<string, unknown>;
+      const rawMethod =
+        item.backupMethod === 'offline' || item.backupMethod === 'gdrive'
+          ? (item.backupMethod as BackupMethod)
+          : undefined;
       entries[ym] = {
         yearMonth: ym,
         backedUpAt: String(item.backedUpAt ?? ''),
         backedUpByEmail: String(item.backedUpByEmail ?? ''),
+        ...(typeof item.backedUpByName === 'string' && item.backedUpByName
+          ? { backedUpByName: item.backedUpByName }
+          : {}),
+        ...(rawMethod ? { backupMethod: rawMethod } : {}),
         ...(typeof item.folderId === 'string' && item.folderId
           ? { folderId: item.folderId }
           : {}),
@@ -345,8 +398,17 @@ export async function loadMonthlyBackupHistoryAdmin(): Promise<{
         deletedPressTestCount: Number(item.deletedPressTestCount ?? 0),
       };
     }
+    writeMonthlyBackupHistoryCache(storage, entries);
     return { entries };
   } catch (err) {
+    if (isFirestoreOfflineError(err)) {
+      const stale = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(storage, {
+        allowExpired: true,
+      });
+      if (stale) {
+        return { entries: stale, fromCache: true };
+      }
+    }
     try {
       handleFirestoreError(err, OperationType.GET, path);
     } catch (thrown) {
@@ -358,10 +420,12 @@ export async function loadMonthlyBackupHistoryAdmin(): Promise<{
   }
 }
 
+export const loadMonthlyBackupHistoryAdmin = loadMonthlyBackupHistory;
+
 async function saveMonthlyBackupLogEntry(
   entry: MonthlyBackupEntry,
   existingEntries: Record<string, MonthlyBackupEntry>,
-  adminUser: UserProfile
+  actorUser: UserProfile
 ): Promise<void> {
   const path = `${WORKSPACE_META_COLLECTION}/${MONTHLY_BACKUP_LOG_DOC_ID}`;
   const allEntries: Record<string, MonthlyBackupEntry> = {
@@ -370,12 +434,18 @@ async function saveMonthlyBackupLogEntry(
   };
   const sortedKeys = Object.keys(allEntries).sort().slice(-36);
   const compactMonths: Record<string, Record<string, unknown>> = {};
+  const retainedEntries: Record<string, MonthlyBackupEntry> = {};
   for (const key of sortedKeys) {
     const val = allEntries[key];
+    retainedEntries[key] = val;
     compactMonths[key] = {
       yearMonth: val.yearMonth.slice(0, 7),
       backedUpAt: val.backedUpAt.slice(0, 64),
       backedUpByEmail: val.backedUpByEmail.slice(0, 200),
+      ...(val.backedUpByName
+        ? { backedUpByName: val.backedUpByName.slice(0, 120) }
+        : {}),
+      ...(val.backupMethod ? { backupMethod: val.backupMethod } : {}),
       ...(val.folderId ? { folderId: val.folderId.slice(0, 200) } : {}),
       ...(val.folderUrl ? { folderUrl: val.folderUrl.slice(0, 500) } : {}),
       msReportCount: Math.max(0, Math.round(val.msReportCount)),
@@ -390,10 +460,11 @@ async function saveMonthlyBackupLogEntry(
       id: MONTHLY_BACKUP_LOG_DOC_ID,
       workspaceId: WORKSPACE_ID,
       months: compactMonths,
-      updatedBy: adminUser.id,
-      updatedByName: (adminUser.fullName || 'Admin').trim().slice(0, 120) || 'Admin',
+      updatedBy: actorUser.id,
+      updatedByName: (actorUser.fullName || 'Pengguna').trim().slice(0, 120) || 'Pengguna',
       updatedAt: serverTimestamp(),
     });
+    writeMonthlyBackupHistoryCache(getBrowserLocalStorage(), retainedEntries);
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -424,7 +495,168 @@ async function deleteBackedUpPressTestsBatch(
   }
 }
 
-export async function executeMonthlyDriveBackupAndCleanup(params: {
+function triggerBrowserZipDownload(bytes: Uint8Array, filename: string): void {
+  if (typeof document === 'undefined' || typeof URL === 'undefined') {
+    throw new Error('Unduhan file offline hanya tersedia di browser.');
+  }
+  const blob = new Blob([new Uint8Array(bytes)], { type: 'application/zip' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export async function executeMonthlyOfflineBackup(params: {
+  yearMonth: string;
+  actorUser: UserProfile;
+  existingHistory?: Record<string, MonthlyBackupEntry>;
+  preview?: MonthlyBackupPreview;
+  onProgress?: (progress: MonthlyBackupProgress) => void;
+}): Promise<MonthlyBackupExecutionResult> {
+  const { yearMonth, actorUser, existingHistory = {}, onProgress } = params;
+
+  if (!canAccessBackup(actorUser)) {
+    return {
+      ok: false,
+      pressTestRecordIds: [],
+      error: 'Akun ini tidak memiliki izin untuk membuka menu backup data.',
+    };
+  }
+
+  const isUnlocked = isBackupMonthUnlockedForUser({
+    targetYearMonth: yearMonth,
+    isAdmin: actorUser.role === 'admin',
+    backedUpMonths: new Set(Object.keys(existingHistory)),
+  });
+
+  if (!isUnlocked) {
+    return {
+      ok: false,
+      pressTestRecordIds: [],
+      error: 'Tombol backup masih terkunci sebelum akhir bulan (kecuali Admin).',
+    };
+  }
+
+  try {
+    const range = getMonthDateRange(yearMonth);
+    const filenames = buildMonthlyBackupFilenames(range.yearMonth);
+
+    onProgress?.({
+      phase: 'preparing',
+      message: `Mengumpulkan data ${range.label} untuk unduhan offline...`,
+      completedUnits: 0,
+      totalUnits: 3,
+    });
+
+    const msReports =
+      params.preview?.yearMonth === range.yearMonth
+        ? params.preview.msReports
+        : await loadFullMonthReportsForBackup(range.startDate, range.endDate);
+    const pressTestRecords =
+      params.preview?.yearMonth === range.yearMonth
+        ? params.preview.pressTestRecords
+        : await loadFullMonthPressTestsForBackup(range.startDate, range.endDate);
+
+    const { photos, photoNamesByRecordId } =
+      extractLeakPhotosFromPressTests(pressTestRecords);
+
+    if (msReports.length === 0 && pressTestRecords.length === 0) {
+      return {
+        ok: false,
+        emptyMonth: true,
+        pressTestRecordIds: [],
+        error: `Tidak ada data Military & Stability maupun Press-Test pada bulan ${range.label}.`,
+      };
+    }
+
+    onProgress?.({
+      phase: 'packaging_zip',
+      message: `Menyusun arsip ZIP (${msReports.length} M&S, ${pressTestRecords.length} Press-Test, ${photos.length} foto)...`,
+      completedUnits: 1,
+      totalUnits: 3,
+    });
+
+    const zipEntries: ZipInputEntry[] = [];
+    const msWb = buildHandoverWorkbook(msReports);
+    const msBytes = serializeHandoverWorkbook(msWb);
+    zipEntries.push({
+      path: filenames.msExcelFilename,
+      bytes: msBytes,
+    });
+    const ptWb = buildPressTestWorkbook(pressTestRecords, {
+      photoNamesByRecordId,
+      title: `Data Press-Test - ${range.label}`,
+    });
+    const ptBytes = serializePressTestWorkbook(ptWb);
+    zipEntries.push({
+      path: filenames.pressTestExcelFilename,
+      bytes: ptBytes,
+    });
+    for (const photo of photos) {
+      zipEntries.push({
+        path: `${filenames.photoFolderName}/${photo.filename}`,
+        bytes: photo.bytes,
+      });
+    }
+
+    const zipBytes = createZipArchive(zipEntries);
+    triggerBrowserZipDownload(zipBytes, filenames.offlineZipFilename);
+
+    const prevEntry = existingHistory[range.yearMonth];
+    const entry: MonthlyBackupEntry = {
+      yearMonth: range.yearMonth,
+      backedUpAt: new Date().toISOString(),
+      backedUpByEmail: actorUser.email,
+      backedUpByName: actorUser.fullName,
+      backupMethod: 'offline',
+      ...(prevEntry?.folderId ? { folderId: prevEntry.folderId } : {}),
+      ...(prevEntry?.folderUrl ? { folderUrl: prevEntry.folderUrl } : {}),
+      msReportCount: msReports.length,
+      pressTestRecordCount: pressTestRecords.length,
+      photoCount: photos.length,
+      deletedPressTestCount: prevEntry?.deletedPressTestCount ?? 0,
+    };
+
+    onProgress?.({
+      phase: 'saving_log',
+      message: 'Mencatat status backup bulanan...',
+      completedUnits: 2,
+      totalUnits: 3,
+    });
+
+    await saveMonthlyBackupLogEntry(entry, existingHistory, actorUser);
+
+    onProgress?.({
+      phase: 'done',
+      message: `Backup offline ${range.label} selesai diunduh!`,
+      completedUnits: 3,
+      totalUnits: 3,
+    });
+
+    return {
+      ok: true,
+      entry,
+      downloadedFilename: filenames.offlineZipFilename,
+      pressTestRecordIds: pressTestRecords.map((r) => r.id),
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      pressTestRecordIds: [],
+      error: formatCaughtError(
+        err,
+        'Gagal membuat file backup offline. Tidak ada data yang dihapus.'
+      ),
+    };
+  }
+}
+
+export async function executeMonthlyDriveBackup(params: {
   yearMonth: string;
   adminUser: UserProfile;
   existingHistory?: Record<string, MonthlyBackupEntry>;
@@ -436,6 +668,7 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
   if (adminUser.role !== 'admin') {
     return {
       ok: false,
+      pressTestRecordIds: [],
       error: 'Fitur backup Google Drive hanya dapat dijalankan oleh akun Admin.',
     };
   }
@@ -444,6 +677,7 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
   if (!accessToken) {
     return {
       ok: false,
+      pressTestRecordIds: [],
       error: 'Google Drive belum terhubung. Klik Hubungkan Google Drive terlebih dahulu.',
     };
   }
@@ -474,6 +708,8 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
     if (msReports.length === 0 && pressTestRecords.length === 0) {
       return {
         ok: false,
+        emptyMonth: true,
+        pressTestRecordIds: [],
         error: `Tidak ada data Military & Stability maupun Press-Test pada bulan ${range.label}.`,
       };
     }
@@ -562,24 +798,13 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
       }
     }
 
-    // Semua file Excel dan foto telah sukses terunggah ke Google Drive sebelum menghapus data Press-Test di Firebase
-    let deletedPressTestCount = 0;
-    if (pressTestRecords.length > 0) {
-      onProgress?.({
-        phase: 'deleting_presstest',
-        message: `Menghapus ${pressTestRecords.length} data Press-Test bulan ${range.label} di Firebase...`,
-        completedUnits: uploadedUnits,
-        totalUnits: totalUploadUnits,
-      });
-      deletedPressTestCount = await deleteBackedUpPressTestsBatch(
-        pressTestRecords.map((r) => r.id)
-      );
-    }
-
+    const prevEntry = existingHistory[range.yearMonth];
     const entry: MonthlyBackupEntry = {
       yearMonth: range.yearMonth,
       backedUpAt: new Date().toISOString(),
       backedUpByEmail: getDriveConnectedEmail() || adminUser.email,
+      backedUpByName: adminUser.fullName,
+      backupMethod: 'gdrive',
       folderId: monthFolder.id,
       folderUrl:
         monthFolder.webViewLink ||
@@ -587,7 +812,7 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
       msReportCount: msReports.length,
       pressTestRecordCount: pressTestRecords.length,
       photoCount: photos.length,
-      deletedPressTestCount,
+      deletedPressTestCount: prevEntry?.deletedPressTestCount ?? 0,
     };
 
     onProgress?.({
@@ -601,19 +826,107 @@ export async function executeMonthlyDriveBackupAndCleanup(params: {
 
     onProgress?.({
       phase: 'done',
-      message: `Backup ${range.label} selesai!`,
+      message: `Backup ${range.label} ke Google Drive selesai!`,
       completedUnits: totalUploadUnits,
       totalUnits: totalUploadUnits,
     });
 
-    return { ok: true, entry };
+    return {
+      ok: true,
+      entry,
+      pressTestRecordIds: pressTestRecords.map((r) => r.id),
+    };
   } catch (err) {
     return {
       ok: false,
+      pressTestRecordIds: [],
       error: formatCaughtError(
         err,
         'Backup ke Google Drive gagal. Data Press-Test di Firebase tetap aman dan tidak dihapus.'
       ),
+    };
+  }
+}
+
+export async function deleteMonthlyPressTestsAfterBackup(params: {
+  yearMonth: string;
+  recordIds: readonly string[];
+  actorUser: UserProfile;
+  existingHistory: Record<string, MonthlyBackupEntry>;
+}): Promise<{ ok: boolean; deletedCount: number; entry?: MonthlyBackupEntry; error?: string }> {
+  const { yearMonth, recordIds, actorUser, existingHistory } = params;
+
+  if (actorUser.role !== 'admin' && actorUser.role !== 'supervisor') {
+    return {
+      ok: false,
+      deletedCount: 0,
+      error: 'Penghapusan data bulanan Press-Test hanya dapat dilakukan oleh Supervisor atau Admin.',
+    };
+  }
+
+  try {
+    const deletedCount = await deleteBackedUpPressTestsBatch(recordIds);
+    const prev = existingHistory[yearMonth];
+    const updatedEntry: MonthlyBackupEntry = prev
+      ? {
+          ...prev,
+          deletedPressTestCount: prev.deletedPressTestCount + deletedCount,
+        }
+      : {
+          yearMonth,
+          backedUpAt: new Date().toISOString(),
+          backedUpByEmail: actorUser.email,
+          backedUpByName: actorUser.fullName,
+          backupMethod: 'offline',
+          msReportCount: 0,
+          pressTestRecordCount: deletedCount,
+          photoCount: 0,
+          deletedPressTestCount: deletedCount,
+        };
+
+    await saveMonthlyBackupLogEntry(updatedEntry, existingHistory, actorUser);
+    return { ok: true, deletedCount, entry: updatedEntry };
+  } catch (err) {
+    return {
+      ok: false,
+      deletedCount: 0,
+      error: formatCaughtError(
+        err,
+        'Gagal menghapus data Press-Test bulan tersebut di Firebase.'
+      ),
+    };
+  }
+}
+
+export async function markEmptyMonthBackupComplete(params: {
+  yearMonth: string;
+  actorUser: UserProfile;
+  existingHistory: Record<string, MonthlyBackupEntry>;
+}): Promise<{ ok: boolean; entry?: MonthlyBackupEntry; error?: string }> {
+  const { yearMonth, actorUser, existingHistory } = params;
+  if (!canAccessBackup(actorUser)) {
+    return { ok: false, error: 'Akun tidak memiliki izin mencatat status backup.' };
+  }
+
+  try {
+    const range = getMonthDateRange(yearMonth);
+    const entry: MonthlyBackupEntry = {
+      yearMonth: range.yearMonth,
+      backedUpAt: new Date().toISOString(),
+      backedUpByEmail: actorUser.email,
+      backedUpByName: actorUser.fullName,
+      backupMethod: 'offline',
+      msReportCount: 0,
+      pressTestRecordCount: 0,
+      photoCount: 0,
+      deletedPressTestCount: 0,
+    };
+    await saveMonthlyBackupLogEntry(entry, existingHistory, actorUser);
+    return { ok: true, entry };
+  } catch (err) {
+    return {
+      ok: false,
+      error: formatCaughtError(err, 'Gagal mencatat konfirmasi bulan kosong.'),
     };
   }
 }
