@@ -38,6 +38,7 @@ import {
   attemptFirestoreClientRecovery,
   backfillActiveCasesIfNeeded,
   clearCachedUserProfile,
+  clearDriveSession,
   clearLegacyDemoStorage,
   createBatchReportsFirebase,
   createReportFirebase,
@@ -76,7 +77,7 @@ import { DashboardView } from './pages/DashboardView';
 import { HandoverFormView } from './pages/HandoverFormView';
 import { HistoryView } from './pages/HistoryView';
 import { SettingsView } from './pages/SettingsView';
-import { AdminView } from './pages/AdminView';
+import { AdminView, type AdminSection } from './pages/AdminView';
 import { AppSelectorView } from './pages/AppSelectorView';
 import {
   canAccessMilitaryStability,
@@ -195,6 +196,8 @@ export default function App() {
 
   const [activeApp, setActiveApp] = useState<ActiveApp>('selector');
   const [selectorAdminOpen, setSelectorAdminOpen] = useState(false);
+  const [selectorAdminSection, setSelectorAdminSection] =
+    useState<AdminSection>('users');
   const [switchingApp, setSwitchingApp] = useState<ActiveApp | null>(null);
   const switchingTimerRef = useRef<number | null>(null);
   const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
@@ -681,6 +684,7 @@ export default function App() {
       window.clearTimeout(initFallbackTimer);
 
       if (!firebaseUser) {
+        clearDriveSession();
         clearCachedUserProfile();
         invalidateMachinesCache();
         invalidateProductVariantsCache();
@@ -688,6 +692,7 @@ export default function App() {
         setCurrentUser(null);
         clearLastActiveApp();
         setSelectorAdminOpen(false);
+        setSelectorAdminSection('users');
         setActiveApp('selector');
         setDashboardWindowReports([]);
         setActiveCaseReports([]);
@@ -2047,6 +2052,7 @@ export default function App() {
             <AdminView
               currentUser={currentUser}
               refreshNonce={viewRefreshNonce}
+              initialSection={selectorAdminSection}
             />
           </main>
 
@@ -2067,7 +2073,10 @@ export default function App() {
           onSelectApp={handleSelectAppWithTransition}
           onOpenAdmin={
             currentUser.role === 'admin'
-              ? () => setSelectorAdminOpen(true)
+              ? (section = 'users') => {
+                  setSelectorAdminSection(section);
+                  setSelectorAdminOpen(true);
+                }
               : undefined
           }
           onLogout={handleLogout}

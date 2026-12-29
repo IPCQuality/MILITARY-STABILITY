@@ -648,6 +648,44 @@
       },
       "required": ["id", "workspaceId", "syncedBy", "syncedAt"]
     },
+    "MonthlyBackupLog": {
+      "title": "MonthlyBackupLog",
+      "description": "Catatan riwayat backup bulanan Google Drive oleh Admin pada /workspace_meta/monthly_backup_log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceId": {
+          "type": "string",
+          "enum": ["military-stability"]
+        },
+        "months": {
+          "type": "object",
+          "description": "Peta bulan YYYY-MM ke ringkasan hasil backup Google Drive."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "workspaceId", "months", "updatedBy", "updatedByName", "updatedAt"]
+    },
     "Machine": {
       "title": "Machine",
       "description": "Data mesin kustom Master Data pada /machines/{machineId}, dikelola oleh Admin dan Supervisor.",
@@ -847,7 +885,7 @@
     },
     "/workspace_meta/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceMeta" },
-      "description": "Penanda sinkronisasi awal kasus aktif per workspace."
+      "description": "Metadata sinkronisasi satu kali (active_cases_sync_v1) dan riwayat backup bulanan Admin (monthly_backup_log)."
     },
     "/varian/{midId}": {
       "schema": { "$ref": "#/entities/Varian" },

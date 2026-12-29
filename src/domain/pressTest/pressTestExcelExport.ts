@@ -22,13 +22,38 @@ export const PRESS_TEST_EXPORT_HEADERS = [
   'Waktu Dibuat',
 ] as const;
 
+export const PRESS_TEST_BACKUP_HEADERS = [
+  'No',
+  'Tanggal',
+  'Shift',
+  'Mesin',
+  'Varian',
+  'Kategori',
+  'Jumlah Turunan',
+  'Status',
+  'Detail Jenis Bocor & Line',
+  'Jumlah Foto',
+  'Nama File Foto',
+  'Catatan',
+  'PIC',
+  'Waktu Dibuat',
+] as const;
+
+export interface PressTestExcelOptions {
+  photoNamesByRecordId?: ReadonlyMap<string, readonly string[]>;
+  title?: string;
+}
+
 export function buildPressTestExportDataset(
-  records: readonly PressTestRecord[]
+  records: readonly PressTestRecord[],
+  options?: PressTestExcelOptions
 ): {
   title: string;
   headers: string[];
   dataRows: (string | number)[][];
+  hasPhotoNamesColumn: boolean;
 } {
+  const hasPhotoNamesColumn = Boolean(options?.photoNamesByRecordId);
   const sorted = [...records].sort((a, b) => {
     const dCmp = a.reportDate.localeCompare(b.reportDate);
     if (dCmp !== 0) return dCmp;
@@ -39,28 +64,50 @@ export function buildPressTestExportDataset(
 
   const dataRows = sorted.map((r, idx) => {
     const photoCount = r.leaks.filter((item) => Boolean(item.photoDataUrl)).length;
-    const rawRow: (string | number)[] = [
-      idx + 1,
-      r.reportDate,
-      r.shift,
-      r.machine,
-      r.variant,
-      r.category,
-      r.turunanCount,
-      r.hasLeak ? 'Ada Bocor' : 'OK (Nihil)',
-      r.hasLeak ? formatPressTestLeaksSummary(r) : '-',
-      photoCount,
-      r.notes.trim() || '-',
-      r.createdByName,
-      formatDateTimeId(r.createdAt),
-    ];
+    const photoNames = options?.photoNamesByRecordId?.get(r.id) ?? [];
+    const photoNamesText = photoNames.length > 0 ? photoNames.join('\n') : '-';
+    const rawRow: (string | number)[] = hasPhotoNamesColumn
+      ? [
+          idx + 1,
+          r.reportDate,
+          r.shift,
+          r.machine,
+          r.variant,
+          r.category,
+          r.turunanCount,
+          r.hasLeak ? 'Ada Bocor' : 'OK (Nihil)',
+          r.hasLeak ? formatPressTestLeaksSummary(r) : '-',
+          photoCount,
+          photoNamesText,
+          r.notes.trim() || '-',
+          r.createdByName,
+          formatDateTimeId(r.createdAt),
+        ]
+      : [
+          idx + 1,
+          r.reportDate,
+          r.shift,
+          r.machine,
+          r.variant,
+          r.category,
+          r.turunanCount,
+          r.hasLeak ? 'Ada Bocor' : 'OK (Nihil)',
+          r.hasLeak ? formatPressTestLeaksSummary(r) : '-',
+          photoCount,
+          r.notes.trim() || '-',
+          r.createdByName,
+          formatDateTimeId(r.createdAt),
+        ];
     return rawRow.map(sanitizeSpreadsheetCellValue);
   });
 
   return {
-    title: PRESS_TEST_EXPORT_TITLE,
-    headers: [...PRESS_TEST_EXPORT_HEADERS],
+    title: options?.title?.trim() || PRESS_TEST_EXPORT_TITLE,
+    headers: hasPhotoNamesColumn
+      ? [...PRESS_TEST_BACKUP_HEADERS]
+      : [...PRESS_TEST_EXPORT_HEADERS],
     dataRows,
+    hasPhotoNamesColumn,
   };
 }
 
@@ -73,12 +120,12 @@ export function buildPressTestExportFilename(
   return `Press_Test_${cleanStart}_sd_${cleanEnd}.xlsx`;
 }
 
-export function downloadPressTestExcel(
+export function buildPressTestWorkbook(
   records: readonly PressTestRecord[],
-  startDate: string,
-  endDate: string
-): string {
-  const { title, headers, dataRows } = buildPressTestExportDataset(records);
+  options?: PressTestExcelOptions
+) {
+  const { title, headers, dataRows, hasPhotoNamesColumn } =
+    buildPressTestExportDataset(records, options);
   const allRows: (string | number)[][] = [
     [title, ...Array(headers.length - 1).fill('')],
     headers,
@@ -86,21 +133,38 @@ export function downloadPressTestExcel(
   ];
   const ws = XLSX.utils.aoa_to_sheet(allRows);
   ws['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: headers.length - 1 } }];
-  ws['!cols'] = [
-    { wch: 6 },
-    { wch: 13 },
-    { wch: 10 },
-    { wch: 16 },
-    { wch: 28 },
-    { wch: 18 },
-    { wch: 15 },
-    { wch: 14 },
-    { wch: 36 },
-    { wch: 12 },
-    { wch: 28 },
-    { wch: 18 },
-    { wch: 20 },
-  ];
+  ws['!cols'] = hasPhotoNamesColumn
+    ? [
+        { wch: 6 },
+        { wch: 13 },
+        { wch: 10 },
+        { wch: 16 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 15 },
+        { wch: 14 },
+        { wch: 36 },
+        { wch: 12 },
+        { wch: 44 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 20 },
+      ]
+    : [
+        { wch: 6 },
+        { wch: 13 },
+        { wch: 10 },
+        { wch: 16 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 15 },
+        { wch: 14 },
+        { wch: 36 },
+        { wch: 12 },
+        { wch: 28 },
+        { wch: 18 },
+        { wch: 20 },
+      ];
 
   const thinBorder = {
     top: { style: 'thin', color: { rgb: 'CBD5E1' } },
@@ -134,6 +198,14 @@ export function downloadPressTestExcel(
   for (let i = 0; i < dataRows.length; i++) {
     const rIdx = i + 2;
     const isLeak = dataRows[i][7] === 'Ada Bocor';
+    const photoNamesColIdx = hasPhotoNamesColumn ? 10 : -1;
+    const photoNameValue =
+      photoNamesColIdx >= 0 ? String(dataRows[i][photoNamesColIdx] ?? '') : '';
+    const photoLineCount =
+      photoNameValue && photoNameValue !== '-'
+        ? photoNameValue.split('\n').length
+        : 1;
+
     for (let c = 0; c < headers.length; c++) {
       const addr = XLSX.utils.encode_cell({ r: rIdx, c });
       if (!ws[addr]) ws[addr] = { t: 's', v: '' };
@@ -157,12 +229,35 @@ export function downloadPressTestExcel(
         border: thinBorder,
       };
     }
+
+    if (!ws['!rows']) ws['!rows'] = [];
+    ws['!rows'][rIdx] = { hpt: Math.max(24, photoLineCount * 16 + 8) };
   }
 
-  ws['!rows'] = [{ hpt: 30 }, { hpt: 28 }, ...dataRows.map(() => ({ hpt: 24 }))];
+  if (!ws['!rows']) ws['!rows'] = [];
+  ws['!rows'][0] = { hpt: 30 };
+  ws['!rows'][1] = { hpt: 28 };
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Press-Test');
+  return wb;
+}
+
+export function serializePressTestWorkbook(
+  wb: ReturnType<typeof XLSX.utils.book_new>
+): Uint8Array {
+  const raw = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as
+    | number[]
+    | Uint8Array;
+  return raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+}
+
+export function downloadPressTestExcel(
+  records: readonly PressTestRecord[],
+  startDate: string,
+  endDate: string
+): string {
+  const wb = buildPressTestWorkbook(records);
   const filename = buildPressTestExportFilename(startDate, endDate);
   XLSX.writeFile(wb, filename);
   return filename;

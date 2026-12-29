@@ -4,7 +4,7 @@ import App from './frontend/App.tsx';
 import { ErrorBoundary } from './frontend/ui/ErrorBoundary.tsx';
 import './frontend/styles/index.css';
 
-if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
     immediate: true,
     onRegisterError(err) {

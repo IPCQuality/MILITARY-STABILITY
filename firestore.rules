@@ -514,6 +514,31 @@ service cloud.firestore {
         && data.syncedAt is timestamp;
     }
 
+    function isValidMonthlyBackupLog(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'workspaceId',
+          'months',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'workspaceId',
+          'months',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.workspaceId is string && data.workspaceId == 'military-stability'
+        && data.months is map && data.months.size() <= 36
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
     match /users/{userId} {
       allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isVerifiedUser() && isAdmin();
@@ -743,30 +768,55 @@ service cloud.firestore {
     match /workspace_meta/{docId} {
       allow get: if isVerifiedUser()
         && isValidId(docId)
-        && docId == 'active_cases_sync_v1'
         && (resource == null || existing().workspaceId == 'military-stability')
-        && isMsAppReader();
+        && (
+          (docId == 'active_cases_sync_v1' && isMsAppReader())
+          || (docId == 'monthly_backup_log' && isAdmin())
+        );
 
       allow list: if false;
 
       allow create: if isVerifiedUser()
         && isValidId(docId)
-        && docId == 'active_cases_sync_v1'
-        && isValidWorkspaceMeta(incoming(), docId)
-        && incoming().syncedBy == request.auth.uid
-        && incoming().syncedAt == request.time
-        && isMsAppWriter();
+        && (
+          (
+            docId == 'active_cases_sync_v1'
+            && isValidWorkspaceMeta(incoming(), docId)
+            && incoming().syncedBy == request.auth.uid
+            && incoming().syncedAt == request.time
+            && isMsAppWriter()
+          )
+          || (
+            docId == 'monthly_backup_log'
+            && isValidMonthlyBackupLog(incoming(), docId)
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+            && isAdmin()
+          )
+        );
 
       allow update: if isVerifiedUser()
         && isValidId(docId)
-        && docId == 'active_cases_sync_v1'
-        && isValidWorkspaceMeta(incoming(), docId)
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
-        && incoming().syncedBy == request.auth.uid
-        && incoming().syncedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['syncedBy', 'syncedAt'])
-        && isSupervisorOrAdmin();
+        && (
+          (
+            docId == 'active_cases_sync_v1'
+            && isValidWorkspaceMeta(incoming(), docId)
+            && incoming().syncedBy == request.auth.uid
+            && incoming().syncedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['syncedBy', 'syncedAt'])
+            && isSupervisorOrAdmin()
+          )
+          || (
+            docId == 'monthly_backup_log'
+            && isValidMonthlyBackupLog(incoming(), docId)
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['months', 'updatedBy', 'updatedByName', 'updatedAt'])
+            && isAdmin()
+          )
+        );
 
       allow delete: if false;
     }

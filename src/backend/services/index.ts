@@ -92,3 +92,23 @@ export {
   type FlushOfflineResult,
   type OfflineSyncSnapshot,
 } from './offlineSyncService';
+
+export {
+  clearDriveSession,
+  connectAdminGoogleDriveFirebase,
+  DriveAuthExpiredError,
+  getDriveAccessToken,
+  getDriveConnectedEmail,
+  hasDriveConnection,
+} from './googleDriveService';
+
+export {
+  executeMonthlyDriveBackupAndCleanup,
+  loadFullMonthPressTestsForBackup,
+  loadFullMonthReportsForBackup,
+  loadMonthlyBackupHistoryAdmin,
+  loadMonthlyBackupPreview,
+  type MonthlyBackupExecutionResult,
+  type MonthlyBackupPreview,
+  type MonthlyBackupProgress,
+} from './backupService';

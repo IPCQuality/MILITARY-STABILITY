@@ -21,10 +21,14 @@ import {
   getRoleDefaultAllowedApps,
 } from '../../domain/pressTest/pressTestLogic';
 import { UserAvatar } from '../ui/UserAvatar';
+import { AdminBackupSection } from '../ui/AdminBackupSection';
+
+export type AdminSection = 'users' | 'backup';
 
 interface AdminViewProps {
   currentUser: UserProfile;
   refreshNonce?: number;
+  initialSection?: AdminSection;
 }
 
 const APPROVAL_META: Record<ApprovalStatus, { label: string; textClass: string }> = {
@@ -55,9 +59,14 @@ function formatRoleLabel(role: UserRole): string {
   return 'Pengawas';
 }
 
-export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
+export function AdminView({
+  currentUser,
+  refreshNonce = 0,
+  initialSection = 'users',
+}: AdminViewProps) {
   const isAdmin = currentUser.role === 'admin';
 
+  const [adminSection, setAdminSection] = useState<AdminSection>(initialSection);
   const [managedUsers, setManagedUsers] = useState<AdminManagedUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
@@ -68,8 +77,12 @@ export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
 
   useEffect(() => {
+    setAdminSection(initialSection);
+  }, [initialSection]);
+
+  useEffect(() => {
     resetDocumentScrollPosition();
-  }, [activeTab]);
+  }, [activeTab, adminSection]);
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -216,8 +229,46 @@ export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
 
   return (
     <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-6 space-y-4">
-      {/* Toolbar: heading & segmented tabs */}
-      <div className="flex items-center justify-between gap-3">
+      {/* Admin section switcher */}
+      <div
+        role="tablist"
+        aria-label="Bagian Menu Admin"
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-subtle border border-line"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminSection === 'users'}
+          onClick={() => setAdminSection('users')}
+          className={`h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+            adminSection === 'users'
+              ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+              : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          Akun Pengguna{pendingUsers.length > 0 ? ` (${pendingUsers.length})` : ''}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={adminSection === 'backup'}
+          onClick={() => setAdminSection('backup')}
+          className={`h-9 px-3 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+            adminSection === 'backup'
+              ? 'bg-surface dark:bg-elevated text-accent-text shadow-xs'
+              : 'text-ink-muted hover:text-ink'
+          }`}
+        >
+          Backup Google Drive
+        </button>
+      </div>
+
+      {adminSection === 'backup' ? (
+        <AdminBackupSection currentUser={currentUser} refreshNonce={refreshNonce} />
+      ) : (
+        <>
+          {/* Toolbar: heading & segmented tabs */}
+          <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-ink-muted tabular-nums">
           {pendingUsers.length > 0 ? (
             <>
@@ -495,6 +546,8 @@ export function AdminView({ currentUser, refreshNonce = 0 }: AdminViewProps) {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 }

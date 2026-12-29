@@ -1,7 +1,14 @@
 import { useEffect, useState } from 'react';
-import { ChevronRight, Lock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { CalendarClock, ChevronRight, Lock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
 import type { ActiveApp, UserProfile } from '../../shared/types/handover';
-import { getPendingUsersCountForAdmin } from '../../backend/services';
+import {
+  getPendingUsersCountForAdmin,
+  loadMonthlyBackupHistoryAdmin,
+} from '../../backend/services';
+import {
+  getEndOfMonthBackupReminder,
+  type MonthlyBackupReminder,
+} from '../../domain/backup/monthlyBackup';
 import {
   canAccessMilitaryStability,
   canAccessPressTest,
@@ -17,7 +24,7 @@ interface AppSelectorViewProps {
   isDark: boolean;
   onToggleTheme: () => void;
   onSelectApp: (app: Exclude<ActiveApp, 'selector'>) => void;
-  onOpenAdmin?: () => void;
+  onOpenAdmin?: (section?: 'users' | 'backup') => void;
   onLogout: () => void;
 }
 
@@ -35,12 +42,21 @@ export function AppSelectorView({
   const allowMs = canAccessMilitaryStability(currentUser);
   const allowPt = canAccessPressTest(currentUser);
   const [pendingCount, setPendingCount] = useState(0);
+  const [backupReminder, setBackupReminder] =
+    useState<MonthlyBackupReminder | null>(null);
 
   useEffect(() => {
     if (!isAdmin) return;
     let active = true;
     void getPendingUsersCountForAdmin(false).then((count) => {
       if (active) setPendingCount(count);
+    });
+    void loadMonthlyBackupHistoryAdmin().then((res) => {
+      if (!active || res.error) return;
+      const reminder = getEndOfMonthBackupReminder({
+        backedUpMonths: new Set(Object.keys(res.entries)),
+      });
+      setBackupReminder(reminder);
     });
     return () => {
       active = false;
@@ -217,10 +233,35 @@ export function AppSelectorView({
 
         {/* Admin & install actions */}
         <div className="space-y-3.5">
+          {isAdmin && backupReminder && (
+            <button
+              type="button"
+              onClick={() => onOpenAdmin?.('backup')}
+              data-testid="select-app-backup-reminder"
+              className="group w-full rounded-2xl border border-[#E7C98F] dark:border-[#4A3B1E] bg-[#FDF6E7] dark:bg-[#261E11] hover:border-[#C79A4B] p-4 sm:p-5 shadow-xs transition-all active:scale-[0.99] flex items-center gap-4 text-left"
+            >
+              <div className="w-[48px] h-[48px] rounded-2xl bg-[#F8E7C4] dark:bg-[#3A2D15] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
+                <CalendarClock className="w-5 h-5" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <h2 className="font-display text-sm sm:text-base font-bold text-[#8A5311] dark:text-[#F0C67F] tracking-tight leading-snug">
+                  Pengingat Backup Bulanan ({backupReminder.label})
+                </h2>
+                <p className="text-xs text-[#8A5311]/90 dark:text-[#F0C67F]/85 leading-snug">
+                  Backup rekap Excel 1 bulan + foto Press-Test ke Google Drive Admin
+                </p>
+              </div>
+              <ChevronRight
+                aria-hidden="true"
+                className="w-5 h-5 shrink-0 text-[#8A5311] dark:text-[#F0C67F] group-hover:translate-x-0.5 transition-transform"
+              />
+            </button>
+          )}
+
           {isAdmin && (
             <button
               type="button"
-              onClick={onOpenAdmin}
+              onClick={() => onOpenAdmin?.('users')}
               data-testid="select-app-admin"
               className="group w-full rounded-2xl border border-line hover:border-accent bg-surface/95 hover:bg-hover p-4 sm:p-5 shadow-sm hover:shadow-md shadow-[#0D1213]/[0.04] dark:shadow-black/35 transition-all active:scale-[0.99] flex items-center gap-4 text-left"
             >
@@ -232,7 +273,7 @@ export function AppSelectorView({
                   MENU ADMIN
                 </h2>
                 <p className="text-xs sm:text-sm text-ink-muted leading-snug">
-                  Persetujuan akun, pengaturan peran &amp; akses aplikasi
+                  Persetujuan akun, peran, akses aplikasi &amp; backup Drive
                   {pendingCount > 0 && (
                     <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
                       {' '}

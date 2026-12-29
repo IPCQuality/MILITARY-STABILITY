@@ -39,6 +39,7 @@ import {
   readCachedUserProfile,
   saveCachedUserProfile,
 } from './firebaseShared';
+import { clearDriveSession } from './googleDriveService';
 
 export { extractOAuthErrorFromUrl, mapAuthErrorMessage };
 
@@ -369,6 +370,7 @@ export async function resetPasswordFirebase(
 }
 
 export async function signOutFirebase(): Promise<void> {
+  clearDriveSession();
   clearCachedUserProfile();
   await signOut(auth);
 }
