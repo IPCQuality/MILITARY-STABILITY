@@ -39,7 +39,7 @@ interface AdminViewProps {
 const APP_OPTIONS: { id: AppId; label: string }[] = [
   { id: 'ms', label: 'Military & Stability' },
   { id: 'press-test', label: 'Press-Test' },
-  { id: 'backup', label: 'Backup Bulanan' },
+  { id: 'backup', label: 'Backup Data' },
 ];
 
 function formatRoleLabel(role: UserRole): string {
@@ -256,7 +256,7 @@ export function AdminView({
 
         <div
           role="tablist"
-          aria-label="Bagian Menu Admin"
+          aria-label="Bagian Admin"
           className="inline-flex items-center gap-1 p-1 rounded-xl bg-subtle border border-line shrink-0 self-start sm:self-auto"
         >
           <button
@@ -492,7 +492,7 @@ export function AdminView({
                 Peran &amp; Akses Menu Aplikasi
               </h2>
               <p className="text-xs text-ink-muted">
-                Aktifkan atau kunci akses Military &amp; Stability, Press-Test, dan Backup Bulanan per akun.
+                Aktifkan atau kunci akses Military &amp; Stability, Press-Test, dan Backup Data per akun.
               </p>
             </div>
 

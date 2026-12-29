@@ -114,7 +114,7 @@ export function AppSelectorView({
             </div>
             <div className="min-w-0">
               <p className="text-xs sm:text-sm font-bold text-[#8A5311] dark:text-[#F0C67F] truncate">
-                Waktunya Backup Bulanan ({dueReminder.label})
+                Waktunya Backup Data ({dueReminder.label})
               </p>
               <p className="text-[11px] sm:text-xs text-[#8A5311]/90 dark:text-[#F0C67F]/85 truncate">
                 Segera lakukan backup offline atau ke Google Drive untuk menghilangkan pengingat ini.
@@ -328,11 +328,7 @@ export function AppSelectorView({
                   : 'bg-subtle border border-line text-ink-subtle grayscale'
               }`}
             >
-              {canOpenBackup ? (
-                <FolderArchive className="w-6 h-6" />
-              ) : (
-                <Lock className="w-5 h-5" />
-              )}
+              <FolderArchive className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1 space-y-0.5">
               <h2
@@ -340,7 +336,7 @@ export function AppSelectorView({
                   canOpenBackup ? 'text-ink' : 'text-ink-muted'
                 }`}
               >
-                BACKUP BULANAN
+                BACKUP DATA
               </h2>
               <p className="text-xs sm:text-sm text-ink-muted leading-snug">
                 {!allowBackup
@@ -386,11 +382,7 @@ export function AppSelectorView({
                   : 'bg-subtle border border-line text-ink-subtle grayscale'
               }`}
             >
-              {isAdmin ? (
-                <ShieldCheck className="w-6 h-6" />
-              ) : (
-                <Lock className="w-5 h-5" />
-              )}
+              <ShieldCheck className="w-6 h-6" />
             </div>
             <div className="min-w-0 flex-1 space-y-0.5">
               <h2
@@ -398,7 +390,7 @@ export function AppSelectorView({
                   isAdmin ? 'text-ink' : 'text-ink-muted'
                 }`}
               >
-                MENU ADMIN
+                ADMIN
               </h2>
               <p className="text-xs sm:text-sm text-ink-muted leading-snug">
                 {isAdmin ? (

@@ -2035,7 +2035,7 @@ export default function App() {
                   <ArrowLeft className="w-4 h-4" />
                 </button>
                 <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
-                  Backup Bulanan
+                  Backup Data
                 </h1>
               </div>
 
@@ -2100,7 +2100,7 @@ export default function App() {
                   <ArrowLeft className="w-4 h-4" />
                 </button>
                 <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
-                  Menu Admin
+                  Admin
                 </h1>
               </div>
 
@@ -2179,7 +2179,7 @@ export default function App() {
 
   const activeLabel =
     activeNav === 'admin'
-      ? 'Menu Admin'
+      ? 'Admin'
       : activeNav === 'input'
         ? editingReport
           ? 'Edit Laporan'
