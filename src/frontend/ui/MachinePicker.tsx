@@ -7,6 +7,7 @@ import {
   MACHINE_OPTIONS,
   OTHER_MACHINES,
 } from '../../shared/types/handover';
+import { MachineTypeBadgeIcon } from './MachineTypeIcon';
 
 interface MachinePickerProps {
   id: string;
@@ -177,13 +178,14 @@ export function MachinePicker({
               : 'text-ink-subtle font-sans font-normal'
           }`}
         >
+          {value && <MachineTypeBadgeIcon machineName={value} size="sm" />}
           {value && activeSet.has(value.toUpperCase()) && (
             <span
               className="w-2 h-2 rounded-full bg-[#B7721B] dark:bg-[#E0A756] shrink-0"
               aria-hidden="true"
             />
           )}
-          <span>{value || 'Pilih atau cari mesin...'}</span>
+          <span className="truncate">{value || 'Pilih atau cari mesin...'}</span>
         </span>
         <ChevronDown
           className={`w-4 h-4 text-ink-muted shrink-0 transition-transform ${
@@ -260,6 +262,7 @@ export function MachinePicker({
                           }`}
                         >
                           <span className="flex items-center gap-2 min-w-0 truncate">
+                            <MachineTypeBadgeIcon machineName={item} size="sm" />
                             {isActive && (
                               <span
                                 className="w-2 h-2 rounded-full bg-[#B7721B] dark:bg-[#E0A756] shrink-0"

@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
+  Calendar,
   CheckCircle2,
+  ChevronDown,
   DatabaseZap,
   Download,
   ExternalLink,
@@ -606,93 +609,138 @@ export function BackupView({
     !isMonthUnlocked ||
     hasCheckedNoData;
 
+  const statusDotClass = selectedMonthEntry
+    ? 'bg-[#115E46] dark:bg-[#8CD9BC]'
+    : !isMonthUnlocked && !isAdmin
+      ? 'bg-ink-subtle'
+      : !isSelectedMonthComplete
+        ? 'bg-[#8A5311] dark:bg-[#F0C67F]'
+        : 'bg-accent';
+
+  const statusText = selectedMonthEntry
+    ? `Selesai · ${selectedMonthEntry.backupMethod === 'offline' ? 'Offline PC' : 'Google Drive'}`
+    : !isMonthUnlocked && !isAdmin
+      ? `Terkunci s/d ${selectedReadyLabel}`
+      : !isSelectedMonthComplete
+        ? `Shift 3 tutup ${selectedReadyLabel}`
+        : 'Siap di-backup';
+
+  const statusTextClass = selectedMonthEntry
+    ? 'text-[#115E46] dark:text-[#8CD9BC] font-semibold'
+    : !isSelectedMonthComplete && isAdmin
+      ? 'text-[#8A5311] dark:text-[#F0C67F] font-semibold'
+      : 'text-ink-muted font-medium';
+
   return (
-    <div className="w-full max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
-      {/* Main Backup Card */}
-      <section className="rounded-2xl border border-line bg-surface p-4 sm:p-6 space-y-4">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label
-              htmlFor="backup-month-select"
-              className="text-xs font-semibold text-ink"
+    <div className="w-full">
+      {/* Full-Width Top Control Strip */}
+      <div className="w-full bg-surface border-b border-line shadow-xs dark:shadow-black/25">
+        <div className="w-full px-3 sm:px-5 lg:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          {/* Month selector & inline status */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 min-w-0 flex-1">
+            <div className="relative min-w-0 w-full sm:w-[260px] shrink-0 flex items-center min-h-[42px] px-3 rounded-xl border border-line-strong bg-input shadow-xs dark:shadow-black/25 focus-within:ring-2 focus-within:ring-accent/25 focus-within:border-accent transition-colors">
+              <Calendar className="w-4 h-4 text-accent-text shrink-0 mr-2 pointer-events-none" />
+              <label htmlFor="backup-month-select" className="sr-only">
+                Bulan Backup
+              </label>
+              <select
+                id="backup-month-select"
+                value={selectedMonth}
+                disabled={runningBackup || loadingPreview}
+                onChange={(e) => {
+                  setSelectedMonth(e.target.value);
+                  setStatusMsg(null);
+                }}
+                className="w-full min-w-0 appearance-none bg-transparent pr-6 py-1.5 text-sm font-semibold text-ink focus:outline-none truncate cursor-pointer disabled:opacity-60"
+              >
+                {monthOptions.map((opt) => {
+                  const alreadyDone = Boolean(history[opt.yearMonth]);
+                  const optUnlocked = isBackupMonthUnlockedForUser({
+                    targetYearMonth: opt.yearMonth,
+                    isAdmin,
+                    backedUpMonths: backedUpSet,
+                  });
+                  return (
+                    <option key={opt.yearMonth} value={opt.yearMonth}>
+                      {opt.label}
+                      {alreadyDone ? ' — Selesai' : !optUnlocked ? ' (Terkunci)' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+              <ChevronDown
+                className="w-4 h-4 text-ink-muted pointer-events-none shrink-0 -ml-4"
+                aria-hidden="true"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                aria-hidden="true"
+                className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`}
+              />
+              <span className={`text-xs sm:text-sm truncate ${statusTextClass}`}>
+                {statusText}
+              </span>
+            </div>
+          </div>
+
+          {/* Utility actions */}
+          <div className="grid grid-cols-1 sm:flex sm:items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={!canBackup || (!isAdmin && !isMonthUnlocked) || loadingPreview || runningBackup}
+              onClick={() => void handleCheckMonthCount()}
+              data-testid="backup-check-preview-btn"
+              className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover disabled:opacity-50 text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
-              Bulan Backup
-            </label>
-            <span className="text-xs text-ink-muted">
-              {selectedMonthEntry ? (
-                <span className="font-semibold text-[#115E46] dark:text-[#8CD9BC]">
-                  Sudah di-backup ·{' '}
-                  {selectedMonthEntry.backupMethod === 'offline'
-                    ? 'Offline PC'
-                    : 'Google Drive'}
-                </span>
-              ) : !isMonthUnlocked && !isAdmin ? (
-                `Terkunci s/d ${selectedReadyLabel}`
-              ) : !isSelectedMonthComplete ? (
-                `Shift 3 tutup ${selectedReadyLabel}`
+              {loadingPreview ? (
+                <Loader2 className="w-4 h-4 animate-spin text-accent-text shrink-0" />
               ) : (
-                'Siap di-backup'
+                <DatabaseZap className="w-4 h-4 text-accent-text shrink-0" />
               )}
-            </span>
-          </div>
+              <span>
+                {loadingPreview
+                  ? 'Memeriksa...'
+                  : currentPreview
+                    ? 'Perbarui Hitungan'
+                    : 'Cek Jumlah Data'}
+              </span>
+            </button>
 
-          <select
-            id="backup-month-select"
-            value={selectedMonth}
-            disabled={runningBackup || loadingPreview}
-            onChange={(e) => {
-              setSelectedMonth(e.target.value);
-              setStatusMsg(null);
-            }}
-            className="w-full h-[42px] px-3 text-sm font-medium border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-          >
-            {monthOptions.map((opt) => {
-              const alreadyDone = Boolean(history[opt.yearMonth]);
-              const optUnlocked = isBackupMonthUnlockedForUser({
-                targetYearMonth: opt.yearMonth,
-                isAdmin,
-                backedUpMonths: backedUpSet,
-              });
-              return (
-                <option key={opt.yearMonth} value={opt.yearMonth}>
-                  {opt.label}
-                  {alreadyDone ? ' — Selesai' : !optUnlocked ? ' (Terkunci)' : ''}
-                </option>
-              );
-            })}
-          </select>
+            {isAdmin && (
+              <button
+                type="button"
+                disabled={connectingDrive || runningBackup}
+                onClick={() => void handleConnectDrive()}
+                data-testid="backup-connect-drive-btn"
+                className={`min-h-[40px] px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 max-w-full sm:max-w-[260px] ${
+                  driveConnected
+                    ? 'border-[#B6DFCD] bg-[#E9F6F0] text-[#115E46] dark:border-[#224A3B] dark:bg-[#122921] dark:text-[#8CD9BC]'
+                    : 'border-line-strong bg-surface hover:bg-hover text-ink'
+                }`}
+              >
+                <span className="truncate">
+                  {connectingDrive
+                    ? 'Menghubungkan...'
+                    : driveConnected
+                      ? `Drive: ${driveEmail || 'Terhubung'}`
+                      : 'Hubungkan Google Drive'}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
+      </div>
 
-        {/* On-demand preview summary (hanya tampil setelah Cek Jumlah Data / selesai cek) */}
-        {currentPreview && (
-          <div className="grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-subtle/50 text-center">
-            <div className="py-2.5 px-2">
-              <p className="text-base font-bold text-ink tabular-nums">
-                {currentPreview.msReports.length}
-              </p>
-              <p className="text-[11px] text-ink-muted">Military &amp; Stability</p>
-            </div>
-            <div className="py-2.5 px-2">
-              <p className="text-base font-bold text-ink tabular-nums">
-                {currentPreview.pressTestRecords.length}
-              </p>
-              <p className="text-[11px] text-ink-muted">Press-Test</p>
-            </div>
-            <div className="py-2.5 px-2">
-              <p className="text-base font-bold text-ink tabular-nums">
-                {currentPreview.photoCount}
-              </p>
-              <p className="text-[11px] text-ink-muted">Foto Bocor</p>
-            </div>
-          </div>
-        )}
-
-        {/* Locked notice for non-admin before schedule */}
+      {/* Full-Width Workspace Body */}
+      <div className="w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-5 space-y-4">
+        {/* Notices & Progress */}
         {!isAdmin && !isMonthUnlocked && canBackup && (
           <div
             role="status"
             data-testid="backup-locked-notice"
-            className="rounded-xl border border-line bg-subtle px-3.5 py-2.5 flex items-center gap-2 text-xs text-ink-muted"
+            className="rounded-2xl border border-line bg-surface px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm text-ink-muted shadow-xs"
           >
             <Lock className="w-4 h-4 text-ink-subtle shrink-0" />
             <span>
@@ -705,35 +753,37 @@ export function BackupView({
           <div
             role="status"
             data-testid="backup-shift3-incomplete-notice"
-            className="rounded-xl border border-[#EED29F] dark:border-[#4A3A20] bg-[#FDF5E6] dark:bg-[#271F12] px-3.5 py-2.5 text-xs text-[#8A5311] dark:text-[#F0C67F]"
+            className="rounded-2xl border border-[#EED29F] dark:border-[#4A3A20] bg-[#FDF5E6] dark:bg-[#271F12] px-4 py-3 flex items-center gap-2.5 text-xs sm:text-sm text-[#8A5311] dark:text-[#F0C67F] shadow-xs"
           >
-            Shift 3 akhir bulan {selectedRange.label} belum selesai ({selectedReadyLabel}).
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>
+              Shift 3 akhir bulan {selectedRange.label} belum selesai ({selectedReadyLabel}).
+            </span>
           </div>
         )}
 
         {!canBackup && (
           <div
             role="status"
-            className="rounded-xl border border-line bg-subtle px-3.5 py-3 text-xs text-ink-muted"
+            className="rounded-2xl border border-line bg-surface px-4 py-3 text-xs sm:text-sm text-ink-muted shadow-xs"
           >
             Akun ini belum diizinkan mengakses menu Backup Data.
           </div>
         )}
 
-        {/* Live Progress */}
         {runningBackup && progress && (
           <div
             role="status"
-            className="rounded-xl border border-accent-border bg-accent-soft/60 p-3.5 space-y-2"
+            className="rounded-2xl border border-accent-border bg-accent-soft/60 p-4 space-y-2.5 shadow-xs"
           >
-            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-accent-text">
+            <div className="flex items-center justify-between gap-2 text-xs sm:text-sm font-semibold text-accent-text">
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                 <span className="truncate">{progress.message}</span>
               </span>
-              <span className="tabular-nums shrink-0">{progressPct}%</span>
+              <span className="font-mono tabular-nums shrink-0">{progressPct}%</span>
             </div>
-            <div className="h-2 rounded-full bg-surface overflow-hidden border border-line">
+            <div className="h-2.5 rounded-full bg-surface overflow-hidden border border-line">
               <div
                 className="h-full bg-accent transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
@@ -742,11 +792,10 @@ export function BackupView({
           </div>
         )}
 
-        {/* Feedback banner */}
         {statusMsg && (
           <div
             role={statusMsg.ok ? 'status' : 'alert'}
-            className={`px-3.5 py-3 rounded-xl border text-xs sm:text-sm space-y-2 ${
+            className={`px-4 py-3 rounded-2xl border text-xs sm:text-sm shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 ${
               statusMsg.ok
                 ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                 : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
@@ -758,7 +807,7 @@ export function BackupView({
                 href={statusMsg.folderUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold underline underline-offset-2 whitespace-nowrap shrink-0"
               >
                 <span>Buka Folder Google Drive</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -767,249 +816,274 @@ export function BackupView({
           </div>
         )}
 
-        {/* Action buttons: balanced left-right grid layout */}
-        <div className="space-y-2.5 pt-1">
-          {isAdmin ? (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={!canBackup || loadingPreview || runningBackup}
-                  onClick={() => void handleCheckMonthCount()}
-                  data-testid="backup-check-preview-btn"
-                  className="min-h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover disabled:opacity-50 text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  {loadingPreview ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-accent-text shrink-0" />
-                  ) : (
-                    <DatabaseZap className="w-4 h-4 text-accent-text shrink-0" />
-                  )}
-                  <span>
-                    {loadingPreview
-                      ? 'Memeriksa...'
-                      : currentPreview
-                        ? 'Perbarui Hitungan'
-                        : 'Cek Jumlah Data'}
-                  </span>
-                </button>
+        {/* Full-Width 2-Column Operational Layout (stacked on mobile) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-5 items-start">
+          {/* Left Panel: Selected Month Execution Workspace */}
+          <section className="lg:col-span-5 xl:col-span-4 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-sm sm:text-base font-bold text-ink truncate">
+                  {selectedRange.label}
+                </h2>
+                <p className="text-[11px] font-mono text-ink-muted tabular-nums mt-0.5">
+                  {selectedRange.startDate} s/d {selectedRange.endDate}
+                </p>
+              </div>
+              {selectedMonthEntry ? (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#115E46] dark:text-[#8CD9BC] shrink-0">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Selesai</span>
+                </span>
+              ) : !isMonthUnlocked && !isAdmin ? (
+                <Lock className="w-4 h-4 text-ink-subtle shrink-0" aria-hidden="true" />
+              ) : null}
+            </div>
 
-                <button
-                  type="button"
-                  disabled={connectingDrive || runningBackup}
-                  onClick={() => void handleConnectDrive()}
-                  data-testid="backup-connect-drive-btn"
-                  className={`min-h-[42px] px-4 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50 truncate ${
-                    driveConnected
-                      ? 'border-[#B6DFCD] bg-[#E9F6F0] text-[#115E46] dark:border-[#224A3B] dark:bg-[#122921] dark:text-[#8CD9BC]'
-                      : 'border-line-strong bg-subtle hover:bg-hover text-ink'
+            {/* 3-Column Metrics Strip (on-demand only — zero auto-reads) */}
+            <div className="grid grid-cols-3 divide-x divide-line border-b border-line">
+              <div className="px-3 py-4 text-center">
+                <p className="text-[11px] font-medium text-ink-muted truncate">
+                  Military &amp; Stability
+                </p>
+                <p
+                  className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${
+                    currentPreview ? 'text-ink' : 'text-ink-subtle'
                   }`}
                 >
-                  <span className="truncate">
-                    {connectingDrive
-                      ? 'Menghubungkan...'
-                      : driveConnected
-                        ? `Drive: ${driveEmail || 'Terhubung'}`
-                        : 'Hubungkan Google Drive'}
-                  </span>
-                </button>
+                  {currentPreview ? currentPreview.msReports.length : '-'}
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={actionsDisabled}
-                  onClick={requestOfflineDownloadBackup}
-                  data-testid="backup-offline-download-btn"
-                  className="min-h-[44px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm shadow-accent/20 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+              <div className="px-3 py-4 text-center">
+                <p className="text-[11px] font-medium text-ink-muted truncate">
+                  Press-Test
+                </p>
+                <p
+                  className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${
+                    currentPreview ? 'text-ink' : 'text-ink-subtle'
+                  }`}
                 >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>Download Offline (ZIP)</span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={actionsDisabled}
-                  onClick={requestDriveUploadBackup}
-                  data-testid="backup-gdrive-upload-btn"
-                  className="min-h-[44px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover disabled:opacity-45 disabled:cursor-not-allowed text-ink text-xs sm:text-sm font-semibold active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
-                >
-                  <HardDriveUpload className="w-4 h-4 text-accent-text shrink-0" />
-                  <span>Upload ke Google Drive</span>
-                </button>
+                  {currentPreview ? currentPreview.pressTestRecords.length : '-'}
+                </p>
               </div>
-
-              {isEmptyDueMonth && canBackup && (
-                <button
-                  type="button"
-                  disabled={runningBackup}
-                  onClick={() => void handleConfirmMarkEmptyComplete()}
-                  data-testid="backup-mark-empty-btn"
-                  className="w-full min-h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover text-xs sm:text-sm font-semibold text-ink transition-colors"
+              <div className="px-3 py-4 text-center">
+                <p className="text-[11px] font-medium text-ink-muted truncate">
+                  Foto Bocor
+                </p>
+                <p
+                  className={`mt-1 font-mono text-xl sm:text-2xl font-bold tabular-nums ${
+                    currentPreview ? 'text-accent-text' : 'text-ink-subtle'
+                  }`}
                 >
-                  Tandai Bulan Ini Kosong (Selesai)
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  disabled={!canBackup || !isMonthUnlocked || loadingPreview || runningBackup}
-                  onClick={() => void handleCheckMonthCount()}
-                  data-testid="backup-check-preview-btn"
-                  className="min-h-[44px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover disabled:opacity-50 text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
-                >
-                  {loadingPreview ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-accent-text shrink-0" />
-                  ) : (
-                    <DatabaseZap className="w-4 h-4 text-accent-text shrink-0" />
-                  )}
-                  <span>
-                    {loadingPreview
-                      ? 'Memeriksa...'
-                      : currentPreview
-                        ? 'Perbarui Hitungan'
-                        : 'Cek Jumlah Data'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  disabled={actionsDisabled}
-                  onClick={requestOfflineDownloadBackup}
-                  data-testid="backup-offline-download-btn"
-                  className="min-h-[44px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm shadow-accent/20 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
-                >
-                  <Download className="w-4 h-4 shrink-0" />
-                  <span>Download Offline (ZIP)</span>
-                </button>
+                  {currentPreview ? currentPreview.photoCount : '-'}
+                </p>
               </div>
+            </div>
 
-              {isEmptyDueMonth && canBackup && (
-                <button
-                  type="button"
-                  disabled={runningBackup}
-                  onClick={() => void handleConfirmMarkEmptyComplete()}
-                  data-testid="backup-mark-empty-btn"
-                  className="w-full min-h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover text-xs sm:text-sm font-semibold text-ink transition-colors"
-                >
-                  Tandai Bulan Ini Kosong (Selesai)
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </section>
+            {/* Primary Execution Buttons */}
+            <div className="p-4 sm:p-5 space-y-2.5">
+              {isAdmin ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={actionsDisabled}
+                    onClick={requestOfflineDownloadBackup}
+                    data-testid="backup-offline-download-btn"
+                    className="min-h-[46px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold shadow-sm shadow-accent/25 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Download Offline</span>
+                  </button>
 
-      {/* Compact History Surface */}
-      <section className="rounded-2xl border border-line bg-surface overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-line flex items-center justify-between gap-2">
-          <h2 className="text-xs sm:text-sm font-bold text-ink">
-            Riwayat Backup Data
-          </h2>
-          {loadingHistory && (
-            <span className="text-xs text-ink-muted">Memuat...</span>
-          )}
-        </div>
-        {sortedHistoryEntries.length === 0 ? (
-          <p className="px-4 py-8 text-center text-xs text-ink-muted">
-            Belum ada riwayat backup tercatat.
-          </p>
-        ) : (
-          <div className="divide-y divide-line">
-            {sortedHistoryEntries.map((entry) => {
-              const label = getMonthDateRange(entry.yearMonth).label;
-              const methodText =
-                entry.backupMethod === 'offline' ? 'Offline PC' : 'Google Drive';
-              const deletedPhotos = entry.deletedPhotoCount ?? 0;
-              const legacyDeletedDocs = entry.deletedPressTestCount ?? 0;
-              const hasUndeletedPhotos =
-                entry.photoCount > 0 &&
-                deletedPhotos < entry.photoCount &&
-                legacyDeletedDocs === 0;
-              const isLoadingTargets =
-                loadingPhotoTargetsMonth === entry.yearMonth;
-
-              let photoStatusText = 'Tanpa foto Press-Test';
-              let photoStatusClass = 'text-ink-subtle';
-              if (legacyDeletedDocs > 0 && deletedPhotos === 0) {
-                photoStatusText = `Data Press-Test lama sudah dihapus (${legacyDeletedDocs})`;
-                photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
-              } else if (entry.photoCount > 0 && deletedPhotos >= entry.photoCount) {
-                photoStatusText = `Foto sudah dihapus (${deletedPhotos}/${entry.photoCount})`;
-                photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
-              } else if (entry.photoCount > 0 && deletedPhotos > 0) {
-                photoStatusText = `Foto dihapus sebagian (${deletedPhotos}/${entry.photoCount})`;
-                photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
-              } else if (entry.photoCount > 0) {
-                photoStatusText = `Foto masih tersimpan di Firebase (${entry.photoCount})`;
-                photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
-              }
-
-              return (
-                <div
-                  key={entry.yearMonth}
-                  className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="text-xs sm:text-sm font-semibold text-ink flex items-center gap-1.5">
-                      <CheckCircle2 className="w-4 h-4 text-[#115E46] dark:text-[#8CD9BC] shrink-0" />
-                      <span>{label}</span>
-                      <span aria-hidden="true" className="text-ink-subtle">
-                        ·
-                      </span>
-                      <span className="text-xs font-medium text-ink-muted">
-                        {methodText}
-                      </span>
-                    </p>
-                    <p className="text-xs text-ink-muted tabular-nums">
-                      {entry.msReportCount} M&amp;S · {entry.pressTestRecordCount}{' '}
-                      Press-Test ({entry.photoCount} foto)
-                    </p>
-                    <p className={`text-xs font-semibold tabular-nums ${photoStatusClass}`}>
-                      {photoStatusText}
-                    </p>
-                    <p className="text-[11px] text-ink-subtle truncate">
-                      {formatDateTimeId(entry.backedUpAt)} ·{' '}
-                      {entry.backedUpByName || entry.backedUpByEmail}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
-                    {canDeletePressTest && hasUndeletedPhotos && (
-                      <button
-                        type="button"
-                        disabled={deletingPhotos || Boolean(loadingPhotoTargetsMonth)}
-                        onClick={() => void handleOpenFollowUpDeletePhotos(entry)}
-                        data-testid={`history-delete-photos-${entry.yearMonth}`}
-                        className="min-h-[34px] px-3 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center gap-1.5"
-                      >
-                        {isLoadingTargets ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
-                        ) : (
-                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        <span>Hapus Foto</span>
-                      </button>
-                    )}
-                    {entry.folderUrl && (
-                      <a
-                        href={entry.folderUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[34px] px-3 rounded-lg border border-line-strong bg-subtle hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5"
-                      >
-                        <span>Buka Drive</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-accent-text" />
-                      </a>
-                    )}
-                  </div>
+                  <button
+                    type="button"
+                    disabled={actionsDisabled}
+                    onClick={requestDriveUploadBackup}
+                    data-testid="backup-gdrive-upload-btn"
+                    className="min-h-[46px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover disabled:opacity-45 disabled:cursor-not-allowed text-ink text-xs sm:text-sm font-semibold active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                  >
+                    <HardDriveUpload className="w-4 h-4 text-accent-text shrink-0" />
+                    <span>Google Drive</span>
+                  </button>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+              ) : (
+                <button
+                  type="button"
+                  disabled={actionsDisabled}
+                  onClick={requestOfflineDownloadBackup}
+                  data-testid="backup-offline-download-btn"
+                  className="w-full min-h-[46px] px-4 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-sm shadow-accent/25 active:scale-[0.99] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap"
+                >
+                  <Download className="w-4 h-4 shrink-0" />
+                  <span>Download Offline (ZIP)</span>
+                </button>
+              )}
+
+              {isEmptyDueMonth && canBackup && (
+                <button
+                  type="button"
+                  disabled={runningBackup}
+                  onClick={() => void handleConfirmMarkEmptyComplete()}
+                  data-testid="backup-mark-empty-btn"
+                  className="w-full min-h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-hover text-xs sm:text-sm font-semibold text-ink transition-colors"
+                >
+                  Tandai Bulan Ini Kosong (Selesai)
+                </button>
+              )}
+            </div>
+
+            {/* Compact Archive Footer */}
+            <div className="px-4 sm:px-5 py-2.5 bg-subtle border-t border-line flex items-center justify-between gap-3 text-[11px] font-mono text-ink-muted">
+              <span className="truncate">{targetFilenames.offlineZipFilename}</span>
+              <span className="shrink-0 tabular-nums">
+                {selectedRange.daysInMonth} hari
+              </span>
+            </div>
+          </section>
+
+          {/* Right Panel: Full-Width History Console */}
+          <section className="lg:col-span-7 xl:col-span-8 min-w-0 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3">
+              <h2 className="font-display text-sm sm:text-base font-bold text-ink">
+                Riwayat Backup Data
+              </h2>
+              <span className="text-xs font-mono text-ink-muted tabular-nums shrink-0">
+                {loadingHistory
+                  ? 'Memuat...'
+                  : `${sortedHistoryEntries.length} arsip`}
+              </span>
+            </div>
+
+            {sortedHistoryEntries.length === 0 ? (
+              <div className="px-4 py-14 flex flex-col items-center justify-center text-center gap-2.5">
+                <Archive className="w-8 h-8 text-ink-subtle" strokeWidth={1.5} />
+                <p className="text-xs sm:text-sm text-ink-muted">
+                  Belum ada riwayat backup tercatat.
+                </p>
+              </div>
+            ) : (
+              <div>
+                {/* Column Header (desktop only) */}
+                <div className="hidden md:grid md:grid-cols-12 gap-3 px-5 py-2.5 bg-subtle/70 border-b border-line text-[11px] font-semibold text-ink-muted uppercase tracking-wider">
+                  <div className="col-span-3">Bulan &amp; Metode</div>
+                  <div className="col-span-2">Isi Arsip</div>
+                  <div className="col-span-3">Status Foto</div>
+                  <div className="col-span-2">Dicatat</div>
+                  <div className="col-span-2 text-right">Aksi</div>
+                </div>
+
+                {/* Single unified responsive rows (no duplicated DOM or test IDs) */}
+                <div className="divide-y divide-line">
+                  {sortedHistoryEntries.map((entry) => {
+                    const label = getMonthDateRange(entry.yearMonth).label;
+                    const methodText =
+                      entry.backupMethod === 'offline' ? 'Offline PC' : 'Google Drive';
+                    const deletedPhotos = entry.deletedPhotoCount ?? 0;
+                    const legacyDeletedDocs = entry.deletedPressTestCount ?? 0;
+                    const hasUndeletedPhotos =
+                      entry.photoCount > 0 &&
+                      deletedPhotos < entry.photoCount &&
+                      legacyDeletedDocs === 0;
+                    const isLoadingTargets =
+                      loadingPhotoTargetsMonth === entry.yearMonth;
+
+                    let photoStatusText = 'Tanpa foto Press-Test';
+                    let photoStatusClass = 'text-ink-subtle';
+                    if (legacyDeletedDocs > 0 && deletedPhotos === 0) {
+                      photoStatusText = `Data Press-Test lama dihapus (${legacyDeletedDocs})`;
+                      photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
+                    } else if (entry.photoCount > 0 && deletedPhotos >= entry.photoCount) {
+                      photoStatusText = `Foto sudah dihapus (${deletedPhotos}/${entry.photoCount})`;
+                      photoStatusClass = 'text-[#115E46] dark:text-[#8CD9BC]';
+                    } else if (entry.photoCount > 0 && deletedPhotos > 0) {
+                      photoStatusText = `Dihapus sebagian (${deletedPhotos}/${entry.photoCount})`;
+                      photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
+                    } else if (entry.photoCount > 0) {
+                      photoStatusText = `Foto tersimpan di Firebase (${entry.photoCount})`;
+                      photoStatusClass = 'text-[#8A5311] dark:text-[#F0C67F]';
+                    }
+
+                    return (
+                      <div
+                        key={entry.yearMonth}
+                        className="px-4 sm:px-5 py-3.5 hover:bg-hover/60 transition-colors grid grid-cols-1 md:grid-cols-12 md:items-center gap-2.5 md:gap-3"
+                      >
+                        {/* Bulan & Metode */}
+                        <div className="md:col-span-3 min-w-0">
+                          <div className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                            <CheckCircle2 className="w-4 h-4 text-[#115E46] dark:text-[#8CD9BC] shrink-0" />
+                            <span className="truncate">{label}</span>
+                          </div>
+                          <p className="text-xs text-ink-muted md:pl-[22px]">
+                            {methodText}
+                          </p>
+                        </div>
+
+                        {/* Isi Arsip */}
+                        <div className="md:col-span-2 text-xs text-ink-muted tabular-nums flex flex-wrap md:flex-col gap-x-2 md:gap-0.5">
+                          <span className="font-mono font-semibold text-ink">
+                            {entry.msReportCount} M&amp;S
+                          </span>
+                          <span className="font-mono">
+                            {entry.pressTestRecordCount} PT · {entry.photoCount} foto
+                          </span>
+                        </div>
+
+                        {/* Status Foto */}
+                        <div className="md:col-span-3 min-w-0">
+                          <p className={`text-xs font-semibold tabular-nums ${photoStatusClass}`}>
+                            {photoStatusText}
+                          </p>
+                        </div>
+
+                        {/* Dicatat */}
+                        <div className="md:col-span-2 min-w-0 text-[11px] text-ink-subtle flex flex-wrap md:flex-col gap-x-1.5 md:gap-0.5">
+                          <span className="font-mono whitespace-nowrap">
+                            {formatDateTimeId(entry.backedUpAt)}
+                          </span>
+                          <span className="truncate">
+                            {entry.backedUpByName || entry.backedUpByEmail}
+                          </span>
+                        </div>
+
+                        {/* Aksi */}
+                        <div className="md:col-span-2 flex flex-wrap items-center md:justify-end gap-2 pt-0.5 md:pt-0">
+                          {canDeletePressTest && hasUndeletedPhotos && (
+                            <button
+                              type="button"
+                              disabled={deletingPhotos || Boolean(loadingPhotoTargetsMonth)}
+                              onClick={() => void handleOpenFollowUpDeletePhotos(entry)}
+                              data-testid={`history-delete-photos-${entry.yearMonth}`}
+                              className="min-h-[34px] px-3 rounded-lg border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] hover:bg-[#FAE2E5] dark:hover:bg-[#3A1B21] disabled:opacity-50 text-xs font-semibold text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                            >
+                              {isLoadingTargets ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                              ) : (
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span>Hapus Foto</span>
+                            </button>
+                          )}
+                          {entry.folderUrl && (
+                            <a
+                              href={entry.folderUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[34px] px-3 rounded-lg border border-line-strong bg-subtle hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                            >
+                              <span>Drive</span>
+                              <ExternalLink className="w-3.5 h-3.5 text-accent-text shrink-0" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
 
       {/* Early Backup Confirmation Modal (Admin before Shift 3 completes) */}
       {earlyBackupConfirm && (

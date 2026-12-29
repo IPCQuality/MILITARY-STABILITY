@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Camera,
@@ -262,583 +261,576 @@ export function PressTestFormSheet({
     onClose();
   }
 
-  return createPortal(
+  return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in"
-      onClick={() => {
-        if (!saving) onClose();
-      }}
+      data-testid="press-test-form-sheet"
+      className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-4"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="press-test-form-title"
-        data-testid="press-test-form-sheet"
-        className="w-full sm:max-w-lg max-h-[92vh] bg-surface border-t sm:border border-line rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden animate-sheet-up"
-        onClick={(e) => e.stopPropagation()}
+      <form
+        id="press-test-form"
+        onSubmit={handleFormSubmit}
+        className="space-y-4"
       >
-        {/* Drag Handle */}
-        <div className="pt-2.5 pb-0.5 flex justify-center sm:hidden" aria-hidden="true">
-          <div className="w-10 h-1 rounded-full bg-line-strong/80" />
-        </div>
-
-        {/* Sheet Header */}
-        <div className="px-5 pt-3 pb-3.5 border-b border-line flex items-start justify-between gap-3 shrink-0">
-          <div>
-            <h2
-              id="press-test-form-title"
-              className="text-lg font-bold tracking-tight text-ink"
-            >
-              {editingRecord ? 'Edit Press Test' : 'Input Press Test'}
-            </h2>
-            <p className="text-xs font-mono text-ink-muted mt-0.5">
-              {formatShortDateId(reportDate)} · {shift}
-            </p>
-          </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            aria-label="Tutup form Press Test"
-            className="w-9 h-9 rounded-xl hover:bg-hover text-ink-muted hover:text-ink inline-flex items-center justify-center transition-colors"
+        {submitError && (
+          <div
+            role="alert"
+            className="px-4 py-3 rounded-2xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] text-xs sm:text-sm font-medium text-[#9F2433] dark:text-[#F2A6B0] shadow-xs"
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+            {submitError}
+          </div>
+        )}
 
-        {/* Scrollable Body */}
-        <form
-          id="press-test-form"
-          onSubmit={handleFormSubmit}
-          className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-5"
-        >
+        {/* 1. JADWAL, MESIN, VARIAN & KATEGORI */}
+        <section className="relative z-20 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line rounded-t-2xl flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-ink text-sm">
+              {editingRecord ? 'Edit Data Press Test' : 'Jadwal, Mesin & Varian'}
+            </span>
+            <span className="font-mono text-ink-muted tabular-nums shrink-0">
+              {formatShortDateId(reportDate)} · {shift}
+            </span>
+          </div>
+
+          <div className="px-4 py-4 space-y-4">
+            {/* Tanggal Operasional & Shift */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl border border-line bg-subtle/60">
+              <div>
+                <label
+                  htmlFor="pt-date"
+                  className="block text-xs font-semibold text-ink-muted mb-1.5"
+                >
+                  Tanggal Operasional
+                </label>
+                <input
+                  id="pt-date"
+                  type="date"
+                  value={reportDate}
+                  onChange={(e) => {
+                    setReportDate(e.target.value);
+                    setErrors((prev) => ({ ...prev, reportDate: '' }));
+                  }}
+                  className="w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="pt-shift"
+                  className="block text-xs font-semibold text-ink-muted mb-1.5"
+                >
+                  Shift
+                </label>
+                <select
+                  id="pt-shift"
+                  value={shift}
+                  onChange={(e) => setShift(e.target.value as ShiftType)}
+                  className="w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm font-medium border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                >
+                  {SHIFTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* 1. Mesin */}
+            <div>
+              <label
+                htmlFor="pt-machine"
+                className="flex items-center gap-2 text-sm font-semibold text-ink mb-2"
+              >
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
+                  1
+                </span>
+                <span>Mesin</span>
+              </label>
+              <MachinePicker
+                id="pt-machine"
+                value={machine}
+                customMachines={customMachines}
+                required
+                onChange={(next) => {
+                  setMachine(next);
+                  setErrors((prev) => ({ ...prev, machine: '' }));
+                }}
+              />
+              {errors.machine && (
+                <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                  {errors.machine}
+                </p>
+              )}
+            </div>
+
+            {/* 2. Varian (Manual Typing Only — No Dropdown) */}
+            <div>
+              <label
+                htmlFor="pt-variant"
+                className="flex items-center gap-2 text-sm font-semibold text-ink mb-2"
+              >
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
+                  2
+                </span>
+                <span>Varian</span>
+              </label>
+              <input
+                id="pt-variant"
+                type="text"
+                maxLength={200}
+                value={variant}
+                onChange={(e) => {
+                  setVariant(e.target.value);
+                  setErrors((prev) => ({ ...prev, variant: '' }));
+                }}
+                placeholder="Ketik nama varian / MID..."
+                className="w-full min-h-[42px] px-3.5 py-2 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+              />
+              {errors.variant && (
+                <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                  {errors.variant}
+                </p>
+              )}
+            </div>
+
+            {/* 3. Kategori */}
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
+                  3
+                </span>
+                <span>Kategori</span>
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {PRESS_TEST_CATEGORIES.map((cat) => {
+                  const active = category === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setCategory(cat)}
+                      className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
+                        active
+                          ? 'bg-accent border-accent text-white shadow-sm shadow-accent/25'
+                          : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 2. TURUNAN, HASIL KEBOCORAN & CATATAN */}
+        <section className="relative z-10 rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25">
+          <div className="px-4 py-2.5 sm:py-3 border-b border-line rounded-t-2xl flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-ink text-sm">
+              Hasil Pengujian &amp; Catatan
+            </span>
+          </div>
+
+          <div className="px-4 py-4 space-y-5">
+            {/* 4. Berapa Turunan */}
+            <div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
+                  4
+                </span>
+                <span>Berapa Turunan</span>
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: '5', label: '5 Turunan' },
+                    { id: '10', label: '10 Turunan' },
+                    { id: 'manual', label: 'Masukan manual' },
+                  ] as const
+                ).map((opt) => {
+                  const active = turunanMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setTurunanMode(opt.id);
+                        setErrors((prev) => ({ ...prev, turunanCount: '' }));
+                      }}
+                      className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
+                        active
+                          ? 'bg-accent border-accent text-white shadow-sm shadow-accent/25'
+                          : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              {turunanMode === 'manual' && (
+                <div className="mt-2.5 animate-fade-in">
+                  <input
+                    id="pt-turunan-manual"
+                    type="number"
+                    min={1}
+                    max={500}
+                    inputMode="numeric"
+                    value={turunanManual}
+                    onChange={(e) => {
+                      setTurunanManual(e.target.value);
+                      setErrors((prev) => ({ ...prev, turunanCount: '' }));
+                    }}
+                    placeholder="Masukkan jumlah turunan (contoh: 15)"
+                    className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                  />
+                </div>
+              )}
+              {errors.turunanCount && (
+                <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                  {errors.turunanCount}
+                </p>
+              )}
+            </div>
+
+            {/* 5. Jenis Bocor & Line */}
+            <div className="space-y-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+                <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
+                  5
+                </span>
+                <span>Jenis Bocor &amp; Line</span>
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  aria-pressed={!hasLeak}
+                  data-testid="pt-status-ok"
+                  onClick={() => {
+                    setHasLeak(false);
+                    setErrors((prev) => ({ ...prev, leaks: '' }));
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
+                    !hasLeak
+                      ? 'bg-[#0C8356] border-[#0C8356] text-white shadow-sm'
+                      : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>OK (Nihil)</span>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={hasLeak}
+                  data-testid="pt-status-leak"
+                  onClick={() => {
+                    setHasLeak(true);
+                    if (leaks.length === 0) {
+                      setLeaks([createEmptyLeakDraft()]);
+                    }
+                  }}
+                  className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
+                    hasLeak
+                      ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-sm'
+                      : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                  }`}
+                >
+                  <AlertTriangle className="w-4 h-4" />
+                  <span>Ada Bocor</span>
+                </button>
+              </div>
+
+              {hasLeak && (
+                <div className="space-y-3 animate-fade-in">
+                  {leaks.map((item, idx) => {
+                    const photoKb = item.photoDataUrl
+                      ? Math.max(1, Math.round(estimateDataUrlBytes(item.photoDataUrl) / 1024))
+                      : 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className="rounded-2xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF5F6] dark:bg-[#2B1519]/70 p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-[#9F2433] dark:text-[#F2A6B0]">
+                            Bocor #{idx + 1}
+                          </span>
+                          {leaks.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLeaks((prev) => prev.filter((_, i) => i !== idx))
+                              }
+                              aria-label={`Hapus Bocor #${idx + 1}`}
+                              className="w-7 h-7 rounded-lg hover:bg-[#F5D6DA] dark:hover:bg-[#3F1F25] text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Row 1: PH | PV | EC */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {(['PH', 'PV', 'EC'] as const).map((preset) => {
+                            const active = item.preset === preset;
+                            return (
+                              <button
+                                key={preset}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => updateLeak(idx, { preset })}
+                                className={`min-h-[40px] rounded-xl border text-xs sm:text-sm font-bold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-xs'
+                                    : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Row 2: Luka Kemasan | Masukan manual */}
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              { id: 'Luka Kemasan', label: 'Luka Kemasan' },
+                              { id: 'MANUAL', label: 'Masukan manual' },
+                            ] as const
+                          ).map((opt) => {
+                            const active = item.preset === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => updateLeak(idx, { preset: opt.id })}
+                                className={`min-h-[40px] px-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
+                                  active
+                                    ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-xs'
+                                    : 'bg-surface border-line-strong text-ink hover:bg-hover'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {item.preset === 'MANUAL' && (
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={item.customType}
+                            onChange={(e) =>
+                              updateLeak(idx, { customType: e.target.value })
+                            }
+                            placeholder="Ketik jenis bocor..."
+                            className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-[#BE123C]/30"
+                          />
+                        )}
+                        {errors[`leak_${idx}_type`] && (
+                          <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                            {errors[`leak_${idx}_type`]}
+                          </p>
+                        )}
+
+                        {/* Line / Nozzle */}
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={item.lineNozzle}
+                          onChange={(e) =>
+                            updateLeak(idx, { lineNozzle: e.target.value })
+                          }
+                          placeholder="Line / Nozzle (misal: L1, L3N6)"
+                          className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-[#BE123C]/30"
+                        />
+                        {errors[`leak_${idx}_line`] && (
+                          <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                            {errors[`leak_${idx}_line`]}
+                          </p>
+                        )}
+
+                        {/* Photo Capture / Gallery */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <input
+                            ref={(el) => {
+                              cameraInputsRef.current[item.id] = el;
+                            }}
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              void handlePhotoSelected(idx, file);
+                            }}
+                          />
+                          <input
+                            ref={(el) => {
+                              galleryInputsRef.current[item.id] = el;
+                            }}
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              void handlePhotoSelected(idx, file);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            disabled={compressingIdx === idx}
+                            onClick={() => cameraInputsRef.current[item.id]?.click()}
+                            className="min-h-[40px] px-3 rounded-xl border border-accent-border bg-surface hover:bg-hover text-xs font-semibold text-accent-text inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97]"
+                          >
+                            <Camera className="w-4 h-4" />
+                            <span>
+                              {compressingIdx === idx ? 'Memproses...' : 'Foto Kamera'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={compressingIdx === idx}
+                            onClick={() => galleryInputsRef.current[item.id]?.click()}
+                            className="min-h-[40px] px-3 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97]"
+                          >
+                            <ImagePlus className="w-4 h-4" />
+                            <span>Pilih Galeri</span>
+                          </button>
+                        </div>
+
+                        {item.photoDataUrl && (
+                          <div className="flex items-center gap-3 p-2 rounded-xl border border-line bg-surface">
+                            <img
+                              src={item.photoDataUrl}
+                              alt={`Bukti bocor #${idx + 1}`}
+                              className="w-14 h-14 rounded-lg object-cover border border-line shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold text-ink truncate">
+                                Foto bukti terlampir
+                              </p>
+                              <p className="text-[11px] font-mono text-ink-muted">
+                                ±{photoKb} KB (dikompresi)
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateLeak(idx, { photoDataUrl: undefined })
+                              }
+                              aria-label={`Hapus foto Bocor #${idx + 1}`}
+                              className="w-8 h-8 rounded-lg hover:bg-[#FDF0F1] dark:hover:bg-[#3F1F25] text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center shrink-0"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
+
+                        {errors[`leak_${idx}_photo`] && (
+                          <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                            {errors[`leak_${idx}_photo`]}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {leaks.length < PRESS_TEST_MAX_LEAK_ITEMS && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLeaks((prev) => [...prev, createEmptyLeakDraft()])
+                      }
+                      className="w-full min-h-[44px] rounded-xl border border-dashed border-[#E69AA5] dark:border-[#6B333C] bg-surface hover:bg-[#FDF5F6] dark:hover:bg-[#2B1519]/50 text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Tambah Jenis Bocor &amp; Line</span>
+                    </button>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle px-0.5">
+                    <span>Foto bukti kebocoran opsional per line</span>
+                    <span className="font-mono">Maks. ±205 KB/foto</span>
+                  </div>
+
+                  {errors.leaks && (
+                    <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
+                      {errors.leaks}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Catatan Tambahan (Opsional) */}
+            <div>
+              <label
+                htmlFor="pt-notes"
+                className="block text-sm font-semibold text-ink mb-2"
+              >
+                Catatan Tambahan (Opsional)
+              </label>
+              <textarea
+                id="pt-notes"
+                rows={2}
+                maxLength={1000}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Catatan singkat jika diperlukan..."
+                className="w-full px-3.5 py-2.5 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent resize-none"
+              />
+            </div>
+          </div>
+
           {submitError && (
-            <div
-              role="alert"
-              className="px-3.5 py-2.5 rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] text-xs font-medium text-[#9F2433] dark:text-[#F2A6B0]"
-            >
-              {submitError}
+            <div className="px-4 pb-3">
+              <div
+                role="alert"
+                className="rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] px-3.5 py-2.5 bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-xs sm:text-sm"
+              >
+                {submitError}
+              </div>
             </div>
           )}
 
-          {/* Tanggal Operasional & Shift */}
-          <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl border border-line bg-subtle/60">
-            <div>
-              <label
-                htmlFor="pt-date"
-                className="block text-[11px] font-semibold text-ink-muted mb-1.5"
-              >
-                Tanggal Operasional
-              </label>
-              <input
-                id="pt-date"
-                type="date"
-                value={reportDate}
-                onChange={(e) => {
-                  setReportDate(e.target.value);
-                  setErrors((prev) => ({ ...prev, reportDate: '' }));
-                }}
-                className="w-full min-h-[42px] px-2.5 py-2 text-xs sm:text-sm font-mono border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="pt-shift"
-                className="block text-[11px] font-semibold text-ink-muted mb-1.5"
-              >
-                Shift
-              </label>
-              <select
-                id="pt-shift"
-                value={shift}
-                onChange={(e) => setShift(e.target.value as ShiftType)}
-                className="w-full min-h-[42px] px-2.5 py-2 text-xs sm:text-sm font-medium border border-line-strong rounded-xl bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-              >
-                {SHIFTS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* 1. Mesin */}
-          <div>
-            <label
-              htmlFor="pt-machine"
-              className="flex items-center gap-2 text-sm font-semibold text-ink mb-2"
+          {/* Footer Actions (identik dengan footer form Military & Stability) */}
+          <div className="px-4 py-3 border-t border-line rounded-b-2xl bg-subtle flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={onClose}
+              className="min-h-[42px] px-6 py-2 rounded-full border border-line-strong bg-surface dark:bg-elevated hover:bg-hover text-ink text-sm font-semibold shadow-xs dark:shadow-black/30 hover:shadow-sm active:scale-[0.98] inline-flex items-center justify-center gap-2 disabled:opacity-50 transition-all"
             >
-              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
-                1
-              </span>
-              <span>Mesin</span>
-            </label>
-            <MachinePicker
-              id="pt-machine"
-              value={machine}
-              customMachines={customMachines}
-              required
-              onChange={(next) => {
-                setMachine(next);
-                setErrors((prev) => ({ ...prev, machine: '' }));
-              }}
-            />
-            {errors.machine && (
-              <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                {errors.machine}
-              </p>
-            )}
-          </div>
-
-          {/* 2. Varian (Manual Typing Only — No Dropdown) */}
-          <div>
-            <label
-              htmlFor="pt-variant"
-              className="flex items-center gap-2 text-sm font-semibold text-ink mb-2"
+              <span>Batal</span>
+            </button>
+            <button
+              type="submit"
+              disabled={saving || compressingIdx !== null}
+              data-testid="pt-submit-btn"
+              className="min-h-[42px] px-7 py-2 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all"
             >
-              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
-                2
+              <Save className="w-4 h-4" />
+              <span>
+                {saving
+                  ? 'Menyimpan...'
+                  : editingRecord
+                    ? 'Perbarui Press Test'
+                    : 'Simpan Press Test'}
               </span>
-              <span>Varian</span>
-            </label>
-            <input
-              id="pt-variant"
-              type="text"
-              maxLength={200}
-              value={variant}
-              onChange={(e) => {
-                setVariant(e.target.value);
-                setErrors((prev) => ({ ...prev, variant: '' }));
-              }}
-              placeholder="Ketik nama varian / MID..."
-              className="w-full min-h-[42px] px-3.5 py-2 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle shadow-xs dark:shadow-black/25 focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-            />
-            {errors.variant && (
-              <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                {errors.variant}
-              </p>
-            )}
+            </button>
           </div>
-
-          {/* 3. Kategori */}
-          <div>
-            <p className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
-              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
-                3
-              </span>
-              <span>Kategori</span>
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {PRESS_TEST_CATEGORIES.map((cat) => {
-                const active = category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setCategory(cat)}
-                    className={`min-h-[44px] px-2.5 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
-                      active
-                        ? 'bg-accent border-accent text-white shadow-sm shadow-accent/25'
-                        : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 4. Berapa Turunan */}
-          <div>
-            <p className="flex items-center gap-2 text-sm font-semibold text-ink mb-2">
-              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
-                4
-              </span>
-              <span>Berapa Turunan</span>
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { id: '5', label: '5 Turunan' },
-                  { id: '10', label: '10 Turunan' },
-                  { id: 'manual', label: 'Masukan manual' },
-                ] as const
-              ).map((opt) => {
-                const active = turunanMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setTurunanMode(opt.id);
-                      setErrors((prev) => ({ ...prev, turunanCount: '' }));
-                    }}
-                    className={`min-h-[44px] px-2 py-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
-                      active
-                        ? 'bg-accent border-accent text-white shadow-sm shadow-accent/25'
-                        : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-            {turunanMode === 'manual' && (
-              <div className="mt-2.5 animate-fade-in">
-                <input
-                  id="pt-turunan-manual"
-                  type="number"
-                  min={1}
-                  max={500}
-                  inputMode="numeric"
-                  value={turunanManual}
-                  onChange={(e) => {
-                    setTurunanManual(e.target.value);
-                    setErrors((prev) => ({ ...prev, turunanCount: '' }));
-                  }}
-                  placeholder="Masukkan jumlah turunan (contoh: 15)"
-                  className="w-full min-h-[42px] px-3.5 py-2 text-sm font-mono border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-                />
-              </div>
-            )}
-            {errors.turunanCount && (
-              <p className="mt-1 text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                {errors.turunanCount}
-              </p>
-            )}
-          </div>
-
-          {/* 5. Jenis Bocor & Line */}
-          <div className="space-y-3">
-            <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <span className="w-6 h-6 rounded-lg bg-accent-soft text-accent-text text-xs font-bold inline-flex items-center justify-center">
-                5
-              </span>
-              <span>Jenis Bocor &amp; Line</span>
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                aria-pressed={!hasLeak}
-                data-testid="pt-status-ok"
-                onClick={() => {
-                  setHasLeak(false);
-                  setErrors((prev) => ({ ...prev, leaks: '' }));
-                }}
-                className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
-                  !hasLeak
-                    ? 'bg-[#0C8356] border-[#0C8356] text-white shadow-sm'
-                    : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                }`}
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>OK (Nihil)</span>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={hasLeak}
-                data-testid="pt-status-leak"
-                onClick={() => {
-                  setHasLeak(true);
-                  if (leaks.length === 0) {
-                    setLeaks([createEmptyLeakDraft()]);
-                  }
-                }}
-                className={`min-h-[46px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97] ${
-                  hasLeak
-                    ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-sm'
-                    : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                }`}
-              >
-                <AlertTriangle className="w-4 h-4" />
-                <span>Ada Bocor</span>
-              </button>
-            </div>
-
-            {hasLeak && (
-              <div className="space-y-3 animate-fade-in">
-                {leaks.map((item, idx) => {
-                  const photoKb = item.photoDataUrl
-                    ? Math.max(1, Math.round(estimateDataUrlBytes(item.photoDataUrl) / 1024))
-                    : 0;
-                  return (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF5F6] dark:bg-[#2B1519]/70 p-3.5 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#9F2433] dark:text-[#F2A6B0]">
-                          Bocor #{idx + 1}
-                        </span>
-                        {leaks.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setLeaks((prev) => prev.filter((_, i) => i !== idx))
-                            }
-                            aria-label={`Hapus Bocor #${idx + 1}`}
-                            className="w-7 h-7 rounded-lg hover:bg-[#F5D6DA] dark:hover:bg-[#3F1F25] text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Row 1: PH | PV | EC */}
-                      <div className="grid grid-cols-3 gap-2">
-                        {(['PH', 'PV', 'EC'] as const).map((preset) => {
-                          const active = item.preset === preset;
-                          return (
-                            <button
-                              key={preset}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => updateLeak(idx, { preset })}
-                              className={`min-h-[40px] rounded-xl border text-xs sm:text-sm font-bold transition-all active:scale-[0.97] ${
-                                active
-                                  ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-xs'
-                                  : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                              }`}
-                            >
-                              {preset}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Row 2: Luka Kemasan | Masukan manual */}
-                      <div className="grid grid-cols-2 gap-2">
-                        {(
-                          [
-                            { id: 'Luka Kemasan', label: 'Luka Kemasan' },
-                            { id: 'MANUAL', label: 'Masukan manual' },
-                          ] as const
-                        ).map((opt) => {
-                          const active = item.preset === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => updateLeak(idx, { preset: opt.id })}
-                              className={`min-h-[40px] px-2 rounded-xl border text-xs sm:text-sm font-semibold transition-all active:scale-[0.97] ${
-                                active
-                                  ? 'bg-[#BE123C] border-[#BE123C] text-white shadow-xs'
-                                  : 'bg-surface border-line-strong text-ink hover:bg-hover'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {item.preset === 'MANUAL' && (
-                        <input
-                          type="text"
-                          maxLength={80}
-                          value={item.customType}
-                          onChange={(e) =>
-                            updateLeak(idx, { customType: e.target.value })
-                          }
-                          placeholder="Ketik jenis bocor..."
-                          className="w-full min-h-[40px] px-3 py-1.5 text-sm border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-[#BE123C]/30"
-                        />
-                      )}
-                      {errors[`leak_${idx}_type`] && (
-                        <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                          {errors[`leak_${idx}_type`]}
-                        </p>
-                      )}
-
-                      {/* Line / Nozzle */}
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={item.lineNozzle}
-                        onChange={(e) =>
-                          updateLeak(idx, { lineNozzle: e.target.value })
-                        }
-                        placeholder="Line / Nozzle (misal: L1, L3N6)"
-                        className="w-full min-h-[40px] px-3 py-1.5 text-sm font-mono border border-[#F0C2C8] dark:border-[#5C2A32] rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-[#BE123C]/30"
-                      />
-                      {errors[`leak_${idx}_line`] && (
-                        <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                          {errors[`leak_${idx}_line`]}
-                        </p>
-                      )}
-
-                      {/* Photo Capture / Gallery */}
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          ref={(el) => {
-                            cameraInputsRef.current[item.id] = el;
-                          }}
-                          type="file"
-                          accept="image/*"
-                          capture="environment"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            void handlePhotoSelected(idx, file);
-                          }}
-                        />
-                        <input
-                          ref={(el) => {
-                            galleryInputsRef.current[item.id] = el;
-                          }}
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            void handlePhotoSelected(idx, file);
-                          }}
-                        />
-                        <button
-                          type="button"
-                          disabled={compressingIdx === idx}
-                          onClick={() => cameraInputsRef.current[item.id]?.click()}
-                          className="min-h-[40px] px-3 rounded-xl border border-accent-border bg-surface hover:bg-hover text-xs font-semibold text-accent-text inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97]"
-                        >
-                          <Camera className="w-4 h-4" />
-                          <span>
-                            {compressingIdx === idx ? 'Memproses...' : 'Foto Kamera'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={compressingIdx === idx}
-                          onClick={() => galleryInputsRef.current[item.id]?.click()}
-                          className="min-h-[40px] px-3 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs font-semibold text-ink inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.97]"
-                        >
-                          <ImagePlus className="w-4 h-4" />
-                          <span>Pilih Galeri</span>
-                        </button>
-                      </div>
-
-                      {item.photoDataUrl && (
-                        <div className="flex items-center gap-3 p-2 rounded-xl border border-line bg-surface">
-                          <img
-                            src={item.photoDataUrl}
-                            alt={`Bukti bocor #${idx + 1}`}
-                            className="w-14 h-14 rounded-lg object-cover border border-line shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-ink truncate">
-                              Foto bukti terlampir
-                            </p>
-                            <p className="text-[11px] font-mono text-ink-muted">
-                              ±{photoKb} KB (dikompresi)
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              updateLeak(idx, { photoDataUrl: undefined })
-                            }
-                            aria-label={`Hapus foto Bocor #${idx + 1}`}
-                            className="w-8 h-8 rounded-lg hover:bg-[#FDF0F1] dark:hover:bg-[#3F1F25] text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center shrink-0"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-                      )}
-
-                      {errors[`leak_${idx}_photo`] && (
-                        <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                          {errors[`leak_${idx}_photo`]}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-
-                {leaks.length < PRESS_TEST_MAX_LEAK_ITEMS && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLeaks((prev) => [...prev, createEmptyLeakDraft()])
-                    }
-                    className="w-full min-h-[44px] rounded-xl border border-dashed border-[#E69AA5] dark:border-[#6B333C] bg-surface hover:bg-[#FDF5F6] dark:hover:bg-[#2B1519]/50 text-xs sm:text-sm font-semibold text-[#9F2433] dark:text-[#F2A6B0] inline-flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Tambah Jenis Bocor &amp; Line</span>
-                  </button>
-                )}
-
-                <div className="flex items-center justify-between gap-2 text-[11px] text-ink-subtle px-0.5">
-                  <span>Foto bukti kebocoran opsional per line</span>
-                  <span className="font-mono">Maks. ±205 KB/foto</span>
-                </div>
-
-                {errors.leaks && (
-                  <p className="text-xs text-[#B42334] dark:text-[#F2A6B0]">
-                    {errors.leaks}
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Catatan Tambahan (Opsional) */}
-          <div>
-            <label
-              htmlFor="pt-notes"
-              className="block text-sm font-semibold text-ink mb-2"
-            >
-              Catatan Tambahan (Opsional)
-            </label>
-            <textarea
-              id="pt-notes"
-              rows={2}
-              maxLength={1000}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Catatan singkat jika diperlukan..."
-              className="w-full px-3.5 py-2.5 text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent resize-none"
-            />
-          </div>
-        </form>
-
-        {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-line bg-surface flex items-center gap-2.5 shrink-0 pb-[calc(0.875rem+env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            disabled={saving}
-            onClick={onClose}
-            className="min-h-[46px] px-6 rounded-full border border-line-strong bg-surface hover:bg-hover text-sm font-semibold text-ink disabled:opacity-50 transition-all active:scale-[0.97]"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            form="press-test-form"
-            disabled={saving || compressingIdx !== null}
-            data-testid="pt-submit-btn"
-            className="min-h-[46px] flex-1 px-5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-accent/25 inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-          >
-            <Save className="w-4 h-4" />
-            <span>
-              {saving
-                ? 'Menyimpan...'
-                : editingRecord
-                  ? 'Perbarui Press Test'
-                  : 'Simpan Press Test'}
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+        </section>
+      </form>
+    </div>
   );
 }

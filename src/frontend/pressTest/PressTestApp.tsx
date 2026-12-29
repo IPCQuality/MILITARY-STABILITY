@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileSpreadsheet,
   Home,
@@ -12,6 +14,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   Sun,
   Trash2,
   User,
@@ -37,7 +40,6 @@ import {
   loadPressTestsByDateRangeFirebase,
   subscribeOfflineSync,
   subscribePressTestsByDateRangeFirebase,
-  syncGoogleProfilePhotoFirebase,
   updatePressTestFirebase,
 } from '../../backend/services';
 import {
@@ -45,24 +47,46 @@ import {
   computePressTestSummary,
   filterPressTests,
   filterPressTestsForOperationalDay,
-  formatPressTestLeaksSummary,
   formatRoleDisplayLabel,
   formatShortDateId,
 } from '../../domain/pressTest/pressTestLogic';
 import {
   formatDateTimeId,
+  formatDisplayDate,
   getCurrentShiftStatus,
   getOperationalDateString,
 } from '../../domain/handover/handoverLogic';
 import { getExportDefaultDateRange } from '../../domain/handover/queryWindow';
 import { mergePressTestsWithPending } from '../../domain/offline/offlineQueue';
-import { CatalogManagementSection } from '../ui/CatalogManagementSection';
+import { SettingsView } from '../pages/SettingsView';
 import { DeleteConfirmSheet } from '../ui/DeleteConfirmSheet';
 import { OfflineIndicator } from '../ui/OfflineIndicator';
 import { SyncStatusBadge } from '../ui/SyncStatusBadge';
 import { UserAvatar } from '../ui/UserAvatar';
 import { PressTestFormSheet } from './PressTestFormSheet';
 import { PressTestLogo } from './PressTestLogo';
+
+interface PressTestExportWindow {
+  startDate: string;
+  endDate: string;
+  machine: string;
+  category: PressTestCategory | 'ALL';
+  status: 'ALL' | 'OK' | 'LEAK';
+}
+
+function arePressTestExportWindowsEqual(
+  a: PressTestExportWindow,
+  b: PressTestExportWindow | null
+): boolean {
+  if (!b) return false;
+  return (
+    a.startDate === b.startDate &&
+    a.endDate === b.endDate &&
+    a.machine === b.machine &&
+    a.category === b.category &&
+    a.status === b.status
+  );
+}
 
 const PT_TABS: {
   id: Exclude<PressTestNavSection, 'admin'>;
@@ -137,19 +161,25 @@ export function PressTestApp({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'OK' | 'LEAK'>('ALL');
   const [categoryFilter, setCategoryFilter] = useState<PressTestCategory | 'ALL'>('ALL');
 
-  // Export state
+  // Export state (mirrors Military ExportView — explicit Apply gate, zero auto-fetch flicker)
   const [expStartDate, setExpStartDate] = useState(defaultMonth.startDate);
   const [expEndDate, setExpEndDate] = useState(defaultMonth.endDate);
   const [expMachine, setExpMachine] = useState('ALL');
   const [expCategory, setExpCategory] = useState<PressTestCategory | 'ALL'>('ALL');
   const [expStatus, setExpStatus] = useState<'ALL' | 'OK' | 'LEAK'>('ALL');
+  const [appliedExportWindow, setAppliedExportWindow] =
+    useState<PressTestExportWindow | null>(null);
+  const [loadedExportRange, setLoadedExportRange] = useState<{
+    startDate: string;
+    endDate: string;
+  } | null>(null);
   const [expRecords, setExpRecords] = useState<PressTestRecord[]>([]);
   const [loadingExport, setLoadingExport] = useState(false);
   const [exportingXlsx, setExportingXlsx] = useState(false);
-
-  // Profile photo sync
-  const [syncingPhoto, setSyncingPhoto] = useState(false);
-  const [confirmingLogout, setConfirmingLogout] = useState(false);
+  const [exportStatusMsg, setExportStatusMsg] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
 
   const [nowTick, setNowTick] = useState(() => new Date());
 
@@ -252,13 +282,12 @@ export function PressTestApp({
     }
   }, [canExport, activeNav]);
 
-  // Load export data when export tab opens
+  // Lazy-load machine catalog only when Export tab opens (no auto-querying monthly records)
   useEffect(() => {
     if (activeNav !== 'export' || !canExport) return;
     if (!machinesLoaded && onRequestLoadMachines) {
       void onRequestLoadMachines();
     }
-    void handleLoadExport();
   }, [activeNav, canExport, machinesLoaded, onRequestLoadMachines]);
 
   // Lazy-load machine catalog only when the input form is opened
@@ -285,24 +314,79 @@ export function PressTestApp({
     }
   }
 
-  async function handleLoadExport() {
+  async function handleApplyExportFilters(forceReload = false) {
+    if (loadingExport || exportingXlsx) return;
+    setExportStatusMsg(null);
+
+    if (expStartDate && expEndDate && expStartDate > expEndDate) {
+      setExportStatusMsg({
+        ok: false,
+        text: 'Rentang tanggal tidak valid: tanggal mulai tidak boleh melebihi tanggal akhir.',
+      });
+      return;
+    }
+
+    const nextWindow: PressTestExportWindow = {
+      startDate: expStartDate,
+      endDate: expEndDate,
+      machine: expMachine,
+      category: expCategory,
+      status: expStatus,
+    };
+
+    const rangeMatchesCache =
+      !forceReload &&
+      loadedExportRange !== null &&
+      loadedExportRange.startDate === expStartDate &&
+      loadedExportRange.endDate === expEndDate;
+
+    if (rangeMatchesCache) {
+      setAppliedExportWindow(nextWindow);
+      return;
+    }
+
     setLoadingExport(true);
     try {
       const res = await loadPressTestsByDateRangeFirebase(expStartDate, expEndDate);
       if (res.error) {
-        showToast(false, res.error);
-      } else {
-        setExpRecords(res.records);
+        setExportStatusMsg({ ok: false, text: res.error });
+        return;
       }
+      setExpRecords(res.records);
+      setLoadedExportRange({ startDate: expStartDate, endDate: expEndDate });
+      setAppliedExportWindow(nextWindow);
     } finally {
       setLoadingExport(false);
     }
   }
 
+  function handleResetExportFilters() {
+    setExportStatusMsg(null);
+    setExpStartDate(defaultMonth.startDate);
+    setExpEndDate(defaultMonth.endDate);
+    setExpMachine('ALL');
+    setExpCategory('ALL');
+    setExpStatus('ALL');
+    setAppliedExportWindow(null);
+  }
+
+  function handleOpenExportDatePicker(target: HTMLInputElement) {
+    try {
+      (target as HTMLInputElement & { showPicker?: () => void }).showPicker?.();
+    } catch {
+      // Abaikan jika browser tidak mendukung showPicker()
+    }
+  }
+
   async function handleExportExcel() {
+    if (!isExportFilterApplied || loadingExport || exportingXlsx) return;
+    setExportStatusMsg(null);
     const filtered = filteredExportRecords;
     if (filtered.length === 0) {
-      showToast(false, 'Tidak ada data Press-Test pada filter ini untuk diekspor.');
+      setExportStatusMsg({
+        ok: false,
+        text: 'Tidak ada data Press-Test yang sesuai filter untuk diekspor.',
+      });
       return;
     }
     setExportingXlsx(true);
@@ -311,9 +395,15 @@ export function PressTestApp({
         '../../domain/pressTest/pressTestExcelExport'
       );
       const filename = downloadPressTestExcel(filtered, expStartDate, expEndDate);
-      showToast(true, `File Excel berhasil diunduh: ${filename}`);
+      setExportStatusMsg({
+        ok: true,
+        text: `File "${filename}" berhasil diunduh (${filtered.length} baris pengujian).`,
+      });
     } catch {
-      showToast(false, 'Gagal membuat file Excel Press-Test.');
+      setExportStatusMsg({
+        ok: false,
+        text: 'Gagal mengunduh file Excel Press-Test (.xlsx).',
+      });
     } finally {
       setExportingXlsx(false);
     }
@@ -379,21 +469,6 @@ export function PressTestApp({
     }
   }
 
-  async function handleSyncPhoto() {
-    setSyncingPhoto(true);
-    try {
-      const res = await syncGoogleProfilePhotoFirebase();
-      if (res.error || !res.user) {
-        showToast(false, res.error || 'Gagal menyinkronkan foto profil Google.');
-        return;
-      }
-      onUserUpdated(res.user);
-      showToast(true, 'Foto profil Google berhasil disinkronkan.');
-    } finally {
-      setSyncingPhoto(false);
-    }
-  }
-
   const todayRecords = useMemo(
     () =>
       filterPressTestsForOperationalDay(
@@ -414,6 +489,22 @@ export function PressTestApp({
     [todayRecords, statusFilter, categoryFilter]
   );
 
+  const currentExportWindow: PressTestExportWindow = useMemo(
+    () => ({
+      startDate: expStartDate,
+      endDate: expEndDate,
+      machine: expMachine,
+      category: expCategory,
+      status: expStatus,
+    }),
+    [expStartDate, expEndDate, expMachine, expCategory, expStatus]
+  );
+
+  const isExportFilterApplied = useMemo(
+    () => arePressTestExportWindowsEqual(currentExportWindow, appliedExportWindow),
+    [currentExportWindow, appliedExportWindow]
+  );
+
   const mergedExportRecords = useMemo(() => {
     const matchingPending = pendingRecords.filter(
       (r) =>
@@ -423,14 +514,18 @@ export function PressTestApp({
     return mergePressTestsWithPending(expRecords, matchingPending);
   }, [expRecords, pendingRecords, expStartDate, expEndDate]);
 
-  const filteredExportRecords = useMemo(
-    () =>
-      filterPressTests(mergedExportRecords, {
-        machine: expMachine,
-        category: expCategory,
-        status: expStatus,
-      }),
-    [mergedExportRecords, expMachine, expCategory, expStatus]
+  const filteredExportRecords = useMemo(() => {
+    if (!isExportFilterApplied) return [];
+    return filterPressTests(mergedExportRecords, {
+      machine: expMachine,
+      category: expCategory,
+      status: expStatus,
+    });
+  }, [isExportFilterApplied, mergedExportRecords, expMachine, expCategory, expStatus]);
+
+  const exportSummary = useMemo(
+    () => computePressTestSummary(filteredExportRecords),
+    [filteredExportRecords]
   );
 
   const exportMachineOptions = useMemo(() => {
@@ -438,6 +533,13 @@ export function PressTestApp({
     for (const r of mergedExportRecords) names.add(r.machine);
     return Array.from(names).sort((a, b) => a.localeCompare(b));
   }, [customMachines, mergedExportRecords]);
+
+  const hasActiveExportFilters =
+    expStartDate !== defaultMonth.startDate ||
+    expEndDate !== defaultMonth.endDate ||
+    expMachine !== 'ALL' ||
+    expCategory !== 'ALL' ||
+    expStatus !== 'ALL';
 
   const rawPrimaryIndex = visibleTabs.findIndex((t) => activeNav === t.id);
   const activePrimaryIndex = Math.max(0, rawPrimaryIndex);
@@ -474,7 +576,13 @@ export function PressTestApp({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveNav(item.id)}
+                  onClick={() => {
+                    if (formOpen && !saving) {
+                      setFormOpen(false);
+                      setEditingRecord(null);
+                    }
+                    setActiveNav(item.id);
+                  }}
                   aria-current={active ? 'page' : undefined}
                   className={`relative z-10 w-full h-[44px] px-4 rounded-xl text-left text-sm flex items-center gap-3 transition-[color,transform] duration-200 active:scale-[0.98] whitespace-nowrap ${
                     active
@@ -534,11 +642,33 @@ export function PressTestApp({
         {/* Top Header */}
         <header className="fixed top-0 left-0 right-0 md:left-60 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line shadow-sm shadow-[#0D1213]/[0.05] dark:shadow-black/35 px-4 sm:px-6 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-3 min-w-0">
-            <PressTestLogo size={38} className="md:hidden" />
+            {formOpen ? (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  setFormOpen(false);
+                  setEditingRecord(null);
+                }}
+                aria-label="Kembali ke Beranda"
+                title="Kembali"
+                className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] disabled:opacity-50 text-ink flex items-center justify-center shrink-0 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+            ) : (
+              <PressTestLogo size={38} className="md:hidden" />
+            )}
             <div className="min-w-0 leading-tight">
               <h1 className="text-sm sm:text-base font-bold tracking-tight truncate text-ink">
-                <span className="md:hidden text-accent-text">PRESS-TEST</span>
-                <span className="hidden md:inline">{activeLabel}</span>
+                {formOpen ? (
+                  editingRecord ? 'Edit Press Test' : 'Input Press Test'
+                ) : (
+                  <>
+                    <span className="md:hidden text-accent-text">PRESS-TEST</span>
+                    <span className="hidden md:inline">{activeLabel}</span>
+                  </>
+                )}
               </h1>
               <p className="text-[11px] sm:text-xs text-ink-muted truncate mt-0.5">
                 <span>{headerStatus.dateFormatted}</span>
@@ -567,7 +697,7 @@ export function PressTestApp({
               type="button"
               onClick={() => {
                 if (activeNav === 'export') {
-                  void handleLoadExport();
+                  void handleApplyExportFilters(true);
                 } else {
                   void handleRefreshHome();
                 }
@@ -876,254 +1006,358 @@ export function PressTestApp({
             </div>
           )}
 
-          {/* TAB 2: EKSPOR (disembunyikan untuk Operator & Tamu) */}
+          {/* TAB 2: EKSPOR (disembunyikan untuk Operator & Tamu — identik dengan mekanik & tampilan Ekspor Military) */}
           {activeNav === 'export' && canExport && (
-            <div className="px-3 sm:px-5 lg:px-6 py-4 space-y-4 animate-view-enter">
-              <section className="rounded-2xl border border-line bg-surface p-4 sm:p-5 shadow-xs space-y-4">
-                <div>
-                  <h2 className="text-base font-bold text-ink">
-                    Ekspor Excel Press-Test
-                  </h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Pilih rentang tanggal dan filter, lalu unduh laporan dalam format `.xlsx`.
-                  </p>
-                </div>
+            <div className="w-full animate-view-enter">
+              {/* Uniform Filter Bar */}
+              <div className="bg-surface border-b border-line shadow-xs dark:shadow-black/25">
+                <div className="w-full px-3 sm:px-5 lg:px-6 py-3 space-y-2.5">
+                  {/* Row 1: Dari | S/d */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="relative min-w-0">
+                      <input
+                        id="pt-exp-start"
+                        aria-label="Dari Tanggal"
+                        type="date"
+                        value={expStartDate}
+                        onClick={(e) => handleOpenExportDatePicker(e.currentTarget)}
+                        onChange={(e) => {
+                          setExportStatusMsg(null);
+                          setExpStartDate(e.target.value);
+                        }}
+                        className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                      />
+                      <div className="min-h-[40px] px-3 py-1.5 rounded-xl border border-line-strong bg-surface shadow-xs dark:shadow-black/25 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/25 peer-focus-visible:border-accent flex items-center justify-between gap-2 transition-colors">
+                        <span
+                          className={`text-xs sm:text-sm truncate ${
+                            expStartDate
+                              ? 'font-mono font-semibold text-ink'
+                              : 'text-ink-subtle font-medium'
+                          }`}
+                        >
+                          {expStartDate ? formatDisplayDate(expStartDate) : 'Dari'}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {expStartDate && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExportStatusMsg(null);
+                                setExpStartDate('');
+                              }}
+                              aria-label="Hapus tanggal mulai"
+                              className="relative z-20 w-5 h-5 rounded-full text-ink-subtle hover:text-ink hover:bg-hover inline-flex items-center justify-center"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                          <ChevronDown
+                            className="w-4 h-4 text-ink-muted pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                    </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                  <div>
-                    <label
-                      htmlFor="pt-exp-start"
-                      className="block text-[11px] font-semibold text-ink-muted mb-1"
-                    >
-                      Dari Tanggal
-                    </label>
-                    <input
-                      id="pt-exp-start"
-                      type="date"
-                      value={expStartDate}
-                      onChange={(e) => setExpStartDate(e.target.value)}
-                      className="w-full min-h-[40px] px-3 text-xs font-mono border border-line-strong rounded-xl bg-input text-ink"
-                    />
+                    <div className="relative min-w-0">
+                      <input
+                        id="pt-exp-end"
+                        aria-label="Sampai Tanggal"
+                        type="date"
+                        value={expEndDate}
+                        onClick={(e) => handleOpenExportDatePicker(e.currentTarget)}
+                        onChange={(e) => {
+                          setExportStatusMsg(null);
+                          setExpEndDate(e.target.value);
+                        }}
+                        className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
+                      />
+                      <div className="min-h-[40px] px-3 py-1.5 rounded-xl border border-line-strong bg-surface shadow-xs dark:shadow-black/25 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/25 peer-focus-visible:border-accent flex items-center justify-between gap-2 transition-colors">
+                        <span
+                          className={`text-xs sm:text-sm truncate ${
+                            expEndDate
+                              ? 'font-mono font-semibold text-ink'
+                              : 'text-ink-subtle font-medium'
+                          }`}
+                        >
+                          {expEndDate ? formatDisplayDate(expEndDate) : 'S/d'}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {expEndDate && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExportStatusMsg(null);
+                                setExpEndDate('');
+                              }}
+                              aria-label="Hapus tanggal akhir"
+                              className="relative z-20 w-5 h-5 rounded-full text-ink-subtle hover:text-ink hover:bg-hover inline-flex items-center justify-center"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                          <ChevronDown
+                            className="w-4 h-4 text-ink-muted pointer-events-none"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <label
-                      htmlFor="pt-exp-end"
-                      className="block text-[11px] font-semibold text-ink-muted mb-1"
-                    >
-                      Sampai Tanggal
-                    </label>
-                    <input
-                      id="pt-exp-end"
-                      type="date"
-                      value={expEndDate}
-                      onChange={(e) => setExpEndDate(e.target.value)}
-                      className="w-full min-h-[40px] px-3 text-xs font-mono border border-line-strong rounded-xl bg-input text-ink"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="pt-exp-machine"
-                      className="block text-[11px] font-semibold text-ink-muted mb-1"
-                    >
-                      Mesin
-                    </label>
-                    <select
-                      id="pt-exp-machine"
-                      value={expMachine}
-                      onChange={(e) => setExpMachine(e.target.value)}
-                      className="w-full min-h-[40px] px-3 text-xs border border-line-strong rounded-xl bg-input text-ink"
-                    >
-                      <option value="ALL">Semua Mesin</option>
-                      {exportMachineOptions.map((m) => (
-                        <option key={m} value={m}>
-                          {m}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="pt-exp-cat"
-                      className="block text-[11px] font-semibold text-ink-muted mb-1"
-                    >
-                      Kategori
-                    </label>
-                    <select
-                      id="pt-exp-cat"
-                      value={expCategory}
-                      onChange={(e) =>
-                        setExpCategory(e.target.value as PressTestCategory | 'ALL')
-                      }
-                      className="w-full min-h-[40px] px-3 text-xs border border-line-strong rounded-xl bg-input text-ink"
-                    >
-                      <option value="ALL">Semua Kategori</option>
-                      {PRESS_TEST_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label
-                      htmlFor="pt-exp-status"
-                      className="block text-[11px] font-semibold text-ink-muted mb-1"
-                    >
-                      Status
-                    </label>
-                    <select
-                      id="pt-exp-status"
-                      value={expStatus}
-                      onChange={(e) =>
-                        setExpStatus(e.target.value as 'ALL' | 'OK' | 'LEAK')
-                      }
-                      className="w-full min-h-[40px] px-3 text-xs border border-line-strong rounded-xl bg-input text-ink"
-                    >
-                      <option value="ALL">Semua Status</option>
-                      <option value="OK">OK (Nihil)</option>
-                      <option value="LEAK">Ada Bocor</option>
-                    </select>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    disabled={loadingExport}
-                    onClick={() => void handleLoadExport()}
-                    className="min-h-[42px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs sm:text-sm font-semibold text-ink transition-all active:scale-[0.97]"
-                  >
-                    {loadingExport ? 'Memuat...' : 'Terapkan Filter'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={exportingXlsx || filteredExportRecords.length === 0}
-                    onClick={() => void handleExportExcel()}
-                    className="min-h-[42px] px-5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shadow-sm transition-all active:scale-[0.97]"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>
-                      {exportingXlsx
-                        ? 'Menyiapkan...'
-                        : `Unduh Excel (${filteredExportRecords.length})`}
-                    </span>
-                  </button>
-                </div>
-              </section>
+                  {/* Row 2: Mesin | Kat | Status */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <div className="relative min-w-0 flex items-center min-h-[40px] px-3 rounded-xl border border-line-strong bg-surface shadow-xs dark:shadow-black/25 focus-within:ring-2 focus-within:ring-accent/25 focus-within:border-accent transition-colors">
+                      <span className="text-xs sm:text-sm text-ink-subtle mr-1.5 shrink-0 select-none">
+                        Mesin:
+                      </span>
+                      <select
+                        id="pt-exp-machine"
+                        aria-label="Filter Mesin"
+                        value={expMachine}
+                        onChange={(e) => {
+                          setExportStatusMsg(null);
+                          setExpMachine(e.target.value);
+                        }}
+                        className="w-full min-w-0 appearance-none bg-transparent pr-5 py-1.5 text-xs sm:text-sm font-medium text-ink focus:outline-none truncate cursor-pointer"
+                      >
+                        <option value="ALL">Semua Mesin</option>
+                        {exportMachineOptions.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-ink-muted pointer-events-none shrink-0 -ml-4"
+                        aria-hidden="true"
+                      />
+                    </div>
 
-              <section className="rounded-2xl border border-line bg-surface shadow-xs overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-subtle border-b border-line text-ink-muted">
-                      <tr>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Tanggal</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Shift</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Mesin</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Varian</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Kategori</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Turunan</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Status</th>
-                        <th className="px-3 py-2.5 font-semibold whitespace-nowrap">Detail Bocor</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-line">
-                      {loadingExport ? (
-                        <tr>
-                          <td colSpan={8} className="px-4 py-8 text-center text-ink-muted">
-                            Memuat pratinjau...
-                          </td>
-                        </tr>
-                      ) : filteredExportRecords.length === 0 ? (
-                        <tr>
-                          <td colSpan={8} className="px-4 py-8 text-center text-ink-muted">
-                            Tidak ada data pada rentang filter ini.
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredExportRecords.map((r) => (
-                          <tr key={r.id} className="hover:bg-hover">
-                            <td className="px-3 py-2.5 font-mono whitespace-nowrap">
-                              {r.reportDate}
-                            </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">{r.shift}</td>
-                            <td className="px-3 py-2.5 font-mono font-semibold whitespace-nowrap">
-                              {r.machine}
-                            </td>
-                            <td className="px-3 py-2.5 min-w-[160px]">{r.variant}</td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">{r.category}</td>
-                            <td className="px-3 py-2.5 font-mono text-center">
-                              {r.turunanCount}
-                            </td>
-                            <td className="px-3 py-2.5 whitespace-nowrap">
-                              <div className="inline-flex items-center gap-1.5">
-                                <span
-                                  className={`font-semibold ${
-                                    r.hasLeak
-                                      ? 'text-[#9F2433] dark:text-[#F2A6B0]'
-                                      : 'text-[#115E46] dark:text-[#8CD9BC]'
-                                  }`}
-                                >
-                                  {r.hasLeak ? 'Ada Bocor' : 'OK (Nihil)'}
-                                </span>
-                                <SyncStatusBadge status={r.syncStatus} compact />
-                              </div>
-                            </td>
-                            <td className="px-3 py-2.5 min-w-[160px] font-mono">
-                              {r.hasLeak ? formatPressTestLeaksSummary(r) : '-'}
-                            </td>
-                          </tr>
-                        ))
+                    <div className="relative min-w-0 flex items-center min-h-[40px] px-3 rounded-xl border border-line-strong bg-surface shadow-xs dark:shadow-black/25 focus-within:ring-2 focus-within:ring-accent/25 focus-within:border-accent transition-colors">
+                      <span className="text-xs sm:text-sm text-ink-subtle mr-1.5 shrink-0 select-none">
+                        Kat:
+                      </span>
+                      <select
+                        id="pt-exp-cat"
+                        aria-label="Filter Kategori"
+                        value={expCategory}
+                        onChange={(e) => {
+                          setExportStatusMsg(null);
+                          setExpCategory(e.target.value as PressTestCategory | 'ALL');
+                        }}
+                        className="w-full min-w-0 appearance-none bg-transparent pr-5 py-1.5 text-xs sm:text-sm font-medium text-ink focus:outline-none truncate cursor-pointer"
+                      >
+                        <option value="ALL">Semua Kategori</option>
+                        {PRESS_TEST_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-ink-muted pointer-events-none shrink-0 -ml-4"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div className="col-span-2 sm:col-span-1 relative min-w-0 flex items-center min-h-[40px] px-3 rounded-xl border border-line-strong bg-surface shadow-xs dark:shadow-black/25 focus-within:ring-2 focus-within:ring-accent/25 focus-within:border-accent transition-colors">
+                      <span className="text-xs sm:text-sm text-ink-subtle mr-1.5 shrink-0 select-none">
+                        Status:
+                      </span>
+                      <select
+                        id="pt-exp-status"
+                        aria-label="Filter Status"
+                        value={expStatus}
+                        onChange={(e) => {
+                          setExportStatusMsg(null);
+                          setExpStatus(e.target.value as 'ALL' | 'OK' | 'LEAK');
+                        }}
+                        className="w-full min-w-0 appearance-none bg-transparent pr-5 py-1.5 text-xs sm:text-sm font-medium text-ink focus:outline-none truncate cursor-pointer"
+                      >
+                        <option value="ALL">Semua Status</option>
+                        <option value="OK">OK (Nihil)</option>
+                        <option value="LEAK">Ada Bocor</option>
+                      </select>
+                      <ChevronDown
+                        className="w-4 h-4 text-ink-muted pointer-events-none shrink-0 -ml-4"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Row 3: Count Indicator | Reset & Apply Button */}
+                  <div className="pt-2 border-t border-line flex items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        aria-hidden="true"
+                        className="w-2 h-2 rounded-full bg-accent shrink-0"
+                      />
+                      <p className="text-xs text-ink-muted tabular-nums truncate">
+                        {loadingExport ? (
+                          <span>Memuat data ekspor...</span>
+                        ) : !isExportFilterApplied ? (
+                          <span>Filter belum diterapkan</span>
+                        ) : (
+                          <>
+                            <span className="font-bold text-ink">
+                              {filteredExportRecords.length}
+                            </span>{' '}
+                            siap ekspor
+                          </>
+                        )}
+                      </p>
+                      {hasActiveExportFilters && (
+                        <button
+                          type="button"
+                          onClick={handleResetExportFilters}
+                          aria-label="Reset Filter"
+                          title="Reset Filter"
+                          className="w-7 h-7 rounded-full border border-line-strong bg-subtle hover:bg-hover text-ink-muted hover:text-accent-text active:scale-[0.95] inline-flex items-center justify-center shrink-0 transition-all"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
                       )}
-                    </tbody>
-                  </table>
+                    </div>
+
+                    {(!isExportFilterApplied || loadingExport) && (
+                      <button
+                        type="button"
+                        disabled={loadingExport || exportingXlsx}
+                        onClick={() => void handleApplyExportFilters()}
+                        data-testid="pt-export-apply-filters-btn"
+                        className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-accent hover:bg-accent-hover disabled:opacity-50 text-white text-xs font-semibold shadow-xs active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                      >
+                        {loadingExport ? 'Memuat...' : 'Terapkan Filter'}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </section>
+              </div>
+
+              {/* Export Summary Card (tanpa preview tabel) */}
+              <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-4">
+                {exportStatusMsg && (
+                  <div
+                    role="status"
+                    className={`animate-toast-enter p-3.5 rounded-2xl border shadow-xs text-xs sm:text-sm ${
+                      exportStatusMsg.ok
+                        ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                        : 'bg-[#FDF0F1] border-[#F0C2C8] text-[#9F2433] dark:bg-[#2B1519] dark:border-[#4D232A] dark:text-[#F2A6B0]'
+                    }`}
+                  >
+                    {exportStatusMsg.text}
+                  </div>
+                )}
+
+                <section className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 overflow-hidden">
+                  <div className="px-4 py-2.5 sm:py-3 border-b border-line flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-ink text-sm">
+                      Ringkasan Ekspor Excel (.xlsx)
+                    </span>
+                    <span className="font-mono text-xs text-ink-muted tabular-nums shrink-0">
+                      {loadingExport
+                        ? 'Menyinkronkan...'
+                        : !isExportFilterApplied
+                          ? 'Menunggu filter'
+                          : `${filteredExportRecords.length} baris`}
+                    </span>
+                  </div>
+
+                  {/* Summary Metrics Strip */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line bg-surface">
+                    <div className="px-4 py-3.5">
+                      <p className="text-xs font-medium text-ink-muted">Total Pengujian</p>
+                      <p
+                        className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                          isExportFilterApplied ? 'text-ink' : 'text-ink-subtle'
+                        }`}
+                      >
+                        {isExportFilterApplied ? exportSummary.totalTests : '-'}
+                      </p>
+                    </div>
+                    <div className="px-4 py-3.5">
+                      <p className="text-xs font-medium text-ink-muted">OK (Nihil)</p>
+                      <p
+                        className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                          isExportFilterApplied
+                            ? 'text-[#115E46] dark:text-[#8CD9BC]'
+                            : 'text-ink-subtle'
+                        }`}
+                      >
+                        {isExportFilterApplied ? exportSummary.okCount : '-'}
+                      </p>
+                    </div>
+                    <div className="px-4 py-3.5">
+                      <p className="text-xs font-medium text-ink-muted">Ada Bocor</p>
+                      <p
+                        className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                          isExportFilterApplied
+                            ? 'text-[#9F2433] dark:text-[#F2A6B0]'
+                            : 'text-ink-subtle'
+                        }`}
+                      >
+                        {isExportFilterApplied ? exportSummary.leakCount : '-'}
+                      </p>
+                    </div>
+                    <div className="px-4 py-3.5">
+                      <p className="text-xs font-medium text-ink-muted">Total Turunan</p>
+                      <p
+                        className={`mt-1 font-mono text-lg sm:text-xl font-bold tabular-nums ${
+                          isExportFilterApplied ? 'text-accent-text' : 'text-ink-subtle'
+                        }`}
+                      >
+                        {isExportFilterApplied ? exportSummary.totalTurunan : '-'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Excel (.xlsx) Export Footer */}
+                  <div className="px-4 py-3 border-t border-line bg-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    {!isExportFilterApplied ? (
+                      <p className="text-xs text-ink-muted">
+                        Wajib klik <span className="font-semibold text-ink">Terapkan Filter</span> terlebih dahulu untuk mengaktifkan tombol Unduh Excel.
+                      </p>
+                    ) : filteredExportRecords.length === 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        Tidak ada data Press-Test yang sesuai filter untuk diekspor.
+                      </p>
+                    ) : (
+                      <span className="hidden sm:block" aria-hidden="true" />
+                    )}
+                    <button
+                      type="button"
+                      disabled={
+                        !isExportFilterApplied ||
+                        loadingExport ||
+                        exportingXlsx ||
+                        filteredExportRecords.length === 0
+                      }
+                      onClick={() => void handleExportExcel()}
+                      data-testid="pt-export-xlsx-btn"
+                      className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-full bg-accent hover:bg-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold shadow-md shadow-accent/25 dark:shadow-black/45 hover:shadow-lg active:scale-[0.98] inline-flex items-center justify-center gap-2 transition-all whitespace-nowrap shrink-0"
+                    >
+                      {exportingXlsx ? (
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Download className="w-4 h-4" />
+                      )}
+                      <span>
+                        {exportingXlsx ? 'Menyiapkan File...' : 'Unduh Excel (.xlsx)'}
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              </div>
             </div>
           )}
 
-          {/* TAB 3: PROFIL */}
+          {/* TAB 3: PROFIL (sama persis dengan halaman Profil Military & Stability) */}
           {activeNav === 'profile' && (
-            <div className="px-3 sm:px-5 lg:px-6 py-4 space-y-4 max-w-2xl animate-view-enter">
-              <section className="rounded-2xl border border-line bg-surface p-5 shadow-xs space-y-4">
-                <div className="flex items-center gap-3.5">
-                  <UserAvatar
-                    photoURL={currentUser.photoURL}
-                    fullName={currentUser.fullName}
-                    email={currentUser.email}
-                    size="lg"
-                  />
-                  <div className="min-w-0">
-                    <h2 className="text-base font-bold text-ink truncate">
-                      {currentUser.fullName}
-                    </h2>
-                    <p className="text-xs font-mono text-ink-muted truncate">
-                      {currentUser.email}
-                    </p>
-                    <p className="mt-1 inline-flex items-center px-2 py-0.5 rounded-lg bg-accent-soft text-accent-text text-[11px] font-bold">
-                      {formatRoleDisplayLabel(currentUser.role)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="pt-3 border-t border-line flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={syncingPhoto}
-                    onClick={() => void handleSyncPhoto()}
-                    className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-subtle hover:bg-elevated text-xs font-semibold text-ink inline-flex items-center gap-2 transition-all"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${syncingPhoto ? 'animate-spin' : ''}`}
-                    />
-                    <span>
-                      {syncingPhoto ? 'Menyinkronkan...' : 'Sinkronkan Foto Google'}
-                    </span>
-                  </button>
-                </div>
-              </section>
-
-              {/* Kelola Mesin & Varian (khusus Admin & Supervisor, komponen bersama) */}
-              <CatalogManagementSection
+            <div className="animate-view-enter">
+              <SettingsView
                 currentUser={currentUser}
                 variants={variants}
                 machines={machines}
@@ -1131,61 +1365,12 @@ export function PressTestApp({
                 machinesLoaded={machinesLoaded}
                 onRequestLoadVariants={onRequestLoadVariants}
                 onRequestLoadMachines={onRequestLoadMachines}
+                onLogout={onLogout}
+                onSwitchToSelector={canSwitchApp ? onSwitchToSelector : undefined}
+                onUserUpdated={onUserUpdated}
                 onVariantsChanged={onVariantsChanged}
                 onMachinesChanged={onMachinesChanged}
               />
-
-              {canSwitchApp && (
-                <button
-                  type="button"
-                  onClick={onSwitchToSelector}
-                  className="md:hidden w-full rounded-2xl border border-line bg-surface hover:bg-hover p-4 shadow-xs flex items-center justify-between gap-3 text-left transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-accent-soft text-accent-text inline-flex items-center justify-center">
-                      <Home className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-bold text-ink">
-                        HOME
-                      </p>
-                      <p className="text-xs text-ink-muted">
-                        Kembali ke halaman HOME
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              )}
-
-              <section className="rounded-2xl border border-line bg-surface p-4 shadow-xs">
-                {!confirmingLogout ? (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmingLogout(true)}
-                    className="w-full min-h-[44px] rounded-xl border border-[#F0C2C8] dark:border-[#4D232A] bg-[#FDF0F1] dark:bg-[#2B1519] text-[#9F2433] dark:text-[#F2A6B0] text-sm font-bold inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Keluar dari Akun</span>
-                  </button>
-                ) : (
-                  <div className="flex items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmingLogout(false)}
-                      className="min-h-[44px] px-4 rounded-xl border border-line-strong bg-surface text-sm font-semibold text-ink"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onLogout}
-                      className="min-h-[44px] flex-1 rounded-xl bg-[#BE123C] text-white text-sm font-bold"
-                    >
-                      Ya, Keluar Sekarang
-                    </button>
-                  </div>
-                )}
-              </section>
             </div>
           )}
 
@@ -1235,7 +1420,13 @@ export function PressTestApp({
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveNav(item.id)}
+              onClick={() => {
+                if (formOpen && !saving) {
+                  setFormOpen(false);
+                  setEditingRecord(null);
+                }
+                setActiveNav(item.id);
+              }}
               aria-current={active ? 'page' : undefined}
               className={`relative z-10 min-h-[54px] flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] transition-colors active:scale-[0.96] ${
                 active
@@ -1254,18 +1445,24 @@ export function PressTestApp({
         })}
       </nav>
 
-      {/* Input / Edit Bottom Sheet */}
-      <PressTestFormSheet
-        open={formOpen}
-        editingRecord={editingRecord}
-        customMachines={customMachines}
-        saving={saving}
-        onClose={() => {
-          setFormOpen(false);
-          setEditingRecord(null);
-        }}
-        onSubmit={handleSaveRecord}
-      />
+      {/* Full-Page Input / Edit Overlay (identik dengan form Military menutupi Beranda) */}
+      {formOpen && (
+        <div className="fixed inset-x-0 top-[60px] bottom-0 md:left-60 z-20 bg-canvas overflow-y-auto overscroll-contain px-0 pt-0 pb-24 md:pb-8">
+          <div className="w-full animate-view-enter">
+            <PressTestFormSheet
+              open={formOpen}
+              editingRecord={editingRecord}
+              customMachines={customMachines}
+              saving={saving}
+              onClose={() => {
+                setFormOpen(false);
+                setEditingRecord(null);
+              }}
+              onSubmit={handleSaveRecord}
+            />
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirm Sheet (2.5s Hold) */}
       <DeleteConfirmSheet

@@ -22,6 +22,7 @@ import {
   searchMachines,
 } from '../../domain/handover/machineCatalog';
 import { DeleteConfirmSheet } from './DeleteConfirmSheet';
+import { getMachineTypeMeta, MachineTypeBadgeIcon } from './MachineTypeIcon';
 
 interface CatalogManagementSectionProps {
   currentUser: UserProfile;
@@ -198,15 +199,15 @@ export function CatalogManagementSection({
       if (res.error || !res.machine) {
         setMachineMsg({
           ok: false,
-          text: res.error || 'Gagal menyimpan data mesin ke katalog.',
+          text: res.error || 'Gagal menyimpan data mesin.',
         });
         return;
       }
       setMachineMsg({
         ok: true,
         text: res.updatedExisting
-          ? `Mesin ${res.machine.name} berhasil diperbarui di katalog.`
-          : `Mesin ${res.machine.name} berhasil ditambahkan ke katalog.`,
+          ? `Mesin ${res.machine.name} berhasil diperbarui.`
+          : `Mesin ${res.machine.name} berhasil ditambahkan.`,
       });
       setMachineNameInput('');
       onMachinesChanged?.();
@@ -224,13 +225,13 @@ export function CatalogManagementSection({
       if (!res.ok) {
         setMachineMsg({
           ok: false,
-          text: res.error || 'Gagal menghapus mesin dari katalog.',
+          text: res.error || 'Gagal menghapus mesin.',
         });
         return;
       }
       setMachineMsg({
         ok: true,
-        text: `Mesin ${item.name} dihapus dari katalog.`,
+        text: `Mesin ${item.name} berhasil dihapus.`,
       });
       onMachinesChanged?.();
     } finally {
@@ -360,7 +361,7 @@ export function CatalogManagementSection({
             <div className="flex items-center gap-2 shrink-0">
               {machinesLoaded && (
                 <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  {machines.length} di katalog
+                  {machines.length} mesin
                 </span>
               )}
               <button
@@ -583,7 +584,7 @@ export function CatalogManagementSection({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Katalog Mesin"
+            aria-label="Daftar Mesin"
             data-testid="machine-catalog-modal"
             className="w-full sm:max-w-lg max-h-[85vh] bg-surface border border-line rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
@@ -659,19 +660,22 @@ export function CatalogManagementSection({
                 </p>
               ) : (
                 filteredMachines.map((item) => {
-                  const isCustom = item.source === 'firebase';
+                  const typeMeta = getMachineTypeMeta(item.name);
                   return (
                     <div
                       key={`${item.id}-${item.name}`}
                       className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-hover transition-colors"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-xs sm:text-sm font-semibold text-ink truncate">
-                          {item.name}
-                        </span>
-                        <span className="text-[11px] font-medium text-ink-subtle shrink-0">
-                          {isCustom ? 'Katalog' : 'Bawaan'}
-                        </span>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <MachineTypeBadgeIcon machineName={item.name} size="md" />
+                        <div className="min-w-0 leading-tight">
+                          <span className="block font-mono text-xs sm:text-sm font-semibold text-ink truncate">
+                            {item.name}
+                          </span>
+                          <span className="block text-[11px] font-medium text-ink-muted truncate">
+                            {typeMeta.label}
+                          </span>
+                        </div>
                       </div>
 
                       <button
@@ -682,7 +686,7 @@ export function CatalogManagementSection({
                           setPendingDeleteMachine(item);
                         }}
                         aria-label={`Hapus mesin ${item.name}`}
-                        title={`Hapus mesin ${item.name} dari katalog`}
+                        title={`Hapus mesin ${item.name}`}
                         className="w-8 h-8 rounded-lg border border-line bg-subtle hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] text-ink-subtle hover:text-[#9F2433] dark:hover:text-[#F2A6B0] disabled:opacity-50 inline-flex items-center justify-center shrink-0 transition-colors active:scale-95"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -706,8 +710,8 @@ export function CatalogManagementSection({
               Yakin ingin menghapus mesin{' '}
               <span className="font-mono font-semibold text-ink">
                 {pendingDeleteMachine.name}
-              </span>{' '}
-              dari katalog?
+              </span>
+              ?
             </>
           ) : null
         }
