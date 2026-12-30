@@ -286,7 +286,7 @@ export function AppSelectorView({
               <p className="text-xs sm:text-sm text-ink-muted leading-snug">
                 {allowPt
                   ? 'Uji tekan, deteksi bocor & ekspor harian'
-                  : 'Akses belum diizinkan untuk akun ini'}
+                  : 'Aplikasi ini sedang dalam tahap pengembangan'}
               </p>
             </div>
             {allowPt ? (
@@ -338,15 +338,15 @@ export function AppSelectorView({
               >
                 BACKUP DATA
               </h2>
-              <p className="text-xs sm:text-sm text-ink-muted leading-snug">
-                {!allowBackup
-                  ? 'Akses belum diizinkan untuk akun ini'
-                  : canOpenBackup
+              {allowBackup && (
+                <p className="text-xs sm:text-sm text-ink-muted leading-snug">
+                  {canOpenBackup
                     ? currentUser.role === 'admin'
                       ? 'Unduh arsip ZIP offline atau backup ke Google Drive Admin'
                       : 'Unduh arsip ZIP offline Excel 1 bulan + foto ke PC'
                     : `Terkunci hingga tutup ${unlockEval.monthEndDateLabel} (${unlockEval.unlockDateLabel}) · Khusus Admin sebelum waktunya`}
-              </p>
+                </p>
+              )}
             </div>
             {canOpenBackup ? (
               <ChevronRight
@@ -392,21 +392,17 @@ export function AppSelectorView({
               >
                 ADMIN
               </h2>
-              <p className="text-xs sm:text-sm text-ink-muted leading-snug">
-                {isAdmin ? (
-                  <>
-                    Persetujuan akun, peran &amp; akses aplikasi
-                    {pendingCount > 0 && (
-                      <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
-                        {' '}
-                        · {pendingCount} menunggu
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  'Khusus akun Admin'
-                )}
-              </p>
+              {isAdmin && (
+                <p className="text-xs sm:text-sm text-ink-muted leading-snug">
+                  Persetujuan akun, peran &amp; akses aplikasi
+                  {pendingCount > 0 && (
+                    <span className="font-semibold text-[#8A5311] dark:text-[#F0C67F] tabular-nums">
+                      {' '}
+                      · {pendingCount} menunggu
+                    </span>
+                  )}
+                </p>
+              )}
             </div>
             {isAdmin ? (
               <ChevronRight

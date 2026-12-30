@@ -192,6 +192,7 @@ function clearLastActiveApp(): void {
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
   const [initializing, setInitializing] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [authReady, setAuthReady] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -629,6 +630,25 @@ export default function App() {
     };
   }, [showToast]);
 
+  const resetNavigationToBeranda = useCallback(() => {
+    const initial = createHistoryEntry('dashboard', 0, { scrollY: 0 });
+    pendingScrollRestoreRef.current = null;
+    historyInitializedRef.current = false;
+    historySeqRef.current = 0;
+    currentHistoryEntryRef.current = initial;
+    inAppStackRef.current = [initial];
+    try {
+      window.history.replaceState(initial, '');
+    } catch {
+      // Abaikan jika browser membatasi replaceState
+    }
+    setSelectedReport(null);
+    setEditingReport(null);
+    setFormPreset(null);
+    setActiveNav('dashboard');
+    setDocumentScrollPosition(0);
+  }, []);
+
   const handleSwitchToSelector = useCallback(() => {
     if (switchingTimerRef.current !== null) {
       window.clearTimeout(switchingTimerRef.current);
@@ -637,6 +657,7 @@ export default function App() {
     setSelectorAdminOpen(false);
     setSelectorBackupOpen(false);
     setBackupTargetMonth(null);
+    resetNavigationToBeranda();
     saveLastActiveApp('selector');
     setActiveApp('selector');
     setSwitchingApp('selector');
@@ -644,7 +665,7 @@ export default function App() {
       switchingTimerRef.current = null;
       setSwitchingApp(null);
     }, 500);
-  }, []);
+  }, [resetNavigationToBeranda]);
 
   const handleSelectAppWithTransition = useCallback(
     (app: Exclude<ActiveApp, 'selector'>) => {
@@ -657,9 +678,7 @@ export default function App() {
       setSelectorAdminOpen(false);
       setSelectorBackupOpen(false);
       setBackupTargetMonth(null);
-      if (app === 'ms') {
-        setActiveNav('dashboard');
-      }
+      resetNavigationToBeranda();
       saveLastActiveApp(app);
       setActiveApp(app);
       setSwitchingApp(app);
@@ -668,7 +687,7 @@ export default function App() {
         setSwitchingApp(null);
       }, 550);
     },
-    [currentUser]
+    [currentUser, resetNavigationToBeranda]
   );
 
   useEffect(() => {
@@ -1215,46 +1234,48 @@ export default function App() {
   }
 
   async function handleLogout() {
-    await signOutFirebase();
-    clearCachedUserProfile();
-    invalidateMachinesCache();
-    invalidateProductVariantsCache();
-    clearAllPersistentCaches(getBrowserLocalStorage());
-    if (switchingTimerRef.current !== null) {
-      window.clearTimeout(switchingTimerRef.current);
-      switchingTimerRef.current = null;
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await Promise.all([
+        signOutFirebase(),
+        new Promise<void>((resolve) => window.setTimeout(resolve, 450)),
+      ]);
+      clearCachedUserProfile();
+      invalidateMachinesCache();
+      invalidateProductVariantsCache();
+      clearAllPersistentCaches(getBrowserLocalStorage());
+      if (switchingTimerRef.current !== null) {
+        window.clearTimeout(switchingTimerRef.current);
+        switchingTimerRef.current = null;
+      }
+      setSwitchingApp(null);
+      setSelectorAdminOpen(false);
+      setSelectorBackupOpen(false);
+      setBackupTargetMonth(null);
+      setCurrentUser(null);
+      clearLastActiveApp();
+      setActiveApp('selector');
+      setPendingMsReports([]);
+      setDashboardWindowReports([]);
+      setActiveCaseReports([]);
+      setHistoryReports([]);
+      historyCacheRef.current.clear();
+      setHistoryCursor(null);
+      setHistoryHasMore(false);
+      setExportSnapshot(null);
+      setExportAppliedWindow(null);
+      setExportStatusMsg(null);
+      variantsLoadedRef.current = false;
+      setVariantsLoaded(false);
+      setMasterVariants([]);
+      machinesLoadedRef.current = false;
+      setMachinesLoaded(false);
+      setCustomMachines([]);
+      resetNavigationToBeranda();
+    } finally {
+      setLoggingOut(false);
     }
-    setSwitchingApp(null);
-    setSelectorAdminOpen(false);
-    setSelectorBackupOpen(false);
-    setBackupTargetMonth(null);
-    setCurrentUser(null);
-    clearLastActiveApp();
-    setActiveApp('selector');
-    setPendingMsReports([]);
-    setDashboardWindowReports([]);
-    setActiveCaseReports([]);
-    setHistoryReports([]);
-    historyCacheRef.current.clear();
-    setHistoryCursor(null);
-    setHistoryHasMore(false);
-    setExportSnapshot(null);
-    setExportAppliedWindow(null);
-    setExportStatusMsg(null);
-    variantsLoadedRef.current = false;
-    setVariantsLoaded(false);
-    setMasterVariants([]);
-    machinesLoadedRef.current = false;
-    setMachinesLoaded(false);
-    setCustomMachines([]);
-    setEditingReport(null);
-    setSelectedReport(null);
-    historyInitializedRef.current = false;
-    historySeqRef.current = 0;
-    const initial = createHistoryEntry('dashboard', 0, { scrollY: 0 });
-    currentHistoryEntryRef.current = initial;
-    inAppStackRef.current = [initial];
-    setActiveNav('dashboard');
   }
 
   async function handleLoadMoreHistory() {
@@ -1820,6 +1841,15 @@ export default function App() {
     setEditingReport(null);
     setFormPreset(null);
     setActiveNav('input');
+  }
+
+  if (loggingOut) {
+    return (
+      <AppLoadingScreen
+        variant="portal"
+        message="Keluar dari akun..."
+      />
+    );
   }
 
   if (initializing) {
