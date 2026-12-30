@@ -350,6 +350,8 @@ export default function App() {
     } else if (activeApp === 'selector' && !canSwitchApps) {
       const next = resolveRestoredActiveApp(currentUser, 'selector');
       if (next !== 'selector') {
+        setSelectorAdminOpen(false);
+        setSelectorBackupOpen(false);
         saveLastActiveApp(next);
         setActiveApp(next);
       }
@@ -2127,7 +2129,7 @@ export default function App() {
       return (
         <div className="min-h-screen bg-canvas text-ink flex flex-col">
           <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
-            <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <div className="w-full max-w-5xl mx-auto flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"

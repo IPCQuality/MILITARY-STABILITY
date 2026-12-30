@@ -4,6 +4,7 @@ import {
   areAllowedAppsEqual,
   buildPressTestDocId,
   buildPressTestFirestorePayload,
+  canAccessBackup,
   canAccessMilitaryStability,
   canAccessPressTest,
   canEditOrDeletePressTest,
@@ -134,7 +135,7 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran unt
   );
 });
 
-test('pengaturan Lewati HOME (directApp) mengarahkan akun langsung ke Military & Stability atau Press-Test bila diizinkan', () => {
+test('pengaturan Lewati HOME (directApp) mengunci akun ke 1 aplikasi tujuan dan menyembunyikan tombol HOME', () => {
   assert.equal(normalizeDirectApp('ms'), 'ms');
   assert.equal(normalizeDirectApp('press-test'), 'press-test');
   assert.equal(normalizeDirectApp('backup'), undefined);
@@ -143,14 +144,19 @@ test('pengaturan Lewati HOME (directApp) mengarahkan akun langsung ke Military &
   const directMsUser = {
     role: 'pengawas' as const,
     approvalStatus: 'approved' as const,
-    allowedApps: ['ms' as const, 'press-test' as const],
+    allowedApps: ['ms' as const, 'press-test' as const, 'backup' as const],
     directApp: 'ms' as const,
   };
   assert.equal(getConfiguredDirectApp(directMsUser), 'ms');
+  assert.deepEqual(getConfiguredAllowedApps(directMsUser), ['ms']);
+  assert.equal(canAccessMilitaryStability(directMsUser), true);
+  assert.equal(canAccessPressTest(directMsUser), false);
+  assert.equal(canAccessBackup(directMsUser), false);
+  assert.equal(canUseAppSelector(directMsUser), false);
   assert.equal(getDefaultActiveApp(directMsUser), 'ms');
   assert.equal(resolveRestoredActiveApp(directMsUser, null), 'ms');
   assert.equal(resolveRestoredActiveApp(directMsUser, 'selector'), 'ms');
-  assert.equal(resolveRestoredActiveApp(directMsUser, 'press-test'), 'press-test');
+  assert.equal(resolveRestoredActiveApp(directMsUser, 'press-test'), 'ms');
 
   const directPtAdmin = {
     role: 'admin' as const,
@@ -158,9 +164,15 @@ test('pengaturan Lewati HOME (directApp) mengarahkan akun langsung ke Military &
     directApp: 'press-test' as const,
   };
   assert.equal(getConfiguredDirectApp(directPtAdmin), 'press-test');
+  assert.deepEqual(getConfiguredAllowedApps(directPtAdmin), ['press-test']);
+  assert.equal(canAccessMilitaryStability(directPtAdmin), false);
+  assert.equal(canAccessPressTest(directPtAdmin), true);
+  assert.equal(canAccessBackup(directPtAdmin), false);
+  assert.equal(canUseAppSelector(directPtAdmin), false);
   assert.equal(getDefaultActiveApp(directPtAdmin), 'press-test');
   assert.equal(resolveRestoredActiveApp(directPtAdmin, null), 'press-test');
   assert.equal(resolveRestoredActiveApp(directPtAdmin, 'selector'), 'press-test');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'ms'), 'press-test');
 
   // Bila akses app target dicabut, Lewati HOME diabaikan dan kembali ke HOME (selector)
   const revokedTarget = {
@@ -170,6 +182,7 @@ test('pengaturan Lewati HOME (directApp) mengarahkan akun langsung ke Military &
     directApp: 'press-test' as const,
   };
   assert.equal(getConfiguredDirectApp(revokedTarget), undefined);
+  assert.equal(canUseAppSelector(revokedTarget), true);
   assert.equal(getDefaultActiveApp(revokedTarget), 'selector');
   assert.equal(resolveRestoredActiveApp(revokedTarget, 'press-test'), 'selector');
 });

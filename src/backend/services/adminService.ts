@@ -234,9 +234,10 @@ export async function updateUserApprovalByAdmin(
     ? 'admin'
     : normalizeUserRole(updates.role ?? 'pengawas');
   const nextCanEditAll = nextRole === 'admin' || nextRole === 'supervisor';
-  const nextAllowedApps: AppId[] = isTargetPrimaryAdmin || nextRole === 'admin'
-    ? ['ms', 'press-test', 'backup']
-    : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
+  const baseAllowedApps: AppId[] =
+    isTargetPrimaryAdmin || nextRole === 'admin'
+      ? ['ms', 'press-test', 'backup']
+      : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
 
   const requestedDirectApp =
     updates.directApp === undefined
@@ -245,9 +246,14 @@ export async function updateUserApprovalByAdmin(
         ? undefined
         : normalizeDirectApp(updates.directApp);
   const nextDirectApp: DirectAppTarget | undefined =
-    requestedDirectApp && nextAllowedApps.includes(requestedDirectApp)
+    requestedDirectApp &&
+    (isTargetPrimaryAdmin || nextRole === 'admin' || baseAllowedApps.includes(requestedDirectApp))
       ? requestedDirectApp
       : undefined;
+  const nextAllowedApps: AppId[] =
+    !isTargetPrimaryAdmin && nextRole !== 'admin' && nextDirectApp
+      ? [nextDirectApp]
+      : baseAllowedApps;
 
   const userPath = `users/${trimmedId}`;
   const userRef = doc(db, 'users', trimmedId);

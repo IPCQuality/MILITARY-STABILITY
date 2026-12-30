@@ -49,40 +49,46 @@ export function areAllowedAppsEqual(
 }
 
 export function getConfiguredAllowedApps(
-  user: Pick<UserProfile, 'role' | 'allowedApps'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'allowedApps' | 'directApp'> | null | undefined
 ): AppId[] {
   if (!user) return [];
-  if (user.role === 'admin') return ['ms', 'press-test', 'backup'];
-  const normalized = normalizeAllowedApps(user.allowedApps);
-  if (normalized !== undefined) return normalized;
-  return getRoleDefaultAllowedApps(user.role);
+  const baseApps: AppId[] =
+    user.role === 'admin'
+      ? ['ms', 'press-test', 'backup']
+      : normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
+  const directTarget = normalizeDirectApp(user.directApp);
+  if (directTarget && baseApps.includes(directTarget)) {
+    return [directTarget];
+  }
+  return baseApps;
 }
 
 export function canAccessMilitaryStability(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
   return getConfiguredAllowedApps(user).includes('ms');
 }
 
 export function canAccessPressTest(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
   return getConfiguredAllowedApps(user).includes('press-test');
 }
 
 export function canAccessBackup(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
   return getConfiguredAllowedApps(user).includes('backup');
 }
 
 export function canUseAppSelector(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'> | null | undefined
 ): boolean {
-  return Boolean(user && user.approvalStatus === 'approved');
+  if (!user || user.approvalStatus !== 'approved') return false;
+  return getConfiguredDirectApp(user) === undefined;
 }
 
 export const LAST_ACTIVE_APP_STORAGE_KEY = 'portal_last_active_app_v1';
@@ -100,9 +106,12 @@ export function getConfiguredDirectApp(
 ): DirectAppTarget | undefined {
   if (!user || user.approvalStatus !== 'approved') return undefined;
   const target = normalizeDirectApp(user.directApp);
-  if (target === 'ms' && canAccessMilitaryStability(user)) return 'ms';
-  if (target === 'press-test' && canAccessPressTest(user)) return 'press-test';
-  return undefined;
+  if (!target) return undefined;
+  const baseApps: AppId[] =
+    user.role === 'admin'
+      ? ['ms', 'press-test', 'backup']
+      : normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
+  return baseApps.includes(target) ? target : undefined;
 }
 
 export function getDefaultActiveApp(
@@ -122,9 +131,11 @@ export function resolveRestoredActiveApp(
   savedApp: string | null | undefined
 ): ActiveApp {
   if (!user || user.approvalStatus !== 'approved') return 'selector';
+  const directTarget = getConfiguredDirectApp(user);
+  if (directTarget) return directTarget;
   if (savedApp === 'ms' && canAccessMilitaryStability(user)) return 'ms';
   if (savedApp === 'press-test' && canAccessPressTest(user)) return 'press-test';
-  return getConfiguredDirectApp(user) ?? 'selector';
+  return 'selector';
 }
 
 export function formatRoleDisplayLabel(role: UserRole): string {
