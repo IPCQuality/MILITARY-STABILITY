@@ -163,16 +163,16 @@ test('pengaturan Lewati HOME (directApp) mengunci akun ke 1 aplikasi tujuan dan 
     approvalStatus: 'approved' as const,
     directApp: 'press-test' as const,
   };
-  assert.equal(getConfiguredDirectApp(directPtAdmin), 'press-test');
-  assert.deepEqual(getConfiguredAllowedApps(directPtAdmin), ['press-test']);
-  assert.equal(canAccessMilitaryStability(directPtAdmin), false);
+  assert.equal(getConfiguredDirectApp(directPtAdmin), undefined);
+  assert.deepEqual(getConfiguredAllowedApps(directPtAdmin), ['ms', 'press-test', 'backup']);
+  assert.equal(canAccessMilitaryStability(directPtAdmin), true);
   assert.equal(canAccessPressTest(directPtAdmin), true);
-  assert.equal(canAccessBackup(directPtAdmin), false);
-  assert.equal(canUseAppSelector(directPtAdmin), false);
-  assert.equal(getDefaultActiveApp(directPtAdmin), 'press-test');
-  assert.equal(resolveRestoredActiveApp(directPtAdmin, null), 'press-test');
-  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'selector'), 'press-test');
-  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'ms'), 'press-test');
+  assert.equal(canAccessBackup(directPtAdmin), true);
+  assert.equal(canUseAppSelector(directPtAdmin), true);
+  assert.equal(getDefaultActiveApp(directPtAdmin), 'selector');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, null), 'selector');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'selector'), 'selector');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'ms'), 'ms');
 
   // Bila akses app target dicabut, Lewati HOME diabaikan dan kembali ke HOME (selector)
   const revokedTarget = {

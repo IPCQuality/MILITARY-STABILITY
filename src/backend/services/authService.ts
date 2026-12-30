@@ -153,10 +153,12 @@ export async function ensureFirebaseUserProfile(
       typeof snapData.approvalStatus === 'string' ? snapData.approvalStatus : undefined,
       isPrimaryAdmin
     );
-    const storedAllowedApps = isPrimaryAdmin
-      ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
-      : normalizeAllowedApps(snapData.allowedApps);
-    const storedDirectApp = normalizeDirectApp(snapData.directApp);
+    const storedAllowedApps =
+      isPrimaryAdmin || effectiveRole === 'admin'
+        ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
+        : normalizeAllowedApps(snapData.allowedApps);
+    const storedDirectApp =
+      effectiveRole === 'admin' ? undefined : normalizeDirectApp(snapData.directApp);
     const storedPhotoUrl = normalizePhotoUrl(snapData.photoURL);
     const effectivePhotoUrl =
       authPhotoUrl ?? storedPhotoUrl ?? normalizePhotoUrl(cachedLocalProfile?.photoURL) ?? null;

@@ -169,7 +169,7 @@ export function AdminView({
 
   const filteredApprovedUsers = useMemo(() => {
     const q = accessSearch.trim().toLowerCase();
-    return approvedUsers.filter((u) => {
+    const filtered = approvedUsers.filter((u) => {
       if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
       if (!q) return true;
       return (
@@ -177,6 +177,15 @@ export function AdminView({
         u.email.toLowerCase().includes(q) ||
         formatRoleLabel(u.role).toLowerCase().includes(q)
       );
+    });
+    return [...filtered].sort((a, b) => {
+      const aPrimary = a.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ? 0 : 1;
+      const bPrimary = b.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ? 0 : 1;
+      const aAdmin = a.role === 'admin' || aPrimary === 0 ? 0 : 1;
+      const bAdmin = b.role === 'admin' || bPrimary === 0 ? 0 : 1;
+      if (aAdmin !== bAdmin) return aAdmin - bAdmin;
+      if (aPrimary !== bPrimary) return aPrimary - bPrimary;
+      return 0;
     });
   }, [approvedUsers, accessSearch, roleFilter]);
 
@@ -187,13 +196,10 @@ export function AdminView({
           user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
           user.id === currentUser.id ||
           user.role === 'admin';
-        const selectedRole: UserRole = isLockedAdmin
-          ? 'admin'
-          : roleDrafts[user.id] ?? user.role;
+        if (isLockedAdmin) return null;
+        const selectedRole: UserRole = roleDrafts[user.id] ?? user.role;
         const savedApps = getConfiguredAllowedApps(user);
-        const rawApps = isLockedAdmin
-          ? [...APP_IDS]
-          : appDrafts[user.id] ?? savedApps;
+        const rawApps = appDrafts[user.id] ?? savedApps;
         const savedDirectApp = sanitizeDirectAppForAllowed(
           user.directApp,
           APP_IDS
@@ -204,16 +210,12 @@ export function AdminView({
           rawDraftDirectApp,
           APP_IDS
         );
-        const selectedApps: AppId[] = isLockedAdmin
-          ? selectedDirectApp
-            ? [selectedDirectApp]
-            : [...APP_IDS]
-          : selectedDirectApp
-            ? [selectedDirectApp]
-            : rawApps;
+        const selectedApps: AppId[] = selectedDirectApp
+          ? [selectedDirectApp]
+          : rawApps;
         const isDirty =
           selectedRole !== user.role ||
-          (!isLockedAdmin && !areAllowedAppsEqual(selectedApps, savedApps)) ||
+          !areAllowedAppsEqual(selectedApps, savedApps) ||
           selectedDirectApp !== savedDirectApp;
         if (!isDirty) return null;
         return { user, selectedRole, selectedApps, selectedDirectApp };
@@ -323,8 +325,7 @@ export function AdminView({
   function handleToggleSkipHome(
     user: AdminManagedUser,
     currentDirectApp: DirectAppTarget | null,
-    allowedApps: readonly AppId[],
-    isLockedAdmin: boolean
+    allowedApps: readonly AppId[]
   ) {
     if (currentDirectApp) {
       setDirectAppDrafts((prev) => ({
@@ -338,29 +339,24 @@ export function AdminView({
       ...prev,
       [user.id]: nextTarget,
     }));
-    if (!isLockedAdmin) {
-      setAppDrafts((prev) => ({
-        ...prev,
-        [user.id]: [nextTarget],
-      }));
-    }
+    setAppDrafts((prev) => ({
+      ...prev,
+      [user.id]: [nextTarget],
+    }));
   }
 
   function handleSelectDirectApp(
     user: AdminManagedUser,
-    target: DirectAppTarget,
-    isLockedAdmin: boolean
+    target: DirectAppTarget
   ) {
     setDirectAppDrafts((prev) => ({
       ...prev,
       [user.id]: target,
     }));
-    if (!isLockedAdmin) {
-      setAppDrafts((prev) => ({
-        ...prev,
-        [user.id]: [target],
-      }));
-    }
+    setAppDrafts((prev) => ({
+      ...prev,
+      [user.id]: [target],
+    }));
   }
 
   function syncLocalCurrentUserIfNeeded(
@@ -588,7 +584,6 @@ export function AdminView({
 
   function renderAccessAndHomePanels(params: {
     user: AdminManagedUser;
-    isLockedAdmin: boolean;
     selectedRole: UserRole;
     selectedApps: AppId[];
     selectedDirectApp: DirectAppTarget | null;
@@ -598,7 +593,6 @@ export function AdminView({
   }) {
     const {
       user,
-      isLockedAdmin,
       selectedRole,
       selectedApps,
       selectedDirectApp,
@@ -609,9 +603,7 @@ export function AdminView({
     const isMenuLockedBySkipHome = Boolean(selectedDirectApp);
     const displayedApps: AppId[] = isMenuLockedBySkipHome
       ? [selectedDirectApp as AppId]
-      : isLockedAdmin
-        ? [...APP_IDS]
-        : selectedApps;
+      : selectedApps;
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
@@ -626,10 +618,6 @@ export function AdminView({
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text">
                 <Lock className="w-3 h-3 shrink-0" />
                 <span>Terkunci 1 aplikasi</span>
-              </span>
-            ) : isLockedAdmin ? (
-              <span className="text-[11px] font-semibold text-accent-text">
-                Semua akses terbuka
               </span>
             ) : !matchesDefaultApps ? (
               <button
@@ -646,7 +634,7 @@ export function AdminView({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {APP_OPTIONS.map((opt) => {
               const allowed = displayedApps.includes(opt.id);
-              const disabled = isSaving || isLockedAdmin || isMenuLockedBySkipHome;
+              const disabled = isSaving || isMenuLockedBySkipHome;
               return (
                 <button
                   key={opt.id}
@@ -701,8 +689,7 @@ export function AdminView({
                 handleToggleSkipHome(
                   user,
                   selectedDirectApp,
-                  selectedApps,
-                  isLockedAdmin
+                  selectedApps
                 )
               }
               className="inline-flex items-center gap-2 text-xs font-semibold text-ink disabled:opacity-50"
@@ -747,7 +734,7 @@ export function AdminView({
                     aria-pressed={active}
                     data-testid={`admin-direct-app-${user.id}-${opt.id}`}
                     onClick={() =>
-                      handleSelectDirectApp(user, opt.id, isLockedAdmin)
+                      handleSelectDirectApp(user, opt.id)
                     }
                     className={`h-full px-2 rounded-md text-[11px] font-semibold transition-colors truncate disabled:opacity-50 ${
                       active
@@ -1025,7 +1012,6 @@ export function AdminView({
 
                     {renderAccessAndHomePanels({
                       user,
-                      isLockedAdmin: false,
                       selectedRole,
                       selectedApps,
                       selectedDirectApp,
@@ -1170,13 +1156,45 @@ export function AdminView({
                   user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
                   user.id === currentUser.id ||
                   user.role === 'admin';
-                const selectedRole: UserRole = isLockedAdmin
-                  ? 'admin'
-                  : roleDrafts[user.id] ?? user.role;
+
+                if (isLockedAdmin) {
+                  return (
+                    <div
+                      key={user.id}
+                      data-testid={`admin-row-${user.id}`}
+                      className="p-4 sm:p-5 bg-accent-soft/20 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar
+                          photoURL={user.photoURL}
+                          fullName={user.fullName}
+                          email={user.email}
+                          size="sm"
+                        />
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <p className="text-sm font-semibold text-ink truncate">
+                            {user.fullName}
+                          </p>
+                          <p className="text-xs text-ink-muted truncate">
+                            <span className="font-mono">{user.email}</span>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-medium text-ink/80">
+                              {formatRoleLabel(user.role)}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <span className="self-start sm:self-auto h-8 px-3 rounded-lg bg-accent-soft border border-accent-border text-xs font-semibold text-accent-text inline-flex items-center shrink-0">
+                        Admin · Akses Penuh
+                      </span>
+                    </div>
+                  );
+                }
+
+                const selectedRole: UserRole = roleDrafts[user.id] ?? user.role;
                 const savedApps = getConfiguredAllowedApps(user);
-                const rawApps: AppId[] = isLockedAdmin
-                  ? [...APP_IDS]
-                  : appDrafts[user.id] ?? savedApps;
+                const rawApps: AppId[] = appDrafts[user.id] ?? savedApps;
                 const savedDirectApp = sanitizeDirectAppForAllowed(
                   user.directApp,
                   APP_IDS
@@ -1189,13 +1207,9 @@ export function AdminView({
                   rawDraftDirectApp,
                   APP_IDS
                 );
-                const selectedApps: AppId[] = isLockedAdmin
-                  ? selectedDirectApp
-                    ? [selectedDirectApp]
-                    : [...APP_IDS]
-                  : selectedDirectApp
-                    ? [selectedDirectApp]
-                    : rawApps;
+                const selectedApps: AppId[] = selectedDirectApp
+                  ? [selectedDirectApp]
+                  : rawApps;
                 const defaultAppsForRole = getRoleDefaultAllowedApps(selectedRole);
                 const matchesDefaultApps = areAllowedAppsEqual(
                   selectedApps,
@@ -1204,14 +1218,14 @@ export function AdminView({
 
                 const isSaving = savingUserId === user.id || savingAll;
                 const roleChanged = selectedRole !== user.role;
-                const appsChanged =
-                  !isLockedAdmin && !areAllowedAppsEqual(selectedApps, savedApps);
+                const appsChanged = !areAllowedAppsEqual(selectedApps, savedApps);
                 const directAppChanged = selectedDirectApp !== savedDirectApp;
                 const hasPendingUpdates = roleChanged || appsChanged || directAppChanged;
 
                 return (
                   <div
                     key={user.id}
+                    data-testid={`admin-row-${user.id}`}
                     className={`p-4 sm:p-5 space-y-3.5 transition-colors ${
                       hasPendingUpdates
                         ? 'bg-[#FDF5E6]/45 dark:bg-[#271F12]/40'
@@ -1247,88 +1261,59 @@ export function AdminView({
                         </div>
                       </div>
 
-                      {isLockedAdmin ? (
-                        <div className="flex flex-wrap items-center gap-2 shrink-0">
-                          <span className="h-8 px-2.5 rounded-lg bg-accent-soft border border-accent-border text-xs font-semibold text-accent-text inline-flex items-center">
-                            Admin Utama
-                          </span>
-                          {hasPendingUpdates && (
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() =>
-                                void handleUpdateApproval(
-                                  user,
-                                  'approved',
-                                  'admin',
-                                  selectedApps,
-                                  selectedDirectApp
-                                )
-                              }
-                              aria-label={`Simpan pengaturan untuk ${user.fullName}`}
-                              className="h-9 px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
-                            >
-                              <Save className="w-3.5 h-3.5 shrink-0" />
-                              <span>Simpan</span>
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full md:w-auto">
-                          <select
-                            aria-label={`Ubah peran untuk ${user.fullName}`}
-                            value={selectedRole}
-                            disabled={isSaving}
-                            onChange={(e) =>
-                              handleRoleChange(user, e.target.value as UserRole)
-                            }
-                            className="h-9 min-w-[140px] flex-1 md:flex-initial px-3 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-                          >
-                            <option value="tamu">Tamu</option>
-                            <option value="operator">Operator</option>
-                            <option value="pengawas">Pengawas</option>
-                            <option value="supervisor">Supervisor</option>
-                          </select>
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 w-full md:w-auto">
+                        <select
+                          aria-label={`Ubah peran untuk ${user.fullName}`}
+                          value={selectedRole}
+                          disabled={isSaving}
+                          onChange={(e) =>
+                            handleRoleChange(user, e.target.value as UserRole)
+                          }
+                          className="h-9 min-w-[140px] flex-1 md:flex-initial px-3 text-xs font-medium border border-line-strong rounded-lg bg-input text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                        >
+                          <option value="tamu">Tamu</option>
+                          <option value="operator">Operator</option>
+                          <option value="pengawas">Pengawas</option>
+                          <option value="supervisor">Supervisor</option>
+                        </select>
 
-                          {hasPendingUpdates && (
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() =>
-                                void handleUpdateApproval(
-                                  user,
-                                  'approved',
-                                  selectedRole,
-                                  selectedApps,
-                                  selectedDirectApp
-                                )
-                              }
-                              aria-label={`Simpan pengaturan untuk ${user.fullName}`}
-                              className="h-9 px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
-                            >
-                              <Save className="w-3.5 h-3.5 shrink-0" />
-                              <span>Simpan</span>
-                            </button>
-                          )}
-
+                        {hasPendingUpdates && (
                           <button
                             type="button"
                             disabled={isSaving}
-                            onClick={() => setDeactivateTarget(user)}
-                            aria-label={`Nonaktifkan akun ${user.fullName}`}
-                            title="Nonaktifkan akun"
-                            data-testid={`admin-deactivate-${user.id}`}
-                            className="h-9 w-9 rounded-lg border border-line-strong bg-subtle hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] hover:border-[#F0C2C8] dark:hover:border-[#4D232A] disabled:opacity-50 text-ink-muted hover:text-[#9F2433] dark:hover:text-[#F2A6B0] active:scale-[0.97] inline-flex items-center justify-center transition-colors shrink-0"
+                            onClick={() =>
+                              void handleUpdateApproval(
+                                user,
+                                'approved',
+                                selectedRole,
+                                selectedApps,
+                                selectedDirectApp
+                              )
+                            }
+                            aria-label={`Simpan pengaturan untuk ${user.fullName}`}
+                            className="h-9 px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
                           >
-                            <X className="w-4 h-4" />
+                            <Save className="w-3.5 h-3.5 shrink-0" />
+                            <span>Simpan</span>
                           </button>
-                        </div>
-                      )}
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isSaving}
+                          onClick={() => setDeactivateTarget(user)}
+                          aria-label={`Nonaktifkan akun ${user.fullName}`}
+                          title="Nonaktifkan akun"
+                          data-testid={`admin-deactivate-${user.id}`}
+                          className="h-9 w-9 rounded-lg border border-line-strong bg-subtle hover:bg-[#FDF0F1] dark:hover:bg-[#2B1519] hover:border-[#F0C2C8] dark:hover:border-[#4D232A] disabled:opacity-50 text-ink-muted hover:text-[#9F2433] dark:hover:text-[#F2A6B0] active:scale-[0.97] inline-flex items-center justify-center transition-colors shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
                     {renderAccessAndHomePanels({
                       user,
-                      isLockedAdmin,
                       selectedRole,
                       selectedApps,
                       selectedDirectApp,
@@ -1337,7 +1322,7 @@ export function AdminView({
                       mode: 'access',
                     })}
 
-                    {!isLockedAdmin && roleChanged && !selectedDirectApp && (
+                    {roleChanged && !selectedDirectApp && (
                       <p className="text-[11px] text-[#8A5311] dark:text-[#F0C67F]">
                         Peran diubah — akses aplikasi tetap dipertahankan, klik &ldquo;Reset default {formatRoleLabel(selectedRole)}&rdquo; bila ingin mengikuti bawaan peran.
                       </p>

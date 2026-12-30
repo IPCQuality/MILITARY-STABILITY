@@ -52,10 +52,11 @@ export function getConfiguredAllowedApps(
   user: Pick<UserProfile, 'role' | 'allowedApps' | 'directApp'> | null | undefined
 ): AppId[] {
   if (!user) return [];
+  if (user.role === 'admin') {
+    return ['ms', 'press-test', 'backup'];
+  }
   const baseApps: AppId[] =
-    user.role === 'admin'
-      ? ['ms', 'press-test', 'backup']
-      : normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
+    normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
   const directTarget = normalizeDirectApp(user.directApp);
   if (directTarget && baseApps.includes(directTarget)) {
     return [directTarget];
@@ -104,13 +105,13 @@ export function getConfiguredDirectApp(
     | null
     | undefined
 ): DirectAppTarget | undefined {
-  if (!user || user.approvalStatus !== 'approved') return undefined;
+  if (!user || user.approvalStatus !== 'approved' || user.role === 'admin') {
+    return undefined;
+  }
   const target = normalizeDirectApp(user.directApp);
   if (!target) return undefined;
   const baseApps: AppId[] =
-    user.role === 'admin'
-      ? ['ms', 'press-test', 'backup']
-      : normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
+    normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
   return baseApps.includes(target) ? target : undefined;
 }
 

@@ -59,10 +59,12 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
     const role = isPrimaryAdmin
       ? 'admin'
       : normalizeUserRole(String(data.role ?? 'pengawas'));
-    const normalizedAllowedApps = isPrimaryAdmin
-      ? (['ms', 'press-test', 'backup'] as AppId[])
-      : normalizeAllowedApps(data.allowedApps);
-    const normalizedDirectApp = normalizeDirectApp(data.directApp);
+    const normalizedAllowedApps =
+      role === 'admin'
+        ? (['ms', 'press-test', 'backup'] as AppId[])
+        : normalizeAllowedApps(data.allowedApps);
+    const normalizedDirectApp =
+      role === 'admin' ? undefined : normalizeDirectApp(data.directApp);
     return {
       id: d.id,
       email,
@@ -90,6 +92,9 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
   mapped.sort((a, b) => {
     const rankDiff = statusRank[a.approvalStatus] - statusRank[b.approvalStatus];
     if (rankDiff !== 0) return rankDiff;
+    const aIsAdmin = a.role === 'admin' ? 0 : 1;
+    const bIsAdmin = b.role === 'admin' ? 0 : 1;
+    if (aIsAdmin !== bIsAdmin) return aIsAdmin - bIsAdmin;
     return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
   });
   return mapped;

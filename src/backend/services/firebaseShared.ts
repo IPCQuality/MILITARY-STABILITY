@@ -155,13 +155,18 @@ export function readCachedUserProfile(
       ? decoded.profile
       : decoded;
     if (parsed && parsed.id === uid && typeof parsed.email === 'string') {
-      const normalizedAllowedApps = normalizeAllowedApps(parsed.allowedApps);
-      const normalizedDirectApp = normalizeDirectApp(parsed.directApp);
+      const normalizedRole = normalizeUserRole(parsed.role);
+      const normalizedAllowedApps =
+        normalizedRole === 'admin'
+          ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
+          : normalizeAllowedApps(parsed.allowedApps);
+      const normalizedDirectApp =
+        normalizedRole === 'admin' ? undefined : normalizeDirectApp(parsed.directApp);
       return {
         id: parsed.id,
         email: parsed.email,
         fullName: String(parsed.fullName || 'Pengawas'),
-        role: normalizeUserRole(parsed.role),
+        role: normalizedRole,
         canEditAll: Boolean(parsed.canEditAll),
         approvalStatus: normalizeApprovalStatus(parsed.approvalStatus),
         ...(normalizedAllowedApps !== undefined ? { allowedApps: normalizedAllowedApps } : {}),
