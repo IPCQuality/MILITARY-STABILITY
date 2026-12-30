@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   getCountFromServer,
   getDocs,
@@ -11,7 +12,13 @@ import {
   type QuerySnapshot,
   type DocumentData,
 } from 'firebase/firestore';
-import type { AppId, ApprovalStatus, UserProfile, UserRole } from '../../shared/types/handover';
+import type {
+  AppId,
+  ApprovalStatus,
+  DirectAppTarget,
+  UserProfile,
+  UserRole,
+} from '../../shared/types/handover';
 import {
   getBrowserLocalStorage,
   readAdminPendingCountCache,
@@ -22,6 +29,7 @@ import {
 import {
   getRoleDefaultAllowedApps,
   normalizeAllowedApps,
+  normalizeDirectApp,
 } from '../../domain/pressTest/pressTestLogic';
 import { db } from '../config/firebase';
 import {
@@ -54,6 +62,7 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
     const normalizedAllowedApps = isPrimaryAdmin
       ? (['ms', 'press-test', 'backup'] as AppId[])
       : normalizeAllowedApps(data.allowedApps);
+    const normalizedDirectApp = normalizeDirectApp(data.directApp);
     return {
       id: d.id,
       email,
@@ -66,6 +75,7 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
         isPrimaryAdmin
       ),
       ...(normalizedAllowedApps !== undefined ? { allowedApps: normalizedAllowedApps } : {}),
+      ...(normalizedDirectApp ? { directApp: normalizedDirectApp } : {}),
       photoURL: normalizePhotoUrl(data.photoURL),
       createdAt: toIsoString(data.createdAt),
       updatedAt: toIsoString(data.updatedAt),
@@ -180,7 +190,12 @@ export function subscribeUsersForAdmin(
 
 export async function updateUserApprovalByAdmin(
   targetUserId: string,
-  updates: { approvalStatus: ApprovalStatus; role?: UserRole; allowedApps?: AppId[] },
+  updates: {
+    approvalStatus: ApprovalStatus;
+    role?: UserRole;
+    allowedApps?: AppId[];
+    directApp?: DirectAppTarget | null;
+  },
   adminUser: UserProfile
 ): Promise<{ ok: boolean; error?: string }> {
   if (adminUser.role !== 'admin' || adminUser.approvalStatus !== 'approved') {
@@ -222,6 +237,18 @@ export async function updateUserApprovalByAdmin(
   const nextAllowedApps: AppId[] = isTargetPrimaryAdmin || nextRole === 'admin'
     ? ['ms', 'press-test', 'backup']
     : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
+
+  const requestedDirectApp =
+    updates.directApp === undefined
+      ? targetCached?.directApp
+      : updates.directApp === null
+        ? undefined
+        : normalizeDirectApp(updates.directApp);
+  const nextDirectApp: DirectAppTarget | undefined =
+    requestedDirectApp && nextAllowedApps.includes(requestedDirectApp)
+      ? requestedDirectApp
+      : undefined;
+
   const userPath = `users/${trimmedId}`;
   const userRef = doc(db, 'users', trimmedId);
 
@@ -231,24 +258,26 @@ export async function updateUserApprovalByAdmin(
       role: nextRole,
       canEditAll: nextCanEditAll,
       allowedApps: nextAllowedApps,
+      directApp: nextDirectApp ?? deleteField(),
       updatedAt: serverTimestamp(),
     });
 
     const cachedUsers = readAdminUsersCache(storage, { allowExpired: true });
     if (cachedUsers) {
       const nowIso = new Date().toISOString();
-      const nextUsers = cachedUsers.map((u) =>
-        u.id === trimmedId
-          ? {
-              ...u,
-              approvalStatus: updates.approvalStatus,
-              role: nextRole,
-              canEditAll: nextCanEditAll,
-              allowedApps: nextAllowedApps,
-              updatedAt: nowIso,
-            }
-          : u
-      );
+      const nextUsers = cachedUsers.map((u) => {
+        if (u.id !== trimmedId) return u;
+        const { directApp: _prevDirectApp, ...rest } = u;
+        return {
+          ...rest,
+          approvalStatus: updates.approvalStatus,
+          role: nextRole,
+          canEditAll: nextCanEditAll,
+          allowedApps: nextAllowedApps,
+          ...(nextDirectApp ? { directApp: nextDirectApp } : {}),
+          updatedAt: nowIso,
+        };
+      });
       writeAdminUsersCache(storage, nextUsers);
       const pendingCount = nextUsers.filter((u) => u.approvalStatus === 'pending').length;
       writeAdminPendingCountCache(storage, pendingCount);

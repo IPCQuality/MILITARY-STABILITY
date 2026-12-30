@@ -286,7 +286,7 @@ export function AppSelectorView({
               <p className="text-xs sm:text-sm text-ink-muted leading-snug">
                 {allowPt
                   ? 'Uji tekan, deteksi bocor & ekspor harian'
-                  : 'Aplikasi ini sedang dalam tahap pengembangan'}
+                  : 'Aplikasi ini sedang dalam perbaikan'}
               </p>
             </div>
             {allowPt ? (

@@ -88,6 +88,7 @@ import {
   getDefaultActiveApp,
   LAST_ACTIVE_APP_STORAGE_KEY,
   normalizeAllowedApps,
+  normalizeDirectApp,
   resolveRestoredActiveApp,
 } from '../domain/pressTest/pressTestLogic';
 import { mergeReportsWithPending } from '../domain/offline/offlineQueue';
@@ -823,13 +824,19 @@ export default function App() {
           nextRole === 'admin' ||
           nextRole === 'supervisor';
         const nextAllowedApps = isPrimaryAdmin
-          ? (['ms', 'press-test'] as UserProfile['allowedApps'])
+          ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
           : normalizeAllowedApps(data.allowedApps);
+        const nextDirectApp = normalizeDirectApp(data.directApp);
         const nextName = String(data.fullName || currentUser.fullName);
 
         if (nextApproval === 'approved' && currentUser.approvalStatus !== 'approved') {
           const restoredApp = resolveRestoredActiveApp(
-            { role: nextRole, approvalStatus: nextApproval, allowedApps: nextAllowedApps },
+            {
+              role: nextRole,
+              approvalStatus: nextApproval,
+              allowedApps: nextAllowedApps,
+              directApp: nextDirectApp,
+            },
             readLastActiveApp()
           );
           saveLastActiveApp(restoredApp);
@@ -851,17 +858,20 @@ export default function App() {
             prev.canEditAll === nextCanEditAll &&
             prev.fullName === nextName &&
             prev.photoURL === nextPhoto &&
-            prevAppsKey === nextAppsKey
+            prevAppsKey === nextAppsKey &&
+            prev.directApp === nextDirectApp
           ) {
             return prev;
           }
+          const { directApp: _prevDirect, ...restPrev } = prev;
           return {
-            ...prev,
+            ...restPrev,
             fullName: nextName,
             role: nextRole,
             canEditAll: nextCanEditAll,
             approvalStatus: nextApproval,
             ...(nextAllowedApps !== undefined ? { allowedApps: nextAllowedApps } : {}),
+            ...(nextDirectApp ? { directApp: nextDirectApp } : {}),
             photoURL: nextPhoto,
           };
         });
@@ -2165,6 +2175,7 @@ export default function App() {
             <AdminView
               currentUser={currentUser}
               refreshNonce={viewRefreshNonce}
+              onCurrentUserUpdated={setCurrentUser}
             />
           </main>
 

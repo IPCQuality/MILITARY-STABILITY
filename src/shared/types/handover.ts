@@ -152,6 +152,9 @@ export type UserRole = (typeof USER_ROLES)[number];
 export const APP_IDS = ['ms', 'press-test', 'backup'] as const;
 export type AppId = (typeof APP_IDS)[number];
 
+export const DIRECT_APP_TARGETS = ['ms', 'press-test'] as const;
+export type DirectAppTarget = (typeof DIRECT_APP_TARGETS)[number];
+
 export type ActiveApp = 'selector' | 'ms' | 'press-test';
 
 export const APPROVAL_STATUSES = ['pending', 'approved', 'rejected'] as const;
@@ -177,6 +180,7 @@ export interface UserProfile {
   canEditAll: boolean;
   approvalStatus: ApprovalStatus;
   allowedApps?: AppId[];
+  directApp?: DirectAppTarget;
   photoURL?: string | null;
 }
 

@@ -11,6 +11,7 @@ export {
   normalizeUserRole,
   OperationType,
   PRIMARY_ADMIN_EMAIL,
+  saveCachedUserProfile,
   testFirestoreConnection,
   WORKSPACE_ID,
   type FirestoreErrorInfo,

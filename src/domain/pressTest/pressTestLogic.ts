@@ -3,6 +3,7 @@ import {
   SHIFTS,
   type ActiveApp,
   type AppId,
+  type DirectAppTarget,
   type UserProfile,
   type UserRole,
 } from '../../shared/types/handover';
@@ -86,20 +87,44 @@ export function canUseAppSelector(
 
 export const LAST_ACTIVE_APP_STORAGE_KEY = 'portal_last_active_app_v1';
 
+export function normalizeDirectApp(raw: unknown): DirectAppTarget | undefined {
+  if (raw === 'ms' || raw === 'press-test') return raw;
+  return undefined;
+}
+
+export function getConfiguredDirectApp(
+  user:
+    | Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'>
+    | null
+    | undefined
+): DirectAppTarget | undefined {
+  if (!user || user.approvalStatus !== 'approved') return undefined;
+  const target = normalizeDirectApp(user.directApp);
+  if (target === 'ms' && canAccessMilitaryStability(user)) return 'ms';
+  if (target === 'press-test' && canAccessPressTest(user)) return 'press-test';
+  return undefined;
+}
+
 export function getDefaultActiveApp(
-  _user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined
+  user:
+    | Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'>
+    | null
+    | undefined
 ): ActiveApp {
-  return 'selector';
+  return getConfiguredDirectApp(user) ?? 'selector';
 }
 
 export function resolveRestoredActiveApp(
-  user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps'> | null | undefined,
+  user:
+    | Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'>
+    | null
+    | undefined,
   savedApp: string | null | undefined
 ): ActiveApp {
   if (!user || user.approvalStatus !== 'approved') return 'selector';
   if (savedApp === 'ms' && canAccessMilitaryStability(user)) return 'ms';
   if (savedApp === 'press-test' && canAccessPressTest(user)) return 'press-test';
-  return 'selector';
+  return getConfiguredDirectApp(user) ?? 'selector';
 }
 
 export function formatRoleDisplayLabel(role: UserRole): string {

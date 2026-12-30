@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   Clock,
   Lock,
@@ -14,12 +15,14 @@ import {
   APP_IDS,
   type AppId,
   type ApprovalStatus,
+  type DirectAppTarget,
   type UserProfile,
   type UserRole,
 } from '../../shared/types/handover';
 import {
   loadUsersForAdminFirebase,
   PRIMARY_ADMIN_EMAIL,
+  saveCachedUserProfile,
   updateUserApprovalByAdmin,
   type AdminManagedUser,
 } from '../../backend/services';
@@ -35,6 +38,7 @@ import { UserAvatar } from '../ui/UserAvatar';
 interface AdminViewProps {
   currentUser: UserProfile;
   refreshNonce?: number;
+  onCurrentUserUpdated?: (user: UserProfile) => void;
 }
 
 const APP_OPTIONS: { id: AppId; label: string }[] = [
@@ -42,6 +46,28 @@ const APP_OPTIONS: { id: AppId; label: string }[] = [
   { id: 'press-test', label: 'Press-Test' },
   { id: 'backup', label: 'Backup Data' },
 ];
+
+const DIRECT_APP_OPTIONS: { id: DirectAppTarget; label: string }[] = [
+  { id: 'ms', label: 'Military & Stability' },
+  { id: 'press-test', label: 'Press-Test' },
+];
+
+function sanitizeDirectAppForAllowed(
+  directApp: DirectAppTarget | null | undefined,
+  allowedApps: readonly AppId[]
+): DirectAppTarget | null {
+  if (directApp === 'ms' && allowedApps.includes('ms')) return 'ms';
+  if (directApp === 'press-test' && allowedApps.includes('press-test')) {
+    return 'press-test';
+  }
+  return null;
+}
+
+function pickDefaultDirectApp(allowedApps: readonly AppId[]): DirectAppTarget | null {
+  if (allowedApps.includes('ms')) return 'ms';
+  if (allowedApps.includes('press-test')) return 'press-test';
+  return null;
+}
 
 function formatRoleLabel(role: UserRole): string {
   if (role === 'admin') return 'Admin';
@@ -54,6 +80,7 @@ function formatRoleLabel(role: UserRole): string {
 export function AdminView({
   currentUser,
   refreshNonce = 0,
+  onCurrentUserUpdated,
 }: AdminViewProps) {
   const isAdmin = currentUser.role === 'admin';
 
@@ -69,6 +96,9 @@ export function AdminView({
 
   const [roleDrafts, setRoleDrafts] = useState<Record<string, UserRole>>({});
   const [appDrafts, setAppDrafts] = useState<Record<string, AppId[]>>({});
+  const [directAppDrafts, setDirectAppDrafts] = useState<
+    Record<string, DirectAppTarget | null>
+  >({});
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [savingAll, setSavingAll] = useState(false);
 
@@ -153,28 +183,46 @@ export function AdminView({
 
   const dirtyApprovedUsers = useMemo(() => {
     return approvedUsers
-      .filter((user) => {
-        const isPrimaryAdmin =
-          user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
-          user.id === currentUser.id;
-        if (isPrimaryAdmin) return false;
-        const selectedRole: UserRole =
-          roleDrafts[user.id] ?? (user.role === 'admin' ? 'pengawas' : user.role);
-        const savedApps = getConfiguredAllowedApps(user);
-        const selectedApps = appDrafts[user.id] ?? savedApps;
-        return (
-          selectedRole !== user.role ||
-          !areAllowedAppsEqual(selectedApps, savedApps)
-        );
-      })
       .map((user) => {
-        const selectedRole: UserRole =
-          roleDrafts[user.id] ?? (user.role === 'admin' ? 'pengawas' : user.role);
+        const isLockedAdmin =
+          user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
+          user.id === currentUser.id ||
+          user.role === 'admin';
+        const selectedRole: UserRole = isLockedAdmin
+          ? 'admin'
+          : roleDrafts[user.id] ?? user.role;
         const savedApps = getConfiguredAllowedApps(user);
-        const selectedApps = appDrafts[user.id] ?? savedApps;
-        return { user, selectedRole, selectedApps };
-      });
-  }, [approvedUsers, currentUser.id, roleDrafts, appDrafts]);
+        const selectedApps = isLockedAdmin
+          ? savedApps
+          : appDrafts[user.id] ?? savedApps;
+        const savedDirectApp = sanitizeDirectAppForAllowed(
+          user.directApp,
+          savedApps
+        );
+        const rawDraftDirectApp =
+          user.id in directAppDrafts ? directAppDrafts[user.id] : savedDirectApp;
+        const selectedDirectApp = sanitizeDirectAppForAllowed(
+          rawDraftDirectApp,
+          selectedApps
+        );
+        const isDirty =
+          selectedRole !== user.role ||
+          !areAllowedAppsEqual(selectedApps, savedApps) ||
+          selectedDirectApp !== savedDirectApp;
+        if (!isDirty) return null;
+        return { user, selectedRole, selectedApps, selectedDirectApp };
+      })
+      .filter(
+        (
+          item
+        ): item is {
+          user: AdminManagedUser;
+          selectedRole: UserRole;
+          selectedApps: AppId[];
+          selectedDirectApp: DirectAppTarget | null;
+        } => item !== null
+      );
+  }, [approvedUsers, currentUser.id, roleDrafts, appDrafts, directAppDrafts]);
 
   useEffect(() => {
     if (dirtyApprovedUsers.length === 0) return;
@@ -189,6 +237,7 @@ export function AdminView({
   function clearAllDrafts() {
     setRoleDrafts({});
     setAppDrafts({});
+    setDirectAppDrafts({});
   }
 
   function requestTabSwitch(nextTab: 'approval' | 'access') {
@@ -220,10 +269,22 @@ export function AdminView({
     user: AdminManagedUser,
     role: UserRole
   ) {
+    const defaultApps = getRoleDefaultAllowedApps(role);
     setAppDrafts((prev) => ({
       ...prev,
-      [user.id]: getRoleDefaultAllowedApps(role),
+      [user.id]: defaultApps,
     }));
+    const currentApps = appDrafts[user.id] ?? getConfiguredAllowedApps(user);
+    const existingDirect =
+      user.id in directAppDrafts
+        ? directAppDrafts[user.id]
+        : sanitizeDirectAppForAllowed(user.directApp, currentApps);
+    if (existingDirect && !defaultApps.includes(existingDirect)) {
+      setDirectAppDrafts((prev) => ({
+        ...prev,
+        [user.id]: pickDefaultDirectApp(defaultApps),
+      }));
+    }
   }
 
   function handleToggleAppAccess(
@@ -240,6 +301,68 @@ export function AdminView({
       ...prev,
       [user.id]: nextList,
     }));
+
+    const existingDirect =
+      user.id in directAppDrafts
+        ? directAppDrafts[user.id]
+        : sanitizeDirectAppForAllowed(user.directApp, currentSelection);
+    if (existingDirect && !nextList.includes(existingDirect)) {
+      setDirectAppDrafts((prev) => ({
+        ...prev,
+        [user.id]: pickDefaultDirectApp(nextList),
+      }));
+    }
+  }
+
+  function handleToggleSkipHome(
+    user: AdminManagedUser,
+    currentDirectApp: DirectAppTarget | null,
+    allowedApps: readonly AppId[]
+  ) {
+    if (currentDirectApp) {
+      setDirectAppDrafts((prev) => ({
+        ...prev,
+        [user.id]: null,
+      }));
+      return;
+    }
+    const nextTarget = pickDefaultDirectApp(allowedApps);
+    if (!nextTarget) return;
+    setDirectAppDrafts((prev) => ({
+      ...prev,
+      [user.id]: nextTarget,
+    }));
+  }
+
+  function handleSelectDirectApp(
+    user: AdminManagedUser,
+    target: DirectAppTarget,
+    allowedApps: readonly AppId[]
+  ) {
+    if (!allowedApps.includes(target)) return;
+    setDirectAppDrafts((prev) => ({
+      ...prev,
+      [user.id]: target,
+    }));
+  }
+
+  function syncLocalCurrentUserIfNeeded(
+    updatedUserId: string,
+    nextRole: UserRole,
+    nextApps: AppId[],
+    nextDirectApp: DirectAppTarget | null
+  ) {
+    if (updatedUserId !== currentUser.id) return;
+    const { directApp: _prevDirect, ...rest } = currentUser;
+    const nextProfile: UserProfile = {
+      ...rest,
+      role: nextRole,
+      canEditAll: nextRole === 'admin' || nextRole === 'supervisor',
+      allowedApps: nextApps,
+      ...(nextDirectApp ? { directApp: nextDirectApp } : {}),
+    };
+    saveCachedUserProfile(nextProfile);
+    onCurrentUserUpdated?.(nextProfile);
   }
 
   async function handleSaveAllDirtyUsers(): Promise<boolean> {
@@ -256,6 +379,7 @@ export function AdminView({
             approvalStatus: 'approved',
             role: item.selectedRole,
             allowedApps: item.selectedApps,
+            directApp: item.selectedDirectApp,
           },
           currentUser
         );
@@ -266,20 +390,27 @@ export function AdminView({
         }
         savedCount += 1;
         setManagedUsers((prev) =>
-          prev.map((u) =>
-            u.id === item.user.id
-              ? {
-                  ...u,
-                  approvalStatus: 'approved',
-                  role: item.selectedRole,
-                  canEditAll:
-                    item.selectedRole === 'admin' ||
-                    item.selectedRole === 'supervisor',
-                  allowedApps: item.selectedApps,
-                  updatedAt: new Date().toISOString(),
-                }
-              : u
-          )
+          prev.map((u) => {
+            if (u.id !== item.user.id) return u;
+            const { directApp: _prevDirect, ...rest } = u;
+            return {
+              ...rest,
+              approvalStatus: 'approved',
+              role: item.selectedRole,
+              canEditAll:
+                item.selectedRole === 'admin' ||
+                item.selectedRole === 'supervisor',
+              allowedApps: item.selectedApps,
+              ...(item.selectedDirectApp ? { directApp: item.selectedDirectApp } : {}),
+              updatedAt: new Date().toISOString(),
+            };
+          })
+        );
+        syncLocalCurrentUserIfNeeded(
+          item.user.id,
+          item.selectedRole,
+          item.selectedApps,
+          item.selectedDirectApp
         );
         setRoleDrafts((prev) => {
           if (!(item.user.id in prev)) return prev;
@@ -288,6 +419,12 @@ export function AdminView({
           return copy;
         });
         setAppDrafts((prev) => {
+          if (!(item.user.id in prev)) return prev;
+          const copy = { ...prev };
+          delete copy[item.user.id];
+          return copy;
+        });
+        setDirectAppDrafts((prev) => {
           if (!(item.user.id in prev)) return prev;
           const copy = { ...prev };
           delete copy[item.user.id];
@@ -315,20 +452,35 @@ export function AdminView({
     target: AdminManagedUser,
     nextStatus: ApprovalStatus,
     overrideRole?: UserRole,
-    overrideApps?: AppId[]
+    overrideApps?: AppId[],
+    overrideDirectApp?: DirectAppTarget | null
   ) {
     setActionMsg(null);
     setSavingUserId(target.id);
-    const chosenRole =
-      overrideRole ??
-      roleDrafts[target.id] ??
-      (target.role === 'admin' ? 'pengawas' : target.role);
-    const chosenApps =
-      overrideApps ??
-      appDrafts[target.id] ??
-      (nextStatus === 'approved' && target.approvalStatus !== 'approved'
-        ? getRoleDefaultAllowedApps(chosenRole)
-        : getConfiguredAllowedApps(target));
+    const isLockedAdmin =
+      target.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
+      target.id === currentUser.id ||
+      target.role === 'admin';
+    const chosenRole = isLockedAdmin
+      ? 'admin'
+      : overrideRole ?? roleDrafts[target.id] ?? target.role;
+    const chosenApps = isLockedAdmin
+      ? getConfiguredAllowedApps(target)
+      : overrideApps ??
+        appDrafts[target.id] ??
+        (nextStatus === 'approved' && target.approvalStatus !== 'approved'
+          ? getRoleDefaultAllowedApps(chosenRole)
+          : getConfiguredAllowedApps(target));
+    const rawChosenDirectApp =
+      overrideDirectApp !== undefined
+        ? overrideDirectApp
+        : target.id in directAppDrafts
+          ? directAppDrafts[target.id]
+          : target.directApp ?? null;
+    const chosenDirectApp = sanitizeDirectAppForAllowed(
+      rawChosenDirectApp,
+      chosenApps
+    );
 
     try {
       const res = await updateUserApprovalByAdmin(
@@ -337,6 +489,7 @@ export function AdminView({
           approvalStatus: nextStatus,
           role: chosenRole,
           allowedApps: chosenApps,
+          directApp: chosenDirectApp,
         },
         currentUser
       );
@@ -349,19 +502,28 @@ export function AdminView({
       }
 
       setManagedUsers((prev) =>
-        prev.map((u) =>
-          u.id === target.id
-            ? {
-                ...u,
-                approvalStatus: nextStatus,
-                role: chosenRole,
-                canEditAll: chosenRole === 'admin' || chosenRole === 'supervisor',
-                allowedApps: chosenApps,
-                updatedAt: new Date().toISOString(),
-              }
-            : u
-        )
+        prev.map((u) => {
+          if (u.id !== target.id) return u;
+          const { directApp: _prevDirect, ...rest } = u;
+          return {
+            ...rest,
+            approvalStatus: nextStatus,
+            role: chosenRole,
+            canEditAll: chosenRole === 'admin' || chosenRole === 'supervisor',
+            allowedApps: chosenApps,
+            ...(chosenDirectApp ? { directApp: chosenDirectApp } : {}),
+            updatedAt: new Date().toISOString(),
+          };
+        })
       );
+      if (nextStatus === 'approved') {
+        syncLocalCurrentUserIfNeeded(
+          target.id,
+          chosenRole,
+          chosenApps,
+          chosenDirectApp
+        );
+      }
       setRoleDrafts((prev) => {
         if (!(target.id in prev)) return prev;
         const copy = { ...prev };
@@ -369,6 +531,12 @@ export function AdminView({
         return copy;
       });
       setAppDrafts((prev) => {
+        if (!(target.id in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[target.id];
+        return copy;
+      });
+      setDirectAppDrafts((prev) => {
         if (!(target.id in prev)) return prev;
         const copy = { ...prev };
         delete copy[target.id];
@@ -552,6 +720,16 @@ export function AdminView({
                 const defaultAppsForRole = getRoleDefaultAllowedApps(selectedRole);
                 const selectedApps: AppId[] =
                   appDrafts[user.id] ?? defaultAppsForRole;
+                const rawDraftDirectApp =
+                  user.id in directAppDrafts
+                    ? directAppDrafts[user.id]
+                    : user.directApp ?? null;
+                const selectedDirectApp = sanitizeDirectAppForAllowed(
+                  rawDraftDirectApp,
+                  selectedApps
+                );
+                const hasDirectAppChoices =
+                  selectedApps.includes('ms') || selectedApps.includes('press-test');
                 const matchesDefaultApps = areAllowedAppsEqual(
                   selectedApps,
                   defaultAppsForRole
@@ -609,7 +787,8 @@ export function AdminView({
                               user,
                               'approved',
                               selectedRole,
-                              selectedApps
+                              selectedApps,
+                              selectedDirectApp
                             )
                           }
                           aria-label={`Setujui akun ${user.fullName}`}
@@ -628,7 +807,8 @@ export function AdminView({
                                 user,
                                 'rejected',
                                 selectedRole,
-                                selectedApps
+                                selectedApps,
+                                selectedDirectApp
                               )
                             }
                             aria-label={`Tolak akun ${user.fullName}`}
@@ -641,46 +821,101 @@ export function AdminView({
                       </div>
                     </div>
 
-                    <div className="pl-11 flex flex-wrap items-center gap-2">
-                      {APP_OPTIONS.map((opt) => {
-                        const allowed = selectedApps.includes(opt.id);
-                        return (
+                    <div className="pl-11 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {APP_OPTIONS.map((opt) => {
+                          const allowed = selectedApps.includes(opt.id);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={isSaving}
+                              aria-pressed={allowed}
+                              aria-label={`Akses awal ${opt.label} untuk ${user.fullName}`}
+                              onClick={() =>
+                                handleToggleAppAccess(user, selectedApps, opt.id)
+                              }
+                              className={`h-[32px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
+                                allowed
+                                  ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
+                                  : 'bg-subtle border-line text-ink-muted hover:text-ink'
+                              }`}
+                            >
+                              {allowed ? (
+                                <Check className="w-3.5 h-3.5 shrink-0" />
+                              ) : (
+                                <Lock className="w-3 h-3 shrink-0 text-ink-subtle" />
+                              )}
+                              <span>{opt.label}</span>
+                            </button>
+                          );
+                        })}
+                        {!matchesDefaultApps && (
                           <button
-                            key={opt.id}
                             type="button"
                             disabled={isSaving}
-                            aria-pressed={allowed}
-                            aria-label={`Akses awal ${opt.label} untuk ${user.fullName}`}
                             onClick={() =>
-                              handleToggleAppAccess(user, selectedApps, opt.id)
+                              handleApplyDefaultAppsForRole(user, selectedRole)
                             }
-                            className={`h-[32px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 ${
-                              allowed
-                                ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
-                                : 'bg-subtle border-line text-ink-muted hover:text-ink'
-                            }`}
+                            className="text-[11px] font-semibold text-accent-text hover:underline underline-offset-2 ml-1"
                           >
-                            {allowed ? (
-                              <Check className="w-3.5 h-3.5 shrink-0" />
-                            ) : (
-                              <Lock className="w-3 h-3 shrink-0 text-ink-subtle" />
-                            )}
-                            <span>{opt.label}</span>
+                            Gunakan default {formatRoleLabel(selectedRole)}
                           </button>
-                        );
-                      })}
-                      {!matchesDefaultApps && (
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          disabled={isSaving}
+                          disabled={isSaving || !hasDirectAppChoices}
+                          aria-pressed={Boolean(selectedDirectApp)}
+                          aria-label={`Lewati HOME untuk ${user.fullName}`}
+                          data-testid={`admin-skip-home-${user.id}`}
                           onClick={() =>
-                            handleApplyDefaultAppsForRole(user, selectedRole)
+                            handleToggleSkipHome(user, selectedDirectApp, selectedApps)
                           }
-                          className="text-[11px] font-semibold text-accent-text hover:underline underline-offset-2 ml-1"
+                          className={`h-[32px] px-2.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 ${
+                            selectedDirectApp
+                              ? 'bg-accent-soft border-accent-border text-accent-text'
+                              : 'bg-subtle border-line text-ink-muted hover:text-ink'
+                          }`}
                         >
-                          Gunakan default {formatRoleLabel(selectedRole)}
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                          <span>Lewati HOME</span>
                         </button>
-                      )}
+
+                        {selectedDirectApp && (
+                          <div
+                            role="group"
+                            aria-label={`Tujuan langsung untuk ${user.fullName}`}
+                            className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-subtle border border-line"
+                          >
+                            {DIRECT_APP_OPTIONS.map((opt) => {
+                              const appAllowed = selectedApps.includes(opt.id);
+                              const active = selectedDirectApp === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={isSaving || !appAllowed}
+                                  aria-pressed={active}
+                                  data-testid={`admin-direct-app-${user.id}-${opt.id}`}
+                                  onClick={() =>
+                                    handleSelectDirectApp(user, opt.id, selectedApps)
+                                  }
+                                  className={`h-[26px] px-2.5 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                                    active
+                                      ? 'bg-accent text-white shadow-xs'
+                                      : 'text-ink-muted hover:text-ink'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );
@@ -815,14 +1050,31 @@ export function AdminView({
           ) : (
             <div className="divide-y divide-line">
               {filteredApprovedUsers.map((user) => {
-                const isPrimaryAdmin =
+                const isLockedAdmin =
                   user.email.trim().toLowerCase() === PRIMARY_ADMIN_EMAIL ||
-                  user.id === currentUser.id;
-                const selectedRole: UserRole =
-                  roleDrafts[user.id] ??
-                  (user.role === 'admin' ? 'pengawas' : user.role);
+                  user.id === currentUser.id ||
+                  user.role === 'admin';
+                const selectedRole: UserRole = isLockedAdmin
+                  ? 'admin'
+                  : roleDrafts[user.id] ?? user.role;
                 const savedApps = getConfiguredAllowedApps(user);
-                const selectedApps: AppId[] = appDrafts[user.id] ?? savedApps;
+                const selectedApps: AppId[] = isLockedAdmin
+                  ? savedApps
+                  : appDrafts[user.id] ?? savedApps;
+                const savedDirectApp = sanitizeDirectAppForAllowed(
+                  user.directApp,
+                  savedApps
+                );
+                const rawDraftDirectApp =
+                  user.id in directAppDrafts
+                    ? directAppDrafts[user.id]
+                    : savedDirectApp;
+                const selectedDirectApp = sanitizeDirectAppForAllowed(
+                  rawDraftDirectApp,
+                  selectedApps
+                );
+                const hasDirectAppChoices =
+                  selectedApps.includes('ms') || selectedApps.includes('press-test');
                 const defaultAppsForRole = getRoleDefaultAllowedApps(selectedRole);
                 const matchesDefaultApps = areAllowedAppsEqual(
                   selectedApps,
@@ -832,7 +1084,8 @@ export function AdminView({
                 const isSaving = savingUserId === user.id || savingAll;
                 const roleChanged = selectedRole !== user.role;
                 const appsChanged = !areAllowedAppsEqual(selectedApps, savedApps);
-                const hasPendingUpdates = roleChanged || appsChanged;
+                const directAppChanged = selectedDirectApp !== savedDirectApp;
+                const hasPendingUpdates = roleChanged || appsChanged || directAppChanged;
 
                 return (
                   <div
@@ -865,10 +1118,32 @@ export function AdminView({
                         </div>
                       </div>
 
-                      {isPrimaryAdmin ? (
-                        <span className="text-xs font-semibold text-accent-text shrink-0 sm:text-right pl-11 sm:pl-0">
-                          Admin Utama · Semua Akses Terbuka
-                        </span>
+                      {isLockedAdmin ? (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 sm:pl-0">
+                          <span className="text-xs font-semibold text-accent-text sm:text-right">
+                            Admin · Semua Akses Terbuka
+                          </span>
+                          {hasPendingUpdates && (
+                            <button
+                              type="button"
+                              disabled={isSaving}
+                              onClick={() =>
+                                void handleUpdateApproval(
+                                  user,
+                                  'approved',
+                                  'admin',
+                                  selectedApps,
+                                  selectedDirectApp
+                                )
+                              }
+                              aria-label={`Simpan pengaturan untuk ${user.fullName}`}
+                              className="h-[36px] px-3 rounded-lg bg-accent hover:bg-accent-hover disabled:opacity-50 text-white active:scale-[0.97] inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors shrink-0"
+                            >
+                              <Save className="w-3.5 h-3.5 shrink-0" />
+                              <span>Simpan</span>
+                            </button>
+                          )}
+                        </div>
                       ) : (
                         <div className="flex flex-wrap items-center gap-2 shrink-0 pl-11 sm:pl-0">
                           <select
@@ -895,7 +1170,8 @@ export function AdminView({
                                   user,
                                   'approved',
                                   selectedRole,
-                                  selectedApps
+                                  selectedApps,
+                                  selectedDirectApp
                                 )
                               }
                               aria-label={`Simpan pengaturan untuk ${user.fullName}`}
@@ -921,8 +1197,8 @@ export function AdminView({
                       )}
                     </div>
 
-                    {!isPrimaryAdmin && (
-                      <div className="pl-11 space-y-1.5">
+                    <div className="pl-11 space-y-2">
+                      {!isLockedAdmin && (
                         <div className="flex flex-wrap items-center gap-2">
                           {APP_OPTIONS.map((opt) => {
                             const allowed = selectedApps.includes(opt.id);
@@ -964,13 +1240,67 @@ export function AdminView({
                             </button>
                           )}
                         </div>
-                        {roleChanged && (
-                          <p className="text-[11px] text-[#8A5311] dark:text-[#F0C67F]">
-                            Peran diubah — akses aplikasi tetap dipertahankan, klik &ldquo;Gunakan default {formatRoleLabel(selectedRole)}&rdquo; bila ingin mengikuti bawaan peran.
-                          </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={isSaving || !hasDirectAppChoices}
+                          aria-pressed={Boolean(selectedDirectApp)}
+                          aria-label={`Lewati HOME untuk ${user.fullName}`}
+                          data-testid={`admin-skip-home-${user.id}`}
+                          onClick={() =>
+                            handleToggleSkipHome(user, selectedDirectApp, selectedApps)
+                          }
+                          className={`h-[34px] px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors disabled:opacity-45 ${
+                            selectedDirectApp
+                              ? 'bg-accent-soft border-accent-border text-accent-text'
+                              : 'bg-subtle border-line text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                          <span>Lewati HOME</span>
+                        </button>
+
+                        {selectedDirectApp && (
+                          <div
+                            role="group"
+                            aria-label={`Tujuan langsung untuk ${user.fullName}`}
+                            className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-subtle border border-line"
+                          >
+                            {DIRECT_APP_OPTIONS.map((opt) => {
+                              const appAllowed = selectedApps.includes(opt.id);
+                              const active = selectedDirectApp === opt.id;
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  disabled={isSaving || !appAllowed}
+                                  aria-pressed={active}
+                                  data-testid={`admin-direct-app-${user.id}-${opt.id}`}
+                                  onClick={() =>
+                                    handleSelectDirectApp(user, opt.id, selectedApps)
+                                  }
+                                  className={`h-[28px] px-2.5 rounded-md text-[11px] font-semibold transition-colors disabled:opacity-40 ${
+                                    active
+                                      ? 'bg-accent text-white shadow-xs'
+                                      : 'text-ink-muted hover:text-ink'
+                                  }`}
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
-                    )}
+
+                      {!isLockedAdmin && roleChanged && (
+                        <p className="text-[11px] text-[#8A5311] dark:text-[#F0C67F]">
+                          Peran diubah — akses aplikasi tetap dipertahankan, klik &ldquo;Gunakan default {formatRoleLabel(selectedRole)}&rdquo; bila ingin mengikuti bawaan peran.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 );
               })}

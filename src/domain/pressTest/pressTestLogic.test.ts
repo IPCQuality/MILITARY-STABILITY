@@ -15,10 +15,12 @@ import {
   formatPressTestLeaksSummary,
   formatRoleDisplayLabel,
   getConfiguredAllowedApps,
+  getConfiguredDirectApp,
   getDefaultActiveApp,
   getRoleDefaultAllowedApps,
   isValidPressTestPhotoDataUrl,
   normalizeAllowedApps,
+  normalizeDirectApp,
   resolveRestoredActiveApp,
   validatePressTestInput,
 } from './pressTestLogic';
@@ -130,6 +132,46 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran unt
     getConfiguredAllowedApps({ role: 'admin', allowedApps: [] }),
     ['ms', 'press-test', 'backup']
   );
+});
+
+test('pengaturan Lewati HOME (directApp) mengarahkan akun langsung ke Military & Stability atau Press-Test bila diizinkan', () => {
+  assert.equal(normalizeDirectApp('ms'), 'ms');
+  assert.equal(normalizeDirectApp('press-test'), 'press-test');
+  assert.equal(normalizeDirectApp('backup'), undefined);
+  assert.equal(normalizeDirectApp(null), undefined);
+
+  const directMsUser = {
+    role: 'pengawas' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['ms' as const, 'press-test' as const],
+    directApp: 'ms' as const,
+  };
+  assert.equal(getConfiguredDirectApp(directMsUser), 'ms');
+  assert.equal(getDefaultActiveApp(directMsUser), 'ms');
+  assert.equal(resolveRestoredActiveApp(directMsUser, null), 'ms');
+  assert.equal(resolveRestoredActiveApp(directMsUser, 'selector'), 'ms');
+  assert.equal(resolveRestoredActiveApp(directMsUser, 'press-test'), 'press-test');
+
+  const directPtAdmin = {
+    role: 'admin' as const,
+    approvalStatus: 'approved' as const,
+    directApp: 'press-test' as const,
+  };
+  assert.equal(getConfiguredDirectApp(directPtAdmin), 'press-test');
+  assert.equal(getDefaultActiveApp(directPtAdmin), 'press-test');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, null), 'press-test');
+  assert.equal(resolveRestoredActiveApp(directPtAdmin, 'selector'), 'press-test');
+
+  // Bila akses app target dicabut, Lewati HOME diabaikan dan kembali ke HOME (selector)
+  const revokedTarget = {
+    role: 'pengawas' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['ms' as const],
+    directApp: 'press-test' as const,
+  };
+  assert.equal(getConfiguredDirectApp(revokedTarget), undefined);
+  assert.equal(getDefaultActiveApp(revokedTarget), 'selector');
+  assert.equal(resolveRestoredActiveApp(revokedTarget, 'press-test'), 'selector');
 });
 
 test('validatePressTestInput memvalidasi mode OK (Nihil), Ada Bocor, manual turunan, dan batas foto', () => {

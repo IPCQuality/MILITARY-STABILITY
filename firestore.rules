@@ -146,9 +146,13 @@ service cloud.firestore {
         && url.matches('^https://[^\\s@/?#]+([/?#][^\\s]*)?$');
     }
 
+    function isValidDirectApp(val) {
+      return val is string && val.size() >= 2 && val.size() <= 16 && val in ['ms', 'press-test'];
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'directApp', 'photoURL', 'createdAt', 'updatedAt'])
         && data.id is string && data.id == userId && isValidId(data.id)
         && isValidEmail(data.email)
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120
@@ -156,6 +160,7 @@ service cloud.firestore {
         && data.canEditAll is bool
         && data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']
         && (!('allowedApps' in data) || isValidAllowedApps(data.allowedApps))
+        && (!('directApp' in data) || isValidDirectApp(data.directApp))
         && (!('photoURL' in data) || isValidHttpsUrl(data.photoURL))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -562,6 +567,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('allowedApps' in incoming()) || isBootstrappedAdmin())
+        && (!('directApp' in incoming()) || isBootstrappedAdmin())
         && (
           (incoming().role == 'pengawas' && incoming().canEditAll == false && incoming().approvalStatus == 'pending')
           || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().canEditAll == true && incoming().approvalStatus == 'approved')
@@ -582,7 +588,7 @@ service cloud.firestore {
           || (
             isAdmin()
             && (existing().email != 'suryadi.k94@gmail.com' || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().approvalStatus == 'approved' && incoming().canEditAll == true))
-            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'photoURL', 'updatedAt'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'directApp', 'photoURL', 'updatedAt'])
           )
         );
 

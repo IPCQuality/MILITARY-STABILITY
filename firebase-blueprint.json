@@ -48,6 +48,11 @@
             "enum": ["ms", "press-test", "backup"]
           }
         },
+        "directApp": {
+          "type": "string",
+          "description": "Aplikasi tujuan langsung untuk melewati halaman HOME saat login/buka aplikasi (ms atau press-test).",
+          "enum": ["ms", "press-test"]
+        },
         "photoURL": {
           "type": "string",
           "description": "URL foto profil Google pengguna.",
