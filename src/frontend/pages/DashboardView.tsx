@@ -1,5 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ClipboardList, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ClipboardList,
+  Copy,
+  MessageCircle,
+  Plus,
+  RotateCcw,
+  Send,
+  X,
+} from 'lucide-react';
 import {
   DASHBOARD_CATEGORIES,
   type CategoryType,
@@ -16,6 +25,11 @@ import {
   groupActiveDashboardCases,
   isReadOnlyUser,
 } from '../../domain/handover/handoverLogic';
+import {
+  buildDashboardWhatsAppReport,
+  buildWhatsAppShareUrl,
+} from '../../domain/handover/whatsappReport';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { SyncStatusBadge } from '../ui/SyncStatusBadge';
 
 interface DashboardViewProps {
@@ -96,10 +110,26 @@ export function DashboardView({
   onCreatePreset,
 }: DashboardViewProps) {
   const [now, setNow] = useState(() => new Date());
+  const [waModalOpen, setWaModalOpen] = useState(false);
+  const [waNote, setWaNote] = useState('');
+  const [waCustomText, setWaCustomText] = useState<string | null>(null);
+  const [waCopied, setWaCopied] = useState(false);
+  const waTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useBodyScrollLock(waModalOpen);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
   }, []);
 
   const today = getOperationalDateString(now);
@@ -121,6 +151,59 @@ export function DashboardView({
     (sum, cat) => sum + grouped[cat].length,
     0
   );
+
+  const generatedWaText = useMemo(
+    () =>
+      waModalOpen
+        ? buildDashboardWhatsAppReport({
+            reports,
+            now,
+            currentUser,
+            note: waNote,
+          })
+        : '',
+    [waModalOpen, reports, now, currentUser, waNote]
+  );
+  const activeWaText = waCustomText ?? generatedWaText;
+
+  function handleOpenWaModal() {
+    setWaNote('');
+    setWaCustomText(null);
+    setWaCopied(false);
+    setWaModalOpen(true);
+  }
+
+  async function handleCopyWaText() {
+    if (!activeWaText) return;
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(activeWaText);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied && waTextareaRef.current) {
+      waTextareaRef.current.focus();
+      waTextareaRef.current.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      }
+    }
+    if (copied) {
+      setWaCopied(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setWaCopied(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  }
 
   function renderCategoryCard(category: CategoryType) {
     const machineGroups = grouped[category];
@@ -476,6 +559,22 @@ export function DashboardView({
         </div>
       ) : (
         <div className="w-full space-y-5">
+          {/* Action Strip: Teruskan Laporan ke WhatsApp */}
+          <div className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-semibold text-ink-muted tabular-nums truncate">
+              {totalActiveMachines} mesin aktif di Beranda
+            </span>
+            <button
+              type="button"
+              onClick={handleOpenWaModal}
+              data-testid="dashboard-wa-share-btn"
+              className="min-h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.98] inline-flex items-center gap-2 transition-all shrink-0 whitespace-nowrap"
+            >
+              <MessageCircle className="w-4 h-4 shrink-0" />
+              <span>Teruskan ke WhatsApp</span>
+            </button>
+          </div>
+
           {/* Active Category Sections */}
           {hasOverhaulActive && (
             <div data-testid="dashboard-col-overhaul" className="space-y-4">
@@ -514,6 +613,131 @@ export function DashboardView({
               ))}
             </section>
           )}
+        </div>
+      )}
+
+      {/* WhatsApp Forward Preview Modal */}
+      {waModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wa-share-modal-title"
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+        >
+          <div className="w-full max-w-2xl max-h-[90vh] rounded-2xl border border-line bg-surface shadow-xl flex flex-col overflow-hidden animate-modal-up">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-[#E9F6F0] dark:bg-[#122921] border border-[#B6DFCD] dark:border-[#224A3B] text-[#15803D] dark:text-[#8CD9BC] flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3
+                    id="wa-share-modal-title"
+                    className="font-display text-sm sm:text-base font-bold text-ink truncate"
+                  >
+                    Teruskan Laporan ke WhatsApp
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-ink-muted truncate">
+                    Periksa format laporan atau tambahkan catatan sebelum mengirim.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setWaModalOpen(false)}
+                aria-label="Tutup jendela WhatsApp"
+                className="w-8 h-8 rounded-lg hover:bg-hover text-ink-muted hover:text-ink inline-flex items-center justify-center shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto overscroll-contain flex-1">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="wa-note-input"
+                  className="block text-xs font-semibold text-ink"
+                >
+                  Note Tambahan (Opsional)
+                </label>
+                <input
+                  id="wa-note-input"
+                  type="text"
+                  value={waNote}
+                  onChange={(e) => {
+                    setWaNote(e.target.value);
+                    setWaCustomText(null);
+                  }}
+                  placeholder="Contoh: Mohon lanjut pantau line bocor di Shift 1..."
+                  data-testid="wa-note-input"
+                  className="w-full h-10 px-3 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="wa-preview-textarea"
+                    className="block text-xs font-semibold text-ink"
+                  >
+                    Pratinjau Pesan WhatsApp
+                  </label>
+                  {waCustomText !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setWaCustomText(null)}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Susun Ulang</span>
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  id="wa-preview-textarea"
+                  ref={waTextareaRef}
+                  rows={12}
+                  value={activeWaText}
+                  onChange={(e) => setWaCustomText(e.target.value)}
+                  data-testid="wa-preview-textarea"
+                  className="w-full p-3 text-xs font-mono leading-relaxed border border-line-strong rounded-xl bg-canvas text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent resize-y"
+                />
+              </div>
+            </div>
+
+            <div className="px-4 sm:px-5 py-3.5 border-t border-line bg-subtle flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyWaText()}
+                data-testid="wa-copy-btn"
+                className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                {waCopied ? (
+                  <>
+                    <Check className="w-4 h-4 text-[#15803D] dark:text-[#8CD9BC]" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4 text-ink-muted" />
+                    <span>Salin Teks</span>
+                  </>
+                )}
+              </button>
+
+              <a
+                href={buildWhatsAppShareUrl(activeWaText)}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="wa-open-link"
+                className="min-h-[40px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <Send className="w-4 h-4 shrink-0" />
+                <span>Buka WhatsApp</span>
+              </a>
+            </div>
+          </div>
         </div>
       )}
     </div>
