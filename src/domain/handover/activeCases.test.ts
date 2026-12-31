@@ -182,3 +182,24 @@ test('serializeReportForActiveCase dan buildActiveCaseFirestorePayload tidak men
   assert.equal(payload.updatedAt, 'SERVER_TIME');
   assert.equal(Array.isArray(payload.reports), true);
 });
+
+test('serializeReportForActiveCase menormalkan angka & ID ekstrem agar selalu lolos aturan validasi Firestore', () => {
+  const dirty = makeReport({
+    militaryRound: 0,
+    militaryLeakBoxes: 999,
+    routineStabilityPercent: 120.5,
+    createdBy: 'invalid uid with spaces!',
+    updatedBy: 'bad updated by!',
+  });
+
+  const serialized = serializeReportForActiveCase(dirty);
+  assert.equal('militaryRound' in serialized, false);
+  assert.equal(serialized.militaryLeakBoxes, 500);
+  assert.equal(serialized.routineStabilityPercent, 100);
+  assert.match(String(serialized.createdBy), /^[a-zA-Z0-9_-]{1,128}$/);
+  assert.equal('updatedBy' in serialized, false);
+
+  const floatRound = serializeReportForActiveCase(makeReport({ militaryRound: 2.7 }));
+  assert.equal(floatRound.militaryRound, 3);
+});
+

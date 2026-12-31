@@ -45,8 +45,11 @@ service cloud.firestore {
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
+          && 'role' in currentUserData()
+          && currentUserData().role is string
+          && currentUserData().role.lower() == 'admin'
+          && 'approvalStatus' in currentUserData()
+          && currentUserData().approvalStatus == 'approved'
         );
     }
 
@@ -55,7 +58,8 @@ service cloud.firestore {
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.approvalStatus == 'approved'
+          && 'approvalStatus' in currentUserData()
+          && currentUserData().approvalStatus == 'approved'
         );
     }
 
@@ -63,7 +67,14 @@ service cloud.firestore {
       return isAdmin()
         || (
           isApprovedUser()
-          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['supervisor', 'admin']
+          && (
+            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() in ['supervisor', 'admin'])
+            || (
+              'canEditAll' in currentUserData()
+              && currentUserData().canEditAll == true
+              && (!('role' in currentUserData()) || !(currentUserData().role is string) || currentUserData().role.lower() != 'tamu')
+            )
+          )
         );
     }
 
@@ -82,8 +93,8 @@ service cloud.firestore {
         ('allowedApps' in userData && userData.allowedApps is list)
         && (appId in userData.allowedApps)
       ) || (
-        !('allowedApps' in userData)
-        && (userData.role in defaultRoles)
+        !('allowedApps' in userData && userData.allowedApps is list)
+        && ('role' in userData && userData.role is string && userData.role.lower() in defaultRoles)
       );
     }
 
@@ -92,7 +103,7 @@ service cloud.firestore {
         || (
           isApprovedUser()
           && (
-            currentUserData().role == 'admin'
+            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() == 'admin')
             || hasConfiguredAppAccess(currentUserData(), 'ms', ['tamu', 'pengawas', 'supervisor', 'admin'])
           )
         );
@@ -102,9 +113,11 @@ service cloud.firestore {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
-          && currentUserData().role != 'tamu'
+          && 'role' in currentUserData()
+          && currentUserData().role is string
+          && currentUserData().role.lower() != 'tamu'
           && (
-            currentUserData().role == 'admin'
+            currentUserData().role.lower() == 'admin'
             || hasConfiguredAppAccess(currentUserData(), 'ms', ['pengawas', 'supervisor', 'admin'])
           )
         );
@@ -115,7 +128,7 @@ service cloud.firestore {
         || (
           isApprovedUser()
           && (
-            currentUserData().role == 'admin'
+            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() == 'admin')
             || hasConfiguredAppAccess(currentUserData(), 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
           )
         );
@@ -125,9 +138,11 @@ service cloud.firestore {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
-          && currentUserData().role in ['pengawas', 'supervisor', 'admin']
+          && 'role' in currentUserData()
+          && currentUserData().role is string
+          && currentUserData().role.lower() in ['pengawas', 'supervisor', 'admin']
           && (
-            currentUserData().role == 'admin'
+            currentUserData().role.lower() == 'admin'
             || hasConfiguredAppAccess(currentUserData(), 'backup', ['pengawas', 'supervisor', 'admin'])
           )
         );
@@ -762,11 +777,12 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().workspaceId == existing().workspaceId
         && incoming().category == existing().category
-        && incoming().machine == existing().machine
+        && incoming().machine.upper() == existing().machine.upper()
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'latestReportDate',
+          'machine',
           'reports',
           'updatedBy',
           'updatedByName',

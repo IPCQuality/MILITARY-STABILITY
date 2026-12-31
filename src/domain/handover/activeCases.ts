@@ -57,25 +57,46 @@ export function buildActiveCaseDocId(
   return `${catSlug}__${machineSlug}__${hash}`.slice(0, 128);
 }
 
+const FIRESTORE_SAFE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_ACTIVE_STAGES = new Set(['OH', 'REPAIR', 'MILITARY', 'STABILITY']);
+const VALID_MILITARY_STATUSES = new Set(['PENDING', 'OK', 'LEAK']);
+const VALID_STABILITY_PHASES = new Set(['4_HOURS', '8_HOURS', '4_AND_8_HOURS']);
+const VALID_STABILITY_STATUSES = new Set(['PENDING', 'OK', 'LEAK']);
+
+function sanitizeFirestoreId(raw: string | null | undefined, fallback: string): string {
+  const trimmed = (raw ?? '').trim().slice(0, 128);
+  if (FIRESTORE_SAFE_ID_REGEX.test(trimmed)) return trimmed;
+  const cleaned = trimmed.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 128);
+  return FIRESTORE_SAFE_ID_REGEX.test(cleaned) ? cleaned : fallback;
+}
+
 export function serializeReportForActiveCase(
   report: HandoverReport
 ): Record<string, unknown> {
-  const cleanUpdatedBy = (report.updatedBy ?? '').trim().slice(0, 128);
+  const rawUpdatedBy = (report.updatedBy ?? '').trim().slice(0, 128);
+  const cleanUpdatedBy = FIRESTORE_SAFE_ID_REGEX.test(rawUpdatedBy) ? rawUpdatedBy : '';
   const cleanUpdatedByName = (report.updatedByName ?? '').trim().slice(0, 120);
   const cleanVariant = (report.variant ?? '').trim().slice(0, 200);
   const cleanLeakLine = (report.leakLine ?? '').trim().slice(0, 200);
+  const cleanReportDate = /^\d{4}-\d{2}-\d{2}$/.test((report.reportDate ?? '').trim())
+    ? report.reportDate.trim()
+    : '1970-01-01';
+  const cleanShift =
+    report.shift === 'Shift 1' || report.shift === 'Shift 2' || report.shift === 'Shift 3'
+      ? report.shift
+      : 'Shift 1';
 
   const item: Record<string, unknown> = {
-    id: report.id,
-    reportDate: report.reportDate,
-    shift: report.shift,
+    id: sanitizeFirestoreId(report.id, 'report'),
+    reportDate: cleanReportDate,
+    shift: cleanShift,
     category: report.category,
     machine: (report.machine ?? '').trim().slice(0, 64),
     information: (report.information ?? '-').trim().slice(0, 2000) || '-',
     followUp: (report.followUp ?? '').slice(0, 2000),
     palletLocation: (report.palletLocation ?? '').slice(0, 200),
     isCompleted: Boolean(report.isCompleted),
-    createdBy: (report.createdBy || 'system').slice(0, 128),
+    createdBy: sanitizeFirestoreId(report.createdBy, 'system'),
     createdByName: (report.createdByName || 'Pengawas').trim().slice(0, 120) || 'Pengawas',
     createdAt: String(report.createdAt || new Date().toISOString()).slice(0, 64),
     updatedAt: String(report.updatedAt || report.createdAt || new Date().toISOString()).slice(0, 64),
@@ -88,27 +109,34 @@ export function serializeReportForActiveCase(
     typeof report.routineStabilityPercent === 'number' &&
     Number.isFinite(report.routineStabilityPercent)
   ) {
-    item.routineStabilityPercent = report.routineStabilityPercent;
+    item.routineStabilityPercent = Math.min(100, Math.max(0, report.routineStabilityPercent));
   }
   if (typeof report.isRepairStart === 'boolean') {
     item.isRepairStart = report.isRepairStart;
   }
-  if (report.activityStage) {
+  if (report.activityStage && VALID_ACTIVE_STAGES.has(report.activityStage)) {
     item.activityStage = report.activityStage;
   }
-  if (typeof report.militaryRound === 'number') {
-    item.militaryRound = report.militaryRound;
+  if (
+    typeof report.militaryRound === 'number' &&
+    Number.isFinite(report.militaryRound) &&
+    Math.round(report.militaryRound) >= 1
+  ) {
+    item.militaryRound = Math.min(50, Math.max(1, Math.round(report.militaryRound)));
   }
-  if (report.militaryStatus) {
+  if (report.militaryStatus && VALID_MILITARY_STATUSES.has(report.militaryStatus)) {
     item.militaryStatus = report.militaryStatus;
   }
-  if (typeof report.militaryLeakBoxes === 'number') {
-    item.militaryLeakBoxes = report.militaryLeakBoxes;
+  if (
+    typeof report.militaryLeakBoxes === 'number' &&
+    Number.isFinite(report.militaryLeakBoxes)
+  ) {
+    item.militaryLeakBoxes = Math.min(500, Math.max(0, Math.round(report.militaryLeakBoxes)));
   }
-  if (report.stabilityPhase) {
+  if (report.stabilityPhase && VALID_STABILITY_PHASES.has(report.stabilityPhase)) {
     item.stabilityPhase = report.stabilityPhase;
   }
-  if (report.stabilityStatus) {
+  if (report.stabilityStatus && VALID_STABILITY_STATUSES.has(report.stabilityStatus)) {
     item.stabilityStatus = report.stabilityStatus;
   }
   if (cleanLeakLine) {
