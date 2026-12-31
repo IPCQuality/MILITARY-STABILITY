@@ -393,12 +393,8 @@ const PRESS_TEST_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 
 function isPressTestTimestampLike(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
-  const candidate = value as { toDate?: unknown; seconds?: unknown; nanoseconds?: unknown };
-  if (typeof candidate.toDate === 'function') return true;
-  return (
-    typeof candidate.seconds === 'number' &&
-    typeof candidate.nanoseconds === 'number'
-  );
+  const candidate = value as { toDate?: unknown };
+  return typeof candidate.toDate === 'function';
 }
 
 export function buildLegacyPressTestRepairFields<TStamp, TDelete>(params: {

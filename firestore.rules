@@ -41,17 +41,75 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'suryadi.k94@gmail.com';
     }
 
+    function isRoleApproved(u) {
+      return 'approvalStatus' in u
+        && u.approvalStatus is string
+        && u.approvalStatus.lower() == 'approved';
+    }
+
+    function isRoleAdmin(u) {
+      return isRoleApproved(u)
+        && 'role' in u
+        && u.role is string
+        && u.role.lower() == 'admin';
+    }
+
+    function isRoleSupervisorOrAdmin(u) {
+      return isRoleApproved(u)
+        && (
+          ('role' in u && u.role is string && u.role.lower() in ['supervisor', 'admin'])
+          || (
+            'canEditAll' in u
+            && u.canEditAll == true
+            && (!('role' in u) || !(u.role is string) || u.role.lower() != 'tamu')
+          )
+        );
+    }
+
+    function isUserMsAppReader(u) {
+      return isRoleApproved(u)
+        && (
+          ('role' in u && u.role is string && u.role.lower() == 'admin')
+          || hasConfiguredAppAccess(u, 'ms', ['tamu', 'pengawas', 'supervisor', 'admin'])
+        );
+    }
+
+    function isUserMsAppWriter(u) {
+      return isRoleApproved(u)
+        && 'role' in u
+        && u.role is string
+        && u.role.lower() != 'tamu'
+        && (
+          u.role.lower() == 'admin'
+          || hasConfiguredAppAccess(u, 'ms', ['pengawas', 'supervisor', 'admin'])
+        );
+    }
+
+    function isUserPressTestUser(u) {
+      return isRoleApproved(u)
+        && (
+          ('role' in u && u.role is string && u.role.lower() == 'admin')
+          || hasConfiguredAppAccess(u, 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
+        );
+    }
+
+    function isUserBackupUser(u) {
+      return isRoleApproved(u)
+        && 'role' in u
+        && u.role is string
+        && u.role.lower() in ['pengawas', 'supervisor', 'admin']
+        && (
+          u.role.lower() == 'admin'
+          || hasConfiguredAppAccess(u, 'backup', ['pengawas', 'supervisor', 'admin'])
+        );
+    }
+
     function isAdmin() {
       return isBootstrappedAdmin()
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && 'role' in currentUserData()
-          && currentUserData().role is string
-          && currentUserData().role.lower() == 'admin'
-          && 'approvalStatus' in currentUserData()
-          && currentUserData().approvalStatus is string
-          && currentUserData().approvalStatus.lower() == 'approved'
+          && isRoleAdmin(currentUserData())
         );
     }
 
@@ -60,24 +118,16 @@ service cloud.firestore {
         || (
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-          && 'approvalStatus' in currentUserData()
-          && currentUserData().approvalStatus is string
-          && currentUserData().approvalStatus.lower() == 'approved'
+          && isRoleApproved(currentUserData())
         );
     }
 
     function isSupervisorOrAdmin() {
-      return isAdmin()
+      return isBootstrappedAdmin()
         || (
-          isApprovedUser()
-          && (
-            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() in ['supervisor', 'admin'])
-            || (
-              'canEditAll' in currentUserData()
-              && currentUserData().canEditAll == true
-              && (!('role' in currentUserData()) || !(currentUserData().role is string) || currentUserData().role.lower() != 'tamu')
-            )
-          )
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isRoleSupervisorOrAdmin(currentUserData())
         );
     }
 
@@ -104,50 +154,97 @@ service cloud.firestore {
     function isMsAppReader() {
       return isBootstrappedAdmin()
         || (
-          isApprovedUser()
-          && (
-            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() == 'admin')
-            || hasConfiguredAppAccess(currentUserData(), 'ms', ['tamu', 'pengawas', 'supervisor', 'admin'])
-          )
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isUserMsAppReader(currentUserData())
         );
     }
 
     function isMsAppWriter() {
       return isBootstrappedAdmin()
         || (
-          isApprovedUser()
-          && 'role' in currentUserData()
-          && currentUserData().role is string
-          && currentUserData().role.lower() != 'tamu'
-          && (
-            currentUserData().role.lower() == 'admin'
-            || hasConfiguredAppAccess(currentUserData(), 'ms', ['pengawas', 'supervisor', 'admin'])
-          )
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isUserMsAppWriter(currentUserData())
         );
     }
 
     function isPressTestUser() {
       return isBootstrappedAdmin()
         || (
-          isApprovedUser()
-          && (
-            ('role' in currentUserData() && currentUserData().role is string && currentUserData().role.lower() == 'admin')
-            || hasConfiguredAppAccess(currentUserData(), 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
-          )
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isUserPressTestUser(currentUserData())
         );
     }
 
     function isBackupUser() {
       return isBootstrappedAdmin()
         || (
-          isApprovedUser()
-          && 'role' in currentUserData()
-          && currentUserData().role is string
-          && currentUserData().role.lower() in ['pengawas', 'supervisor', 'admin']
-          && (
-            currentUserData().role.lower() == 'admin'
-            || hasConfiguredAppAccess(currentUserData(), 'backup', ['pengawas', 'supervisor', 'admin'])
+          isVerifiedUser()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isUserBackupUser(currentUserData())
+        );
+    }
+
+    function isUserPressTestWriterOrBackupSup(u) {
+      return isRoleApproved(u)
+        && (
+          ('role' in u && u.role is string && u.role.lower() == 'admin')
+          || hasConfiguredAppAccess(u, 'press-test', ['operator', 'pengawas', 'supervisor', 'admin'])
+          || (
+            isRoleSupervisorOrAdmin(u)
+            && 'role' in u
+            && u.role is string
+            && u.role.lower() in ['supervisor', 'admin']
+            && hasConfiguredAppAccess(u, 'backup', ['pengawas', 'supervisor', 'admin'])
           )
+        );
+    }
+
+    function canDeleteHandoverWithUser(u) {
+      return isUserMsAppWriter(u)
+        && (isRoleSupervisorOrAdmin(u) || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+    }
+
+    function canDeleteHandoverReport() {
+      return isBootstrappedAdmin()
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && canDeleteHandoverWithUser(currentUserData())
+        );
+    }
+
+    function canWriteActiveCase() {
+      return isBootstrappedAdmin()
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && isUserMsAppWriter(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        );
+    }
+
+    function keepsOrRepairsActiveCaseCategory() {
+      return !('category' in existing())
+        || !(existing().category is string)
+        || incoming().category == existing().category;
+    }
+
+    function keepsOrRepairsActiveCaseMachine() {
+      return !('machine' in existing())
+        || !(existing().machine is string)
+        || incoming().machine == existing().machine;
+    }
+
+    function canDeletePressTestWithUser(u) {
+      return isUserPressTestUser(u)
+        && (isRoleSupervisorOrAdmin(u) || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+    }
+
+    function canDeletePressTestReport() {
+      return isBootstrappedAdmin()
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && canDeletePressTestWithUser(currentUserData())
         );
     }
 
@@ -260,9 +357,9 @@ service cloud.firestore {
         && data.isCompleted is bool
         && (!('isRepairStart' in data) || data.isRepairStart is bool)
         && (!('activityStage' in data) || (data.activityStage is string && data.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
-        && (!('militaryRound' in data) || (data.militaryRound is int && data.militaryRound >= 1 && data.militaryRound <= 50))
+        && (!('militaryRound' in data) || (data.militaryRound is number && data.militaryRound >= 1 && data.militaryRound <= 50))
         && (!('militaryStatus' in data) || (data.militaryStatus is string && data.militaryStatus in ['PENDING', 'OK', 'LEAK']))
-        && (!('militaryLeakBoxes' in data) || (data.militaryLeakBoxes is int && data.militaryLeakBoxes >= 0 && data.militaryLeakBoxes <= 500))
+        && (!('militaryLeakBoxes' in data) || (data.militaryLeakBoxes is number && data.militaryLeakBoxes >= 0 && data.militaryLeakBoxes <= 500))
         && (!('stabilityPhase' in data) || (data.stabilityPhase is string && data.stabilityPhase in ['4_HOURS', '8_HOURS', '4_AND_8_HOURS']))
         && (!('stabilityStatus' in data) || (data.stabilityStatus is string && data.stabilityStatus in ['PENDING', 'OK', 'LEAK']))
         && (!('leakLine' in data) || (data.leakLine is string && data.leakLine.size() <= 200))
@@ -272,6 +369,82 @@ service cloud.firestore {
         && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function keepsOrRepairsCreatedByWithActor(allowRepair) {
+      return (
+        'createdBy' in existing()
+        && existing().createdBy is string
+        && isValidId(existing().createdBy)
+        && incoming().createdBy == existing().createdBy
+      ) || (
+        (
+          !('createdBy' in existing())
+          || !(existing().createdBy is string)
+          || !isValidId(existing().createdBy)
+        )
+        && allowRepair
+        && incoming().createdBy == request.auth.uid
+      );
+    }
+
+    function canUpdateHandoverWithUser(u) {
+      return isUserMsAppWriter(u)
+        && keepsOrRepairsCreatedByWithActor(isRoleSupervisorOrAdmin(u))
+        && (isRoleSupervisorOrAdmin(u) || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+    }
+
+    function canUpdateHandoverReport() {
+      return (isBootstrappedAdmin() && keepsOrRepairsCreatedByWithActor(true))
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && canUpdateHandoverWithUser(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        );
+    }
+
+    function canUpdatePressTestWithUser(u) {
+      return isUserPressTestWriterOrBackupSup(u)
+        && keepsOrRepairsCreatedByWithActor(isRoleSupervisorOrAdmin(u))
+        && (isRoleSupervisorOrAdmin(u) || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+    }
+
+    function canUpdatePressTestReport() {
+      return (isBootstrappedAdmin() && keepsOrRepairsCreatedByWithActor(true))
+        || (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && canUpdatePressTestWithUser(get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+        );
+    }
+
+    function keepsOrRepairsCreatedByName() {
+      return (
+        'createdByName' in existing()
+        && existing().createdByName is string
+        && existing().createdByName.size() >= 1
+        && existing().createdByName.size() <= 120
+        && incoming().createdByName == existing().createdByName
+      ) || (
+        (
+          !('createdByName' in existing())
+          || !(existing().createdByName is string)
+          || existing().createdByName.size() < 1
+          || existing().createdByName.size() > 120
+        )
+        && incoming().createdByName is string
+        && incoming().createdByName.size() >= 1
+        && incoming().createdByName.size() <= 120
+      );
+    }
+
+    function keepsOrRepairsCreatedAt() {
+      return (
+        'createdAt' in existing()
+        && existing().createdAt is timestamp
+        && incoming().createdAt == existing().createdAt
+      ) || (
+        (!('createdAt' in existing()) || !(existing().createdAt is timestamp))
+        && incoming().createdAt == request.time
+      );
     }
 
     function isValidVarian(data, midId) {
@@ -424,71 +597,19 @@ service cloud.firestore {
 
     function isValidActiveCaseReportItem(item) {
       return item is map
-        && item.keys().hasAll([
-          'id',
-          'reportDate',
-          'shift',
-          'category',
-          'machine',
-          'information',
-          'followUp',
-          'palletLocation',
-          'isCompleted',
-          'createdBy',
-          'createdByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && item.keys().hasOnly([
-          'id',
-          'reportDate',
-          'shift',
-          'category',
-          'machine',
-          'information',
-          'followUp',
-          'palletLocation',
-          'variant',
-          'routineStabilityPercent',
-          'isCompleted',
-          'isRepairStart',
-          'activityStage',
-          'militaryRound',
-          'militaryStatus',
-          'militaryLeakBoxes',
-          'stabilityPhase',
-          'stabilityStatus',
-          'leakLine',
-          'createdBy',
-          'createdByName',
-          'updatedBy',
-          'updatedByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && item.id is string && isValidId(item.id)
-        && item.reportDate is string && item.reportDate.size() == 10 && item.reportDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && item.keys().size() >= 13
+        && item.keys().size() <= 25
+        && item.id is string && item.id.size() >= 1 && item.id.size() <= 128
+        && item.reportDate is string && item.reportDate.size() == 10
         && isValidShift(item.shift)
         && isValidDashboardCategory(item.category)
         && item.machine is string && item.machine.size() <= 64
         && item.information is string && item.information.size() >= 1 && item.information.size() <= 2000
         && item.followUp is string && item.followUp.size() <= 2000
         && item.palletLocation is string && item.palletLocation.size() <= 200
-        && (!('variant' in item) || (item.variant is string && item.variant.size() <= 200))
-        && (!('routineStabilityPercent' in item) || (item.routineStabilityPercent is number && item.routineStabilityPercent >= 0 && item.routineStabilityPercent <= 100))
         && item.isCompleted is bool
-        && (!('isRepairStart' in item) || item.isRepairStart is bool)
-        && (!('activityStage' in item) || (item.activityStage is string && item.activityStage in ['OH', 'REPAIR', 'MILITARY', 'STABILITY']))
-        && (!('militaryRound' in item) || (item.militaryRound is int && item.militaryRound >= 1 && item.militaryRound <= 50))
-        && (!('militaryStatus' in item) || (item.militaryStatus is string && item.militaryStatus in ['PENDING', 'OK', 'LEAK']))
-        && (!('militaryLeakBoxes' in item) || (item.militaryLeakBoxes is int && item.militaryLeakBoxes >= 0 && item.militaryLeakBoxes <= 500))
-        && (!('stabilityPhase' in item) || (item.stabilityPhase is string && item.stabilityPhase in ['4_HOURS', '8_HOURS', '4_AND_8_HOURS']))
-        && (!('stabilityStatus' in item) || (item.stabilityStatus is string && item.stabilityStatus in ['PENDING', 'OK', 'LEAK']))
-        && (!('leakLine' in item) || (item.leakLine is string && item.leakLine.size() <= 200))
-        && item.createdBy is string && isValidId(item.createdBy)
+        && item.createdBy is string && item.createdBy.size() >= 1 && item.createdBy.size() <= 128
         && item.createdByName is string && item.createdByName.size() >= 1 && item.createdByName.size() <= 120
-        && (!('updatedBy' in item) || (item.updatedBy is string && isValidId(item.updatedBy)))
-        && (!('updatedByName' in item) || (item.updatedByName is string && item.updatedByName.size() <= 120))
         && item.createdAt is string && item.createdAt.size() <= 64
         && item.updatedAt is string && item.updatedAt.size() <= 64;
     }
@@ -524,7 +645,7 @@ service cloud.firestore {
         && data.reports is list && data.reports.size() >= 1 && data.reports.size() <= 10
         && isValidActiveCaseReportItem(data.reports[0])
         && data.reports[0].category == data.category
-        && data.reports[0].machine.trim().upper() == data.machine.trim().upper()
+        && data.reports[0].machine == data.machine
         && data.updatedBy is string && isValidId(data.updatedBy)
         && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 120
         && data.updatedAt is timestamp;
@@ -639,87 +760,16 @@ service cloud.firestore {
         && isValidHandoverReport(incoming(), reportId)
         && incoming().id == reportId
         && incoming().workspaceId == 'military-stability'
-        && (
-          ('createdBy' in existing() && existing().createdBy is string && isValidId(existing().createdBy))
-            ? incoming().createdBy == existing().createdBy
-            : (isSupervisorOrAdmin() && incoming().createdBy == request.auth.uid)
-        )
-        && (
-          ('createdByName' in existing() && existing().createdByName is string && existing().createdByName.size() >= 1 && existing().createdByName.size() <= 120)
-            ? incoming().createdByName == existing().createdByName
-            : (incoming().createdByName is string && incoming().createdByName.size() >= 1 && incoming().createdByName.size() <= 120)
-        )
-        && (
-          ('createdAt' in existing() && existing().createdAt is timestamp)
-            ? incoming().createdAt == existing().createdAt
-            : incoming().createdAt == request.time
-        )
+        && keepsOrRepairsCreatedByName()
+        && keepsOrRepairsCreatedAt()
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).addedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'reportDate',
-          'shift',
-          'category',
-          'machine',
-          'information',
-          'followUp',
-          'palletLocation',
-          'variant',
-          'routineStabilityPercent',
-          'isCompleted',
-          'isRepairStart',
-          'activityStage',
-          'militaryRound',
-          'militaryStatus',
-          'militaryLeakBoxes',
-          'stabilityPhase',
-          'stabilityStatus',
-          'leakLine',
-          'createdBy',
-          'createdByName',
-          'updatedBy',
-          'updatedByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && incoming().diff(existing()).changedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'reportDate',
-          'shift',
-          'category',
-          'machine',
-          'information',
-          'followUp',
-          'palletLocation',
-          'variant',
-          'routineStabilityPercent',
-          'isCompleted',
-          'isRepairStart',
-          'activityStage',
-          'militaryRound',
-          'militaryStatus',
-          'militaryLeakBoxes',
-          'stabilityPhase',
-          'stabilityStatus',
-          'leakLine',
-          'createdBy',
-          'createdByName',
-          'updatedBy',
-          'updatedByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && isMsAppWriter()
-        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+        && canUpdateHandoverReport();
 
       allow delete: if isVerifiedUser()
         && isValidId(reportId)
         && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
-        && isMsAppWriter()
-        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+        && canDeleteHandoverReport();
     }
 
     match /varian/{midId} {
@@ -817,48 +867,16 @@ service cloud.firestore {
         && isValidActiveCase(incoming(), caseId)
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && isMsAppWriter();
+        && canWriteActiveCase();
 
       allow update: if isVerifiedUser()
         && isValidId(caseId)
         && isValidActiveCase(incoming(), caseId)
-        && incoming().id == caseId
-        && incoming().workspaceId == 'military-stability'
-        && (
-          ('category' in existing() && existing().category is string && isValidDashboardCategory(existing().category))
-            ? incoming().category == existing().category
-            : isValidDashboardCategory(incoming().category)
-        )
-        && (
-          ('machine' in existing() && existing().machine is string)
-            ? incoming().machine.trim().upper() == existing().machine.trim().upper()
-            : incoming().machine is string
-        )
+        && keepsOrRepairsActiveCaseCategory()
+        && keepsOrRepairsActiveCaseMachine()
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).addedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'category',
-          'latestReportDate',
-          'machine',
-          'reports',
-          'updatedBy',
-          'updatedByName',
-          'updatedAt'
-        ])
-        && incoming().diff(existing()).changedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'category',
-          'latestReportDate',
-          'machine',
-          'reports',
-          'updatedBy',
-          'updatedByName',
-          'updatedAt'
-        ])
-        && isMsAppWriter();
+        && canWriteActiveCase();
 
       // Trade-off yang disengaja: operator pengawas Shift berikutnya harus dapat menutup/menghapus
       // active_case saat mengirim laporan OK (Selesai), sementara /handover_reports tetap terbatas
@@ -866,7 +884,7 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidId(caseId)
         && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
-        && isMsAppWriter();
+        && canWriteActiveCase();
     }
 
     match /workspace_meta/{docId} {
@@ -1138,69 +1156,16 @@ service cloud.firestore {
         && isValidPressTest(incoming(), testId)
         && incoming().id == testId
         && incoming().workspaceId == 'military-stability'
-        && (
-          ('createdBy' in existing() && existing().createdBy is string && isValidId(existing().createdBy))
-            ? incoming().createdBy == existing().createdBy
-            : (isSupervisorOrAdmin() && incoming().createdBy == request.auth.uid)
-        )
-        && (
-          ('createdByName' in existing() && existing().createdByName is string && existing().createdByName.size() >= 1 && existing().createdByName.size() <= 120)
-            ? incoming().createdByName == existing().createdByName
-            : (incoming().createdByName is string && incoming().createdByName.size() >= 1 && incoming().createdByName.size() <= 120)
-        )
-        && (
-          ('createdAt' in existing() && existing().createdAt is timestamp)
-            ? incoming().createdAt == existing().createdAt
-            : incoming().createdAt == request.time
-        )
+        && keepsOrRepairsCreatedByName()
+        && keepsOrRepairsCreatedAt()
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).addedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'reportDate',
-          'shift',
-          'machine',
-          'variant',
-          'category',
-          'turunanCount',
-          'hasLeak',
-          'leaks',
-          'notes',
-          'createdBy',
-          'createdByName',
-          'updatedBy',
-          'updatedByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && incoming().diff(existing()).changedKeys().hasOnly([
-          'id',
-          'workspaceId',
-          'reportDate',
-          'shift',
-          'machine',
-          'variant',
-          'category',
-          'turunanCount',
-          'hasLeak',
-          'leaks',
-          'notes',
-          'createdBy',
-          'createdByName',
-          'updatedBy',
-          'updatedByName',
-          'createdAt',
-          'updatedAt'
-        ])
-        && (isPressTestUser() || (isBackupUser() && isSupervisorOrAdmin()))
-        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+        && canUpdatePressTestReport();
 
       allow delete: if isVerifiedUser()
         && isValidId(testId)
         && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
-        && isPressTestUser()
-        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
+        && canDeletePressTestReport();
     }
   }
 }

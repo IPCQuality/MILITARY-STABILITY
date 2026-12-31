@@ -41,6 +41,8 @@ import {
   buildHandoverReportDocId,
   buildLegacyReportRepairFields,
   buildUpdateReportPayload,
+  inspectHandoverUpdateFailure,
+  pruneNoopDeleteFields,
 } from '../../domain/handover/reportPayload';
 import {
   DASHBOARD_QUERY_LIMIT,
@@ -61,7 +63,7 @@ import {
   planBulkBatchOperations,
   type BulkConflictMode,
 } from '../../domain/handover/dailyBulkParser';
-import { db } from '../config/firebase';
+import { auth, db } from '../config/firebase';
 import {
   attemptFirestoreClientRecovery,
   formatCaughtError,
@@ -77,6 +79,7 @@ import {
   prepareActiveCaseSyncOps,
   type ActiveCaseBatchOp,
 } from './activeCaseService';
+import { inspectActiveCaseWriteFailure } from '../../domain/handover/activeCases';
 import { isNetworkLikeError } from '../../domain/offline/offlineQueue';
 import {
   enqueueMsCreateLocal,
@@ -186,16 +189,81 @@ async function applyActiveCaseOpsWithDiagnostics(
     const ref = doc(db, 'active_cases', op.caseId);
     try {
       if (op.kind === 'set') {
-        await setDoc(ref, op.data);
+        await setDoc(ref, { ...op.data, updatedAt: serverTimestamp() });
       } else {
         await deleteDoc(ref);
       }
     } catch (activeErr) {
+      const errCode =
+        typeof activeErr === 'object' && activeErr !== null && 'code' in activeErr
+          ? String((activeErr as { code?: unknown }).code ?? '')
+          : '';
+      let existingData: Record<string, unknown> | null = null;
+      let existingReadErr = false;
+      try {
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          existingData = snap.data();
+        }
+      } catch {
+        existingReadErr = true;
+      }
+      let liveUser: Record<string, unknown> | null = null;
+      const authUid = auth.currentUser?.uid ?? null;
+      if (authUid) {
+        try {
+          const userSnap = await getDoc(doc(db, 'users', authUid));
+          if (userSnap.exists()) {
+            const u = userSnap.data();
+            liveUser = {
+              exists: true,
+              role: typeof u.role === 'string' ? u.role : typeof u.role,
+              approval:
+                typeof u.approvalStatus === 'string'
+                  ? u.approvalStatus
+                  : typeof u.approvalStatus,
+              allowedApps: Array.isArray(u.allowedApps) ? u.allowedApps : 'default',
+            };
+          } else {
+            liveUser = { exists: false };
+          }
+        } catch (uErr) {
+          liveUser = {
+            readErr:
+              typeof uErr === 'object' && uErr !== null && 'code' in uErr
+                ? String((uErr as { code?: unknown }).code ?? 'err')
+                : 'err',
+          };
+        }
+      }
+      const details: Record<string, unknown> =
+        op.kind === 'set'
+          ? {
+              kind: 'set',
+              errCode,
+              existingReadErr,
+              liveUser,
+              ...inspectActiveCaseWriteFailure({
+                caseId: op.caseId,
+                opData: op.data,
+                existingData,
+                authUid,
+              }),
+            }
+          : {
+              kind: 'delete',
+              errCode,
+              existingReadErr,
+              liveUser,
+              existingExists: Boolean(existingData),
+              existingWs: existingData?.workspaceId ?? null,
+            };
       try {
         handleFirestoreError(
           activeErr,
           op.kind === 'set' ? OperationType.WRITE : OperationType.DELETE,
-          activePath
+          activePath,
+          details
         );
       } catch {
         // Error sudah dicatat dengan path active_cases yang spesifik
@@ -813,13 +881,15 @@ export async function updateReportFirebase(
 
   const docPath = `handover_reports/${reportId}`;
   const reportRef = doc(db, 'handover_reports', reportId);
+  const timestampSentinel = serverTimestamp();
+  const deleteSentinel = deleteField();
   const { documentUpdates: updates, optimisticReport } = buildUpdateReportPayload({
     reportId,
     input,
     user,
     existingReport,
-    timestampSentinel: serverTimestamp(),
-    deleteSentinel: deleteField(),
+    timestampSentinel,
+    deleteSentinel,
   });
 
   if (isDeviceOffline()) {
@@ -836,16 +906,125 @@ export async function updateReportFirebase(
 
   let activeCaseOps: ActiveCaseBatchOp[] = [];
   let finalUpdates: Record<string, unknown> = updates;
+  let repairFields: Record<string, unknown> = {};
+  let rawDocData: Record<string, unknown> | null = null;
+  let getDocOk = false;
+
+  const buildUpdateFailureResult = async (
+    errToReport: unknown,
+    stage: 'batch' | 'isolated_report'
+  ): Promise<{ error: string }> => {
+    const diagnostics = inspectHandoverUpdateFailure({
+      reportId,
+      user,
+      authUid: auth.currentUser?.uid ?? null,
+      getDocOk,
+      rawDocData,
+      finalUpdates,
+      repairFields,
+      activeCaseOpCount: activeCaseOps.length,
+      stage,
+      deleteSentinel,
+      timestampSentinel,
+    });
+    const errCode =
+      typeof errToReport === 'object' && errToReport !== null && 'code' in errToReport
+        ? String((errToReport as { code?: unknown }).code ?? '')
+        : '';
+    let liveUser: Record<string, unknown> | null = null;
+    const authUid = auth.currentUser?.uid;
+    if (authUid) {
+      try {
+        const userSnap = await getDoc(doc(db, 'users', authUid));
+        if (userSnap.exists()) {
+          const u = userSnap.data();
+          liveUser = {
+            exists: true,
+            role: typeof u.role === 'string' ? u.role : typeof u.role,
+            approval: typeof u.approvalStatus === 'string' ? u.approvalStatus : typeof u.approvalStatus,
+            canEditAll: u.canEditAll,
+            allowedApps: Array.isArray(u.allowedApps) ? u.allowedApps : 'default',
+          };
+        } else {
+          liveUser = { exists: false };
+        }
+      } catch (uErr) {
+        liveUser = {
+          readErr:
+            typeof uErr === 'object' && uErr !== null && 'code' in uErr
+              ? String((uErr as { code?: unknown }).code ?? 'err')
+              : 'err',
+        };
+      }
+    }
+    const compactDetails: Record<string, unknown> = {
+      stage: diagnostics.stage,
+      errCode,
+      issues: diagnostics.issues,
+      activeCaseOpCount: diagnostics.activeCaseOpCount,
+      caller: {
+        role: diagnostics.callerRole,
+        approval: diagnostics.callerApproval,
+        canEditAll: diagnostics.callerCanEditAll,
+        hasMsApp: diagnostics.callerHasMsApp,
+        uidMatch: diagnostics.callerIdMatchesAuth,
+        isOwner: diagnostics.isCallerOwnerOfRaw,
+      },
+      liveUser,
+      raw: {
+        getOk: diagnostics.getDocOk,
+        exists: diagnostics.rawDocExists,
+        idOk: diagnostics.rawIdMatches,
+        wsOk: diagnostics.rawWorkspaceMatches,
+        cByOk: diagnostics.rawCreatedByValid,
+        cNameOk: diagnostics.rawCreatedByNameValid,
+        cAtOk: diagnostics.rawCreatedAtIsTimestamp,
+        extra: diagnostics.rawExtraKeys,
+      },
+      repairKeys: diagnostics.repairKeys,
+      changed: diagnostics.changedSummary,
+      rawKeys: Object.keys(diagnostics.rawFieldTypes).length,
+      updKeys: diagnostics.updateKeys.length,
+    };
+    let friendlyFallback =
+      'Gagal memperbarui laporan. Pastikan Anda memiliki izin edit.';
+    if (diagnostics.issues.includes('caller_not_approved')) {
+      friendlyFallback =
+        'Akun Anda belum berstatus disetujui (approved). Hubungi Admin untuk menyetujui akun.';
+    } else if (diagnostics.issues.includes('caller_missing_ms_app')) {
+      friendlyFallback =
+        'Akun Anda tidak memiliki akses aplikasi Military & Stability. Hubungi Admin.';
+    } else if (diagnostics.issues.includes('not_owner_or_supervisor')) {
+      friendlyFallback =
+        'Pengawas hanya dapat mengedit laporan yang dibuat sendiri. Hubungi Supervisor atau Admin untuk mengedit laporan ini.';
+    }
+    try {
+      handleFirestoreError(errToReport, OperationType.UPDATE, docPath, compactDetails);
+    } catch (thrown) {
+      if (
+        diagnostics.issues.includes('caller_not_approved') ||
+        diagnostics.issues.includes('caller_missing_ms_app') ||
+        diagnostics.issues.includes('not_owner_or_supervisor')
+      ) {
+        return { error: friendlyFallback };
+      }
+      return {
+        error: formatCaughtError(thrown, friendlyFallback),
+      };
+    }
+  };
+
   try {
     let previousGroup: { category: CategoryType; machine?: string | null } | null =
       existingReport
         ? { category: existingReport.category, machine: existingReport.machine }
         : null;
-    let repairFields: Record<string, unknown> = {};
     try {
       const snap = await getDoc(reportRef);
+      getDocOk = true;
       if (snap.exists()) {
         const data = snap.data();
+        rawDocData = data;
         if (!previousGroup) {
           previousGroup = {
             category: (data.category as CategoryType) ?? input.category,
@@ -857,8 +1036,8 @@ export async function updateReportFirebase(
           reportId,
           user,
           existingReport,
-          timestampSentinel: serverTimestamp(),
-          deleteSentinel: deleteField(),
+          timestampSentinel,
+          deleteSentinel,
         });
       }
     } catch (readErr) {
@@ -877,10 +1056,14 @@ export async function updateReportFirebase(
       user,
     });
 
-    finalUpdates = {
-      ...updates,
-      ...repairFields,
-    };
+    finalUpdates = pruneNoopDeleteFields(
+      {
+        ...updates,
+        ...repairFields,
+      },
+      rawDocData,
+      deleteSentinel
+    );
 
     const batch = writeBatch(db);
     batch.update(reportRef, finalUpdates);
@@ -906,28 +1089,10 @@ export async function updateReportFirebase(
         await applyActiveCaseOpsWithDiagnostics(activeCaseOps);
         return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };
       } catch (isolatedErr) {
-        try {
-          handleFirestoreError(isolatedErr, OperationType.UPDATE, docPath);
-        } catch (thrown) {
-          return {
-            error: formatCaughtError(
-              thrown,
-              'Gagal memperbarui laporan. Pastikan Anda memiliki izin edit.'
-            ),
-          };
-        }
+        return await buildUpdateFailureResult(isolatedErr, 'isolated_report');
       }
     }
-    try {
-      handleFirestoreError(err, OperationType.UPDATE, docPath);
-    } catch (thrown) {
-      return {
-        error: formatCaughtError(
-          thrown,
-          'Gagal memperbarui laporan. Pastikan Anda memiliki izin edit.'
-        ),
-      };
-    }
+    return await buildUpdateFailureResult(err, 'batch');
   }
 
   return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };

@@ -11,6 +11,8 @@ import {
   buildLegacyReportRepairFields,
   buildUpdateReportPayload,
   formatDateToDdmmyyyy,
+  inspectHandoverUpdateFailure,
+  pruneNoopDeleteFields,
   sanitizeMachineForDocId,
   WORKSPACE_ID,
 } from './reportPayload';
@@ -402,8 +404,8 @@ test('buildLegacyReportRepairFields memperbaiki metadata dokumen lama tanpa meng
     createdByName: 'Supervisor A',
     updatedBy: 'uid-supervisor-1',
     updatedByName: 'Supervisor A',
-    createdAt: { seconds: 1735600000, nanoseconds: 0 },
-    updatedAt: { seconds: 1735600000, nanoseconds: 0 },
+    createdAt: { seconds: 1735600000, nanoseconds: 0, toDate: () => new Date(1735600000000) },
+    updatedAt: { seconds: 1735600000, nanoseconds: 0, toDate: () => new Date(1735600000000) },
   };
   assert.deepEqual(
     buildLegacyReportRepairFields({
@@ -486,6 +488,115 @@ test('buildCreateReportPayload & buildActiveCaseFirestorePayload menormalisasi a
   });
 
   assert.equal(activeCasePayload.latestReportDate, '2026-12-31');
+});
+
+test('buildLegacyReportRepairFields memperbaiki map createdAt palsu tanpa .toDate() dan inspectHandoverUpdateFailure mendeteksi masalah izin', () => {
+  const plainCreatedAtDoc = {
+    id: 'doc-plain-ts',
+    workspaceId: WORKSPACE_ID,
+    createdBy: 'uid-creator',
+    createdByName: 'Pengawas A',
+    createdAt: { seconds: 1735600000, nanoseconds: 0 },
+  };
+  const repairs = buildLegacyReportRepairFields({
+    rawDocData: plainCreatedAtDoc,
+    reportId: 'doc-plain-ts',
+    user: { id: 'uid-admin', fullName: 'Admin' },
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+  });
+  assert.equal(repairs.createdAt, TIMESTAMP_SENTINEL);
+
+  const diag = inspectHandoverUpdateFailure({
+    reportId: 'doc-plain-ts',
+    user: {
+      id: 'uid-pengawas-2',
+      role: 'pengawas',
+      approvalStatus: 'approved',
+      canEditAll: false,
+      allowedApps: ['ms'],
+    },
+    getDocOk: true,
+    rawDocData: plainCreatedAtDoc,
+    finalUpdates: {
+      reportDate: '2026-12-31',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      information: 'Update',
+      updatedBy: 'uid-pengawas-2',
+      updatedByName: 'Pengawas B',
+    },
+    repairFields: {},
+    activeCaseOpCount: 1,
+    stage: 'isolated_report',
+    deleteSentinel: DELETE_SENTINEL,
+  });
+  assert.equal(diag.issues.includes('not_owner_or_supervisor'), true);
+  assert.equal(diag.issues.includes('createdAt_not_timestamp_unrepaired'), true);
+  assert.equal(diag.rawCreatedAtIsTimestamp, false);
+
+  const pruned = pruneNoopDeleteFields(
+    {
+      information: 'Update',
+      issue: DELETE_SENTINEL,
+      variant: DELETE_SENTINEL,
+      leakLine: DELETE_SENTINEL,
+    },
+    {
+      information: 'Lama',
+      variant: 'Soklin',
+    },
+    DELETE_SENTINEL
+  );
+  assert.deepEqual(pruned, {
+    information: 'Update',
+    variant: DELETE_SENTINEL,
+  });
+
+  const cleanDiag = inspectHandoverUpdateFailure({
+    reportId: 'doc-plain-ts',
+    user: {
+      id: 'uid-admin',
+      role: 'admin',
+      approvalStatus: 'approved',
+      canEditAll: true,
+      allowedApps: ['ms', 'press-test', 'backup'],
+    },
+    authUid: 'uid-admin',
+    getDocOk: true,
+    rawDocData: {
+      ...plainCreatedAtDoc,
+      createdAt: { seconds: 1735600000, nanoseconds: 0, toDate: () => new Date(1735600000000) },
+      variant: 'Soklin',
+    },
+    finalUpdates: {
+      reportDate: '2026-12-31',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 50-16L',
+      information: 'Update',
+      followUp: '',
+      palletLocation: '',
+      variant: DELETE_SENTINEL,
+      militaryRound: DELETE_SENTINEL,
+      isCompleted: false,
+      isRepairStart: false,
+      updatedBy: 'uid-admin',
+      updatedByName: 'Admin',
+      updatedAt: TIMESTAMP_SENTINEL,
+    },
+    repairFields: {},
+    activeCaseOpCount: 0,
+    stage: 'batch',
+    deleteSentinel: DELETE_SENTINEL,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+  assert.deepEqual(cleanDiag.issues, []);
+  assert.equal(cleanDiag.updateFieldSummary.variant, 'DELETE');
+  assert.equal(cleanDiag.updateFieldSummary.updatedAt, 'SERVER_TS');
+  assert.equal(cleanDiag.changedSummary.variant, 'str(len=6)->DELETE');
+  assert.equal(cleanDiag.changedSummary.updatedAt, '+SERVER_TS');
 });
 
 

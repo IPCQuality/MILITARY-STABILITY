@@ -278,3 +278,224 @@ export function flattenActiveCaseSnapshots(
   }
   return mergeReportsById([], all);
 }
+
+const VALID_DASHBOARD_CATEGORIES = new Set<string>(DASHBOARD_CATEGORIES);
+const VALID_SHIFTS_FOR_ACTIVE = new Set(['Shift 1', 'Shift 2', 'Shift 3']);
+const ACTIVE_REPORT_REQUIRED_KEYS = [
+  'id',
+  'reportDate',
+  'shift',
+  'category',
+  'machine',
+  'information',
+  'followUp',
+  'palletLocation',
+  'isCompleted',
+  'createdBy',
+  'createdByName',
+  'createdAt',
+  'updatedAt',
+];
+const ACTIVE_REPORT_ALLOWED_KEYS = new Set([
+  ...ACTIVE_REPORT_REQUIRED_KEYS,
+  'variant',
+  'routineStabilityPercent',
+  'isRepairStart',
+  'activityStage',
+  'militaryRound',
+  'militaryStatus',
+  'militaryLeakBoxes',
+  'stabilityPhase',
+  'stabilityStatus',
+  'leakLine',
+  'updatedBy',
+  'updatedByName',
+]);
+const ACTIVE_CASE_KEYS = [
+  'id',
+  'workspaceId',
+  'category',
+  'machine',
+  'latestReportDate',
+  'reports',
+  'updatedBy',
+  'updatedByName',
+  'updatedAt',
+];
+
+export function inspectActiveCaseWriteFailure(params: {
+  caseId: string;
+  opData: Record<string, unknown>;
+  existingData: Record<string, unknown> | null | undefined;
+  authUid: string | null;
+}): { issues: string[]; r0Summary: Record<string, unknown> | null; topChecks: Record<string, unknown> } {
+  const { caseId, opData, existingData, authUid } = params;
+  const issues: string[] = [];
+
+  if (!FIRESTORE_SAFE_ID_REGEX.test(caseId)) issues.push('caseId_invalid');
+  const keys = Object.keys(opData);
+  const missingTop = ACTIVE_CASE_KEYS.filter((k) => !(k in opData));
+  const extraTop = keys.filter((k) => !ACTIVE_CASE_KEYS.includes(k));
+  if (missingTop.length > 0) issues.push(`missing_top:${missingTop.join(',')}`);
+  if (extraTop.length > 0) issues.push(`extra_top:${extraTop.join(',')}`);
+
+  if (opData.id !== caseId) issues.push('id_mismatch');
+  if (opData.workspaceId !== WORKSPACE_ID) issues.push('ws_mismatch');
+  if (typeof opData.category !== 'string' || !VALID_DASHBOARD_CATEGORIES.has(opData.category)) {
+    issues.push('cat_invalid');
+  }
+  if (typeof opData.machine !== 'string' || opData.machine.length > 64) {
+    issues.push('mach_invalid');
+  }
+  if (typeof opData.latestReportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(opData.latestReportDate)) {
+    issues.push('latestDate_invalid');
+  }
+  if (typeof opData.updatedBy !== 'string' || !FIRESTORE_SAFE_ID_REGEX.test(opData.updatedBy)) {
+    issues.push('updatedBy_invalid');
+  }
+  if (authUid && opData.updatedBy !== authUid) {
+    issues.push('updatedBy_ne_auth');
+  }
+  if (
+    typeof opData.updatedByName !== 'string' ||
+    opData.updatedByName.length < 1 ||
+    opData.updatedByName.length > 120
+  ) {
+    issues.push('updatedByName_invalid');
+  }
+
+  if (existingData) {
+    if (
+      typeof existingData.category === 'string' &&
+      VALID_DASHBOARD_CATEGORIES.has(existingData.category) &&
+      opData.category !== existingData.category
+    ) {
+      issues.push('existing_cat_mismatch');
+    }
+    if (
+      typeof existingData.machine === 'string' &&
+      typeof opData.machine === 'string' &&
+      opData.machine.toLowerCase() !== existingData.machine.toLowerCase()
+    ) {
+      issues.push('existing_mach_mismatch');
+    }
+  }
+
+  const reports = opData.reports;
+  let r0Summary: Record<string, unknown> | null = null;
+  if (!Array.isArray(reports) || reports.length < 1 || reports.length > 10) {
+    issues.push('reports_size_invalid');
+  } else {
+    const r0 = reports[0] as Record<string, unknown>;
+    if (!r0 || typeof r0 !== 'object') {
+      issues.push('r0_not_map');
+    } else {
+      const r0Missing = ACTIVE_REPORT_REQUIRED_KEYS.filter((k) => !(k in r0));
+      const r0Extra = Object.keys(r0).filter((k) => !ACTIVE_REPORT_ALLOWED_KEYS.has(k));
+      if (r0Missing.length > 0) issues.push(`r0_missing:${r0Missing.join(',')}`);
+      if (r0Extra.length > 0) issues.push(`r0_extra:${r0Extra.join(',')}`);
+      if (typeof r0.id !== 'string' || !FIRESTORE_SAFE_ID_REGEX.test(r0.id)) issues.push('r0_id');
+      if (typeof r0.reportDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(r0.reportDate)) issues.push('r0_date');
+      if (typeof r0.shift !== 'string' || !VALID_SHIFTS_FOR_ACTIVE.has(r0.shift)) issues.push('r0_shift');
+      if (typeof r0.category !== 'string' || !VALID_DASHBOARD_CATEGORIES.has(r0.category)) issues.push('r0_cat');
+      if (r0.category !== opData.category) issues.push('r0_cat_ne_top');
+      if (typeof r0.machine !== 'string' || r0.machine.length > 64) issues.push('r0_mach');
+      if (
+        typeof r0.machine === 'string' &&
+        typeof opData.machine === 'string' &&
+        r0.machine.toLowerCase() !== opData.machine.toLowerCase()
+      ) {
+        issues.push('r0_mach_ne_top');
+      }
+      if (typeof r0.information !== 'string' || r0.information.length < 1 || r0.information.length > 2000) issues.push('r0_info');
+      if (typeof r0.followUp !== 'string' || r0.followUp.length > 2000) issues.push('r0_followUp');
+      if (typeof r0.palletLocation !== 'string' || r0.palletLocation.length > 200) issues.push('r0_pallet');
+      if ('variant' in r0 && (typeof r0.variant !== 'string' || r0.variant.length > 200)) issues.push('r0_variant');
+      if (
+        'routineStabilityPercent' in r0 &&
+        (typeof r0.routineStabilityPercent !== 'number' || r0.routineStabilityPercent < 0 || r0.routineStabilityPercent > 100)
+      ) {
+        issues.push('r0_pct');
+      }
+      if (typeof r0.isCompleted !== 'boolean') issues.push('r0_isCompleted');
+      if ('isRepairStart' in r0 && typeof r0.isRepairStart !== 'boolean') issues.push('r0_isRepairStart');
+      if ('activityStage' in r0 && (typeof r0.activityStage !== 'string' || !VALID_ACTIVE_STAGES.has(r0.activityStage))) {
+        issues.push('r0_stage');
+      }
+      if (
+        'militaryRound' in r0 &&
+        (typeof r0.militaryRound !== 'number' || !Number.isInteger(r0.militaryRound) || r0.militaryRound < 1 || r0.militaryRound > 50)
+      ) {
+        issues.push('r0_milRound');
+      }
+      if ('militaryStatus' in r0 && (typeof r0.militaryStatus !== 'string' || !VALID_MILITARY_STATUSES.has(r0.militaryStatus))) {
+        issues.push('r0_milStatus');
+      }
+      if (
+        'militaryLeakBoxes' in r0 &&
+        (typeof r0.militaryLeakBoxes !== 'number' || !Number.isInteger(r0.militaryLeakBoxes) || r0.militaryLeakBoxes < 0 || r0.militaryLeakBoxes > 500)
+      ) {
+        issues.push('r0_milBoxes');
+      }
+      if ('stabilityPhase' in r0 && (typeof r0.stabilityPhase !== 'string' || !VALID_STABILITY_PHASES.has(r0.stabilityPhase))) {
+        issues.push('r0_stabPhase');
+      }
+      if ('stabilityStatus' in r0 && (typeof r0.stabilityStatus !== 'string' || !VALID_STABILITY_STATUSES.has(r0.stabilityStatus))) {
+        issues.push('r0_stabStatus');
+      }
+      if ('leakLine' in r0 && (typeof r0.leakLine !== 'string' || r0.leakLine.length > 200)) issues.push('r0_leakLine');
+      if (typeof r0.createdBy !== 'string' || !FIRESTORE_SAFE_ID_REGEX.test(r0.createdBy)) issues.push('r0_cBy');
+      if (typeof r0.createdByName !== 'string' || r0.createdByName.length < 1 || r0.createdByName.length > 120) issues.push('r0_cName');
+      if ('updatedBy' in r0 && (typeof r0.updatedBy !== 'string' || !FIRESTORE_SAFE_ID_REGEX.test(r0.updatedBy))) issues.push('r0_uBy');
+      if ('updatedByName' in r0 && (typeof r0.updatedByName !== 'string' || r0.updatedByName.length > 120)) issues.push('r0_uName');
+      if (typeof r0.createdAt !== 'string' || r0.createdAt.length > 64) issues.push('r0_cAt');
+      if (typeof r0.updatedAt !== 'string' || r0.updatedAt.length > 64) issues.push('r0_uAt');
+
+      r0Summary = {
+        cat: r0.category ?? null,
+        mach: r0.machine ?? null,
+        machLen: typeof r0.machine === 'string' ? r0.machine.length : -1,
+        idLen: typeof r0.id === 'string' ? r0.id.length : -1,
+        date: r0.reportDate,
+        sh: r0.shift,
+        stg: r0.activityStage,
+        mRnd: r0.militaryRound,
+        mRndInt: Number.isInteger(r0.militaryRound),
+        mSt: r0.militaryStatus,
+        mBx: r0.militaryLeakBoxes,
+        mBxInt: Number.isInteger(r0.militaryLeakBoxes),
+        isComp: r0.isCompleted,
+        isRepStart: r0.isRepairStart,
+        varLen: typeof r0.variant === 'string' ? r0.variant.length : null,
+        leakLen: typeof r0.leakLine === 'string' ? r0.leakLine.length : null,
+        infoLen: typeof r0.information === 'string' ? r0.information.length : -1,
+        fuLen: typeof r0.followUp === 'string' ? r0.followUp.length : -1,
+        cAtLen: typeof r0.createdAt === 'string' ? r0.createdAt.length : -1,
+        uAtLen: typeof r0.updatedAt === 'string' ? r0.updatedAt.length : -1,
+        cByOk: typeof r0.createdBy === 'string' && FIRESTORE_SAFE_ID_REGEX.test(r0.createdBy),
+        uByOk: !('updatedBy' in r0) || (typeof r0.updatedBy === 'string' && FIRESTORE_SAFE_ID_REGEX.test(r0.updatedBy)),
+        kCount: Object.keys(r0).length,
+      };
+    }
+  }
+
+  return {
+    issues,
+    r0Summary,
+    topChecks: {
+      uidOk: authUid ? opData.updatedBy === authUid : null,
+      uNameLen: typeof opData.updatedByName === 'string' ? opData.updatedByName.length : -1,
+      date: opData.latestReportDate,
+      rCount: Array.isArray(reports) ? reports.length : -1,
+      opKeys: keys.sort(),
+      exKeys: existingData ? Object.keys(existingData).sort() : null,
+      exIdOk: existingData ? existingData.id === caseId : null,
+      exWsOk: existingData ? existingData.workspaceId === WORKSPACE_ID : null,
+      existingExists: Boolean(existingData),
+      existingCat: existingData?.category ?? null,
+      existingMach: existingData?.machine ?? null,
+      opCat: opData.category ?? null,
+      opMach: opData.machine ?? null,
+    },
+  };
+}

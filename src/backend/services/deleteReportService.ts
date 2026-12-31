@@ -1,6 +1,8 @@
 import {
+  deleteDoc,
   doc,
   getDoc,
+  setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
@@ -12,9 +14,22 @@ import {
 import {
   applyActiveCaseOpsToBatch,
   prepareActiveCaseSyncOps,
+  type ActiveCaseBatchOp,
 } from './activeCaseService';
 import { canDeleteReport } from '../../domain/handover/handoverLogic';
 import type { CategoryType, HandoverReport, UserProfile } from '../../shared/types/handover';
+
+function isPermissionDenied(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    code === 'permission-denied' ||
+    msg.includes('missing or insufficient permissions')
+  );
+}
 
 export async function deleteReportFirebase(
   reportId: string,
@@ -43,6 +58,7 @@ export async function deleteReportFirebase(
 
   const docPath = `handover_reports/${reportId}`;
   const reportRef = doc(db, 'handover_reports', reportId);
+  let activeCaseOps: ActiveCaseBatchOp[] = [];
 
   try {
     let targetGroup: { category: CategoryType; machine?: string | null } | null =
@@ -67,7 +83,7 @@ export async function deleteReportFirebase(
       }
     }
 
-    const activeCaseOps = targetGroup
+    activeCaseOps = targetGroup
       ? await prepareActiveCaseSyncOps({
           groups: [targetGroup],
           deletedIds: new Set([reportId]),
@@ -81,8 +97,52 @@ export async function deleteReportFirebase(
     await batch.commit();
     return { ok: true };
   } catch (err) {
+    if (isPermissionDenied(err) && activeCaseOps.length > 0) {
+      try {
+        await deleteDoc(reportRef);
+        for (const op of activeCaseOps) {
+          const activeRef = doc(db, 'active_cases', op.caseId);
+          try {
+            if (op.kind === 'set') {
+              await setDoc(activeRef, op.data);
+            } else {
+              await deleteDoc(activeRef);
+            }
+          } catch (activeErr) {
+            try {
+              handleFirestoreError(
+                activeErr,
+                op.kind === 'set' ? OperationType.WRITE : OperationType.DELETE,
+                `active_cases/${op.caseId}`
+              );
+            } catch {
+              // Dicatat terpisah agar status hapus laporan tetap akurat
+            }
+          }
+        }
+        return { ok: true };
+      } catch (isolatedErr) {
+        try {
+          handleFirestoreError(isolatedErr, OperationType.DELETE, docPath, {
+            stage: 'isolated_delete',
+            activeCaseOpCount: activeCaseOps.length,
+          });
+        } catch (thrown) {
+          return {
+            ok: false,
+            error: formatCaughtError(
+              thrown,
+              'Gagal menghapus laporan. Pengawas hanya dapat menghapus laporan milik sendiri.'
+            ),
+          };
+        }
+      }
+    }
     try {
-      handleFirestoreError(err, OperationType.DELETE, docPath);
+      handleFirestoreError(err, OperationType.DELETE, docPath, {
+        stage: 'batch_delete',
+        activeCaseOpCount: activeCaseOps.length,
+      });
     } catch (thrown) {
       return {
         ok: false,

@@ -141,12 +141,354 @@ function normalizeIntegerInRange(
 
 function isTimestampLike(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
-  const candidate = value as { toDate?: unknown; seconds?: unknown; nanoseconds?: unknown };
-  if (typeof candidate.toDate === 'function') return true;
-  return (
-    typeof candidate.seconds === 'number' &&
-    typeof candidate.nanoseconds === 'number'
-  );
+  const candidate = value as { toDate?: unknown };
+  return typeof candidate.toDate === 'function';
+}
+
+export function pruneNoopDeleteFields(
+  updates: Record<string, unknown>,
+  rawDocData: Record<string, unknown> | null | undefined,
+  deleteSentinel: unknown
+): Record<string, unknown> {
+  if (!rawDocData || typeof rawDocData !== 'object') {
+    return updates;
+  }
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(updates)) {
+    if (value === deleteSentinel && !(key in rawDocData)) {
+      continue;
+    }
+    next[key] = value;
+  }
+  return next;
+}
+
+export interface HandoverUpdateDiagnostics {
+  getDocOk: boolean;
+  rawDocExists: boolean;
+  rawIdMatches: boolean | null;
+  rawWorkspaceMatches: boolean | null;
+  rawCreatedByValid: boolean | null;
+  rawCreatedByNameValid: boolean | null;
+  rawCreatedAtIsTimestamp: boolean | null;
+  rawExtraKeys: string[];
+  rawFieldTypes: Record<string, string>;
+  callerRole: string;
+  callerApproval: string;
+  callerCanEditAll: boolean;
+  callerHasMsApp: boolean;
+  callerIdMatchesAuth: boolean | null;
+  isCallerOwnerOfRaw: boolean | null;
+  updateKeys: string[];
+  changedSummary: Record<string, string>;
+  updateFieldSummary: Record<string, string>;
+  repairKeys: string[];
+  activeCaseOpCount: number;
+  stage: 'batch' | 'isolated_report';
+  issues: string[];
+}
+
+const VALID_SHIFTS = new Set(['Shift 1', 'Shift 2', 'Shift 3']);
+const VALID_CATEGORIES = new Set([
+  'OVERHAUL',
+  'STABILITY TINGGI',
+  'CASE PERBAIKAN PART',
+  'COMMISSIONING / TRIAL / CHANGE OVER',
+  'STABILITY RUTIN',
+]);
+const VALID_STAGES = new Set(['OH', 'REPAIR', 'MILITARY', 'STABILITY']);
+const VALID_MILITARY_STATUSES = new Set(['PENDING', 'OK', 'LEAK']);
+const VALID_STABILITY_PHASES = new Set(['4_HOURS', '8_HOURS', '4_AND_8_HOURS']);
+const VALID_STABILITY_STATUSES = new Set(['PENDING', 'OK', 'LEAK']);
+
+export function inspectHandoverUpdateFailure(params: {
+  reportId: string;
+  user: Pick<UserProfile, 'id' | 'role' | 'approvalStatus' | 'canEditAll' | 'allowedApps'>;
+  authUid?: string | null;
+  getDocOk: boolean;
+  rawDocData: Record<string, unknown> | null | undefined;
+  finalUpdates: Record<string, unknown>;
+  repairFields: Record<string, unknown>;
+  activeCaseOpCount: number;
+  stage: 'batch' | 'isolated_report';
+  deleteSentinel: unknown;
+  timestampSentinel?: unknown;
+}): HandoverUpdateDiagnostics {
+  const {
+    reportId,
+    user,
+    authUid = null,
+    getDocOk,
+    rawDocData,
+    finalUpdates,
+    repairFields,
+    activeCaseOpCount,
+    stage,
+    deleteSentinel,
+    timestampSentinel,
+  } = params;
+
+  const describeValue = (value: unknown): string => {
+    if (value === deleteSentinel) return 'DELETE';
+    if (timestampSentinel !== undefined && value === timestampSentinel) return 'SERVER_TS';
+    if (value === null) return 'null';
+    if (value === undefined) return 'undefined';
+    if (typeof value === 'boolean') return `bool:${value}`;
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value)) return 'num:nonfinite';
+      return `${Number.isInteger(value) ? 'int' : 'float'}:${value}`;
+    }
+    if (typeof value === 'string') return `str(len=${value.length})`;
+    if (isTimestampLike(value)) return 'timestamp';
+    if (Array.isArray(value)) return `array(len=${value.length})`;
+    return `obj:${Object.keys(value as Record<string, unknown>).slice(0, 4).join(',')}`;
+  };
+
+  const issues: string[] = [];
+  const rawDocExists = Boolean(rawDocData && typeof rawDocData === 'object');
+  const callerRole = String(user.role || '').toLowerCase();
+  const callerApproval = String(user.approvalStatus || '').toLowerCase();
+  const callerCanEditAll = Boolean(user.canEditAll);
+  const callerIdMatchesAuth = authUid ? user.id === authUid : null;
+  if (callerIdMatchesAuth === false) issues.push('caller_uid_mismatch_auth');
+  const callerHasMsApp =
+    callerRole === 'admin' ||
+    (Array.isArray(user.allowedApps)
+      ? user.allowedApps.includes('ms')
+      : callerRole === 'pengawas' || callerRole === 'supervisor');
+
+  if (!FIRESTORE_ID_REGEX.test(reportId)) issues.push('reportId_invalid');
+  if (callerApproval !== 'approved' && callerRole !== 'admin') {
+    issues.push('caller_not_approved');
+  }
+  if (callerRole === 'tamu') issues.push('caller_is_tamu');
+  if (!callerHasMsApp) issues.push('caller_missing_ms_app');
+
+  let rawIdMatches: boolean | null = null;
+  let rawWorkspaceMatches: boolean | null = null;
+  let rawCreatedByValid: boolean | null = null;
+  let rawCreatedByNameValid: boolean | null = null;
+  let rawCreatedAtIsTimestamp: boolean | null = null;
+  let isCallerOwnerOfRaw: boolean | null = null;
+  let rawExtraKeys: string[] = [];
+
+  if (!getDocOk) {
+    issues.push('getDoc_failed');
+  } else if (!rawDocExists) {
+    issues.push('raw_doc_missing');
+  } else if (rawDocData) {
+    rawIdMatches = typeof rawDocData.id === 'string' && rawDocData.id === reportId;
+    rawWorkspaceMatches = rawDocData.workspaceId === WORKSPACE_ID;
+    const rawCreatedBy =
+      typeof rawDocData.createdBy === 'string' ? rawDocData.createdBy : '';
+    rawCreatedByValid = FIRESTORE_ID_REGEX.test(rawCreatedBy);
+    const rawCreatedByName =
+      typeof rawDocData.createdByName === 'string' ? rawDocData.createdByName : '';
+    rawCreatedByNameValid =
+      rawCreatedByName.length >= 1 && rawCreatedByName.length <= 120;
+    rawCreatedAtIsTimestamp = isTimestampLike(rawDocData.createdAt);
+    isCallerOwnerOfRaw = rawCreatedBy === user.id;
+    rawExtraKeys = Object.keys(rawDocData).filter(
+      (k) => !HANDOVER_REPORT_SCHEMA_KEYS.has(k)
+    );
+
+    const isSupOrAdmin =
+      callerRole === 'admin' ||
+      callerRole === 'supervisor' ||
+      (callerCanEditAll && callerRole !== 'tamu');
+    if (!isSupOrAdmin && !isCallerOwnerOfRaw) {
+      issues.push('not_owner_or_supervisor');
+    }
+    if (!rawCreatedByValid && !isSupOrAdmin) {
+      issues.push('raw_createdBy_invalid_non_supervisor');
+    }
+    if (!rawIdMatches && finalUpdates.id !== reportId) {
+      issues.push('id_mismatch_unrepaired');
+    }
+    if (!rawWorkspaceMatches && finalUpdates.workspaceId !== WORKSPACE_ID) {
+      issues.push('workspace_mismatch_unrepaired');
+    }
+    if (!rawCreatedAtIsTimestamp && !('createdAt' in repairFields)) {
+      issues.push('createdAt_not_timestamp_unrepaired');
+    }
+    if (rawExtraKeys.length > 0) {
+      const unrepairedExtra = rawExtraKeys.filter(
+        (k) => finalUpdates[k] !== deleteSentinel
+      );
+      if (unrepairedExtra.length > 0) {
+        issues.push(`extra_keys_unrepaired:${unrepairedExtra.slice(0, 5).join(',')}`);
+      }
+    }
+  }
+
+  for (const key of Object.keys(finalUpdates)) {
+    if (!HANDOVER_REPORT_SCHEMA_KEYS.has(key) && finalUpdates[key] !== deleteSentinel) {
+      issues.push(`unexpected_update_key:${key}`);
+    }
+  }
+
+  const rd = finalUpdates.reportDate;
+  if (typeof rd !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rd)) {
+    issues.push('reportDate_invalid');
+  }
+  if (typeof finalUpdates.shift !== 'string' || !VALID_SHIFTS.has(finalUpdates.shift)) {
+    issues.push('shift_invalid');
+  }
+  if (
+    typeof finalUpdates.category !== 'string' ||
+    !VALID_CATEGORIES.has(finalUpdates.category)
+  ) {
+    issues.push('category_invalid');
+  }
+  if (
+    typeof finalUpdates.machine !== 'string' ||
+    finalUpdates.machine.length < 1 ||
+    finalUpdates.machine.length > 64
+  ) {
+    issues.push('machine_invalid');
+  }
+  if (
+    typeof finalUpdates.information !== 'string' ||
+    finalUpdates.information.length < 1 ||
+    finalUpdates.information.length > 2000
+  ) {
+    issues.push('information_invalid');
+  }
+  const stg = finalUpdates.activityStage;
+  if (stg !== undefined && stg !== deleteSentinel && (typeof stg !== 'string' || !VALID_STAGES.has(stg))) {
+    issues.push('activityStage_invalid');
+  }
+  const mr = finalUpdates.militaryRound;
+  if (
+    mr !== undefined &&
+    mr !== deleteSentinel &&
+    (typeof mr !== 'number' || !Number.isInteger(mr) || mr < 1 || mr > 50)
+  ) {
+    issues.push('militaryRound_invalid');
+  }
+  const ms = finalUpdates.militaryStatus;
+  if (
+    ms !== undefined &&
+    ms !== deleteSentinel &&
+    (typeof ms !== 'string' || !VALID_MILITARY_STATUSES.has(ms))
+  ) {
+    issues.push('militaryStatus_invalid');
+  }
+  const mlb = finalUpdates.militaryLeakBoxes;
+  if (
+    mlb !== undefined &&
+    mlb !== deleteSentinel &&
+    (typeof mlb !== 'number' || !Number.isInteger(mlb) || mlb < 0 || mlb > 500)
+  ) {
+    issues.push('militaryLeakBoxes_invalid');
+  }
+  const sp = finalUpdates.stabilityPhase;
+  if (
+    sp !== undefined &&
+    sp !== deleteSentinel &&
+    (typeof sp !== 'string' || !VALID_STABILITY_PHASES.has(sp))
+  ) {
+    issues.push('stabilityPhase_invalid');
+  }
+  const ss = finalUpdates.stabilityStatus;
+  if (
+    ss !== undefined &&
+    ss !== deleteSentinel &&
+    (typeof ss !== 'string' || !VALID_STABILITY_STATUSES.has(ss))
+  ) {
+    issues.push('stabilityStatus_invalid');
+  }
+  const pct = finalUpdates.routineStabilityPercent;
+  if (
+    pct !== undefined &&
+    pct !== deleteSentinel &&
+    (typeof pct !== 'number' || !Number.isFinite(pct) || pct < 0 || pct > 100)
+  ) {
+    issues.push('routineStabilityPercent_invalid');
+  }
+  if (typeof finalUpdates.updatedBy !== 'string' || finalUpdates.updatedBy !== user.id) {
+    issues.push('updatedBy_mismatch');
+  }
+  if (
+    typeof finalUpdates.updatedByName !== 'string' ||
+    finalUpdates.updatedByName.length < 1 ||
+    finalUpdates.updatedByName.length > 120
+  ) {
+    issues.push('updatedByName_invalid');
+  }
+  const fu = finalUpdates.followUp;
+  if (fu !== undefined && (typeof fu !== 'string' || fu.length > 2000)) {
+    issues.push('followUp_invalid');
+  }
+  const pl = finalUpdates.palletLocation;
+  if (pl !== undefined && (typeof pl !== 'string' || pl.length > 200)) {
+    issues.push('palletLocation_invalid');
+  }
+  const vr = finalUpdates.variant;
+  if (vr !== undefined && vr !== deleteSentinel && (typeof vr !== 'string' || vr.length > 200)) {
+    issues.push('variant_invalid');
+  }
+  const ll = finalUpdates.leakLine;
+  if (ll !== undefined && ll !== deleteSentinel && (typeof ll !== 'string' || ll.length > 200)) {
+    issues.push('leakLine_invalid');
+  }
+  if (finalUpdates.isCompleted !== undefined && typeof finalUpdates.isCompleted !== 'boolean') {
+    issues.push('isCompleted_invalid');
+  }
+  if (finalUpdates.isRepairStart !== undefined && typeof finalUpdates.isRepairStart !== 'boolean') {
+    issues.push('isRepairStart_invalid');
+  }
+
+  const rawFieldTypes: Record<string, string> = {};
+  if (rawDocData && typeof rawDocData === 'object') {
+    for (const k of Object.keys(rawDocData).sort()) {
+      rawFieldTypes[k] = describeValue(rawDocData[k]);
+    }
+  }
+  const updateFieldSummary: Record<string, string> = {};
+  for (const k of Object.keys(finalUpdates).sort()) {
+    updateFieldSummary[k] = describeValue(finalUpdates[k]);
+  }
+
+  const changedSummary: Record<string, string> = {};
+  for (const k of Object.keys(finalUpdates).sort()) {
+    const nextVal = finalUpdates[k];
+    const nextDesc = describeValue(nextVal);
+    if (!rawDocData || !(k in rawDocData)) {
+      changedSummary[k] = `+${nextDesc}`;
+      continue;
+    }
+    const prevVal = rawDocData[k];
+    const prevDesc = describeValue(prevVal);
+    if (prevDesc !== nextDesc || prevVal !== nextVal) {
+      changedSummary[k] = `${prevDesc}->${nextDesc}`;
+    }
+  }
+
+  return {
+    stage,
+    issues,
+    activeCaseOpCount,
+    callerRole,
+    callerApproval,
+    callerCanEditAll,
+    callerHasMsApp,
+    callerIdMatchesAuth,
+    isCallerOwnerOfRaw,
+    getDocOk,
+    rawDocExists,
+    rawIdMatches,
+    rawWorkspaceMatches,
+    rawCreatedByValid,
+    rawCreatedByNameValid,
+    rawCreatedAtIsTimestamp,
+    rawExtraKeys: rawExtraKeys.slice(0, 12),
+    repairKeys: Object.keys(repairFields).sort(),
+    updateKeys: Object.keys(finalUpdates).sort(),
+    changedSummary,
+    rawFieldTypes,
+    updateFieldSummary,
+  };
 }
 
 export function buildLegacyReportRepairFields<TStamp, TDelete>(params: {
