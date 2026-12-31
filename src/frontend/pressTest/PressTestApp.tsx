@@ -877,7 +877,7 @@ export function PressTestApp({
                     Belum ada data Press-Test hari ini ({formatShortDateId(operationalToday)})
                   </p>
                   <p className="text-xs text-ink-muted">
-                    Beranda hanya menampilkan hasil hari operasional berjalan. Data hari sebelumnya tetap tersimpan dan bisa dilihat di tab Ekspor.
+                    Data hari sebelumnya dapat dilihat di menu Ekspor.
                   </p>
                 </div>
               ) : (

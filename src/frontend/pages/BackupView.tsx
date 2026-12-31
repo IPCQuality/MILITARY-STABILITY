@@ -24,6 +24,7 @@ import {
   executeMonthlyOfflineBackup,
   getDriveConnectedEmail,
   hasDriveConnection,
+  loadMonthEndActivitySignal,
   loadMonthlyBackupHistory,
   loadMonthlyBackupPreview,
   loadMonthlyPressTestPhotoTargets,
@@ -38,10 +39,12 @@ import {
   formatMonthShift3ReadyLabel,
   getJakartaCalendarParts,
   getMonthDateRange,
+  getPendingEndOfMonthActivityTarget,
   getRecentMonthOptions,
   isBackupMonthUnlockedForUser,
   isMonthOperationalComplete,
   shiftYearMonth,
+  type MonthEndActivitySignal,
   type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
 import { canAccessBackup } from '../../domain/pressTest/pressTestLogic';
@@ -116,6 +119,9 @@ export function BackupView({
   const [earlyBackupConfirm, setEarlyBackupConfirm] = useState<
     'offline' | 'gdrive' | null
   >(null);
+  const [activitySignals, setActivitySignals] = useState<
+    Record<string, MonthEndActivitySignal>
+  >({});
 
   useEffect(() => {
     if (initialMonth) {
@@ -135,22 +141,44 @@ export function BackupView({
     if (refreshNonce > 0) {
       setPreviewsByMonth({});
     }
-    void loadMonthlyBackupHistory(refreshNonce > 0).then((res) => {
+    void loadMonthlyBackupHistory(refreshNonce > 0).then(async (res) => {
       if (!active) return;
       setLoadingHistory(false);
       if (!res.error) {
         setHistory(res.entries);
+        const backedUpSetLocal = new Set(Object.keys(res.entries));
+        const targetYm = getPendingEndOfMonthActivityTarget({
+          backedUpMonths: backedUpSetLocal,
+        });
+        let fetchedSignal: MonthEndActivitySignal | null = null;
+        if (targetYm) {
+          const actRes = await loadMonthEndActivitySignal(
+            targetYm,
+            refreshNonce > 0
+          );
+          if (!active) return;
+          fetchedSignal = actRes.signal;
+          setActivitySignals((prev) => ({
+            ...prev,
+            [targetYm]: actRes.signal,
+          }));
+        }
+
         if (!hasAppliedInitialMonth) {
           const evalResult = evaluateBackupMenuUnlock({
             isAdmin,
-            backedUpMonths: new Set(Object.keys(res.entries)),
+            backedUpMonths: backedUpSetLocal,
+            activitySignal: fetchedSignal,
           });
           if (evalResult.reminder) {
             setSelectedMonth(evalResult.reminder.yearMonth);
           } else {
             const { yearMonth: nowYm } = getJakartaCalendarParts();
             const prevYm = shiftYearMonth(nowYm, -1);
-            if (!isMonthOperationalComplete(prevYm) && !res.entries[prevYm]) {
+            if (
+              !isMonthOperationalComplete(prevYm, new Date(), fetchedSignal) &&
+              !res.entries[prevYm]
+            ) {
               setSelectedMonth(prevYm);
             }
           }
@@ -174,17 +202,18 @@ export function BackupView({
         targetYearMonth: selectedMonth,
         isAdmin,
         backedUpMonths: backedUpSet,
+        activitySignal: activitySignals,
       }),
-    [selectedMonth, isAdmin, backedUpSet]
+    [selectedMonth, isAdmin, backedUpSet, activitySignals]
   );
 
   const selectedReadyLabel = useMemo(
-    () => formatMonthShift3ReadyLabel(selectedMonth),
-    [selectedMonth]
+    () => formatMonthShift3ReadyLabel(selectedMonth, activitySignals),
+    [selectedMonth, activitySignals]
   );
   const isSelectedMonthComplete = useMemo(
-    () => isMonthOperationalComplete(selectedMonth),
-    [selectedMonth]
+    () => isMonthOperationalComplete(selectedMonth, new Date(), activitySignals),
+    [selectedMonth, activitySignals]
   );
 
   const selectedRange = useMemo(
@@ -324,6 +353,7 @@ export function BackupView({
         actorUser: currentUser,
         existingHistory: history,
         preview: currentPreview ?? undefined,
+        activitySignal: activitySignals,
         onProgress: setProgress,
       });
 
@@ -659,6 +689,7 @@ export function BackupView({
                     targetYearMonth: opt.yearMonth,
                     isAdmin,
                     backedUpMonths: backedUpSet,
+                    activitySignal: activitySignals,
                   });
                   return (
                     <option key={opt.yearMonth} value={opt.yearMonth}>
@@ -744,7 +775,7 @@ export function BackupView({
           >
             <Lock className="w-4 h-4 text-ink-subtle shrink-0" />
             <span>
-              Terkunci hingga Shift 3 tgl {selectedRange.daysInMonth} selesai ({selectedReadyLabel})
+              Terkunci hingga {selectedReadyLabel}
             </span>
           </div>
         )}

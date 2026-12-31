@@ -14,9 +14,11 @@ import {
   formatMonthShift3ReadyLabel,
   getEndOfMonthBackupReminder,
   getMonthDateRange,
+  getPendingEndOfMonthActivityTarget,
   getRecentMonthOptions,
   isBackupDueWindowActive,
   isBackupMonthUnlockedForUser,
+  isBackupStatusCheckWindowActive,
   isMonthOperationalComplete,
   shiftYearMonth,
 } from './monthlyBackup';
@@ -225,6 +227,167 @@ test('evaluateBackupMenuUnlock & isBackupMonthUnlockedForUser mengunci non-admin
   });
   assert.equal(nonAdminAfterBackup.unlocked, false);
   assert.equal(nonAdminAfterBackup.reminder, null);
+});
+
+test('akhir bulan hari Minggu: libur buka 00:00 WIB tgl 1, ada aktivitas web buka 10:00 WIB tgl 1', () => {
+  // 31 Mei 2026 adalah hari Minggu
+  assert.equal(formatMonthShift3ReadyLabel('2026-05'), '1 Jun, 00:00 WIB');
+  assert.equal(
+    formatMonthShift3ReadyLabel('2026-05', {
+      yearMonth: '2026-05',
+      hasLastDayActivity: false,
+    }),
+    '1 Jun, 00:00 WIB'
+  );
+  // Minggu libur: tepat 1 Jun 00:00 WIB (31 Mei 17:00 UTC) sudah terbuka
+  assert.equal(
+    isMonthOperationalComplete('2026-05', new Date('2026-05-31T17:00:00.000Z'), {
+      yearMonth: '2026-05',
+      hasLastDayActivity: false,
+    }),
+    true
+  );
+
+  // Minggu masuk & ada aktivitas web: terbuka 1 Jun 10:00 WIB (sama seperti Senin–Jumat)
+  const sundayActiveSignal = {
+    yearMonth: '2026-05',
+    hasLastDayActivity: true,
+    latestShift3TimestampMs: null,
+  };
+  assert.equal(
+    formatMonthShift3ReadyLabel('2026-05', sundayActiveSignal),
+    '1 Jun, 10:00 WIB'
+  );
+  assert.equal(
+    isMonthOperationalComplete(
+      '2026-05',
+      new Date('2026-06-01T01:00:00.000Z'), // 08:00 WIB
+      sundayActiveSignal
+    ),
+    false
+  );
+  assert.equal(
+    isMonthOperationalComplete(
+      '2026-05',
+      new Date('2026-06-01T03:00:00.000Z'), // 10:00 WIB
+      sundayActiveSignal
+    ),
+    true
+  );
+  const evalActiveSundayMorning = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set<string>(),
+    now: new Date('2026-06-01T00:30:00.000Z'), // 07:30 WIB
+    activitySignal: sundayActiveSignal,
+  });
+  assert.equal(evalActiveSundayMorning.unlocked, false);
+  assert.equal(evalActiveSundayMorning.unlockDateLabel, '1 Jun, 10:00 WIB');
+});
+
+test('inputan Shift 3 akhir bulan selesai membuka backup 30 menit kemudian tanpa melewati jadwal baku', () => {
+  // 31 Des 2026 23:20 WIB = 2026-12-31T16:20:00.000Z
+  const shift3DoneMs = Date.parse('2026-12-31T16:20:00.000Z');
+  const signal = {
+    yearMonth: '2026-12',
+    hasLastDayActivity: true,
+    latestShift3TimestampMs: shift3DoneMs,
+  };
+
+  assert.equal(formatMonthShift3ReadyLabel('2026-12', signal), '31 Des, 23:50 WIB');
+
+  // 23:45 WIB -> masih menunggu sisa 5 menit dari +30 menit
+  const before30m = new Date('2026-12-31T16:45:00.000Z');
+  const evalWaiting = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set(['2026-11']),
+    now: before30m,
+    activitySignal: signal,
+  });
+  assert.equal(evalWaiting.unlocked, false);
+  assert.equal(evalWaiting.unlockDateLabel, '31 Des, 23:50 WIB');
+
+  // 23:50 WIB -> tepat +30 menit -> terbuka di akhir bulan berjalan
+  const at30m = new Date('2026-12-31T16:50:00.000Z');
+  const evalReady = evaluateBackupMenuUnlock({
+    isAdmin: false,
+    backedUpMonths: new Set(['2026-11']),
+    now: at30m,
+    activitySignal: signal,
+  });
+  assert.equal(evalReady.unlocked, true);
+  assert.deepEqual(evalReady.reminder, {
+    yearMonth: '2026-12',
+    label: 'Desember 2026',
+    reason: 'end_of_month',
+    isCurrentMonth: true,
+  });
+  assert.equal(
+    isBackupMonthUnlockedForUser({
+      targetYearMonth: '2026-12',
+      isAdmin: false,
+      backedUpMonths: new Set(['2026-11']),
+      now: at30m,
+      activitySignal: signal,
+    }),
+    true
+  );
+
+  // Jika Shift 3 diedit terlambat pada 1 Jan 09:50 WIB, buka tetap paling lambat 1 Jan 10:00 WIB
+  const lateEditSignal = {
+    yearMonth: '2026-12',
+    hasLastDayActivity: true,
+    latestShift3TimestampMs: Date.parse('2027-01-01T02:50:00.000Z'),
+  };
+  assert.equal(
+    formatMonthShift3ReadyLabel('2026-12', lateEditSignal),
+    '1 Jan, 10:00 WIB'
+  );
+});
+
+test('getPendingEndOfMonthActivityTarget & isBackupStatusCheckWindowActive hanya memicu cek pada jendela transisi', () => {
+  // 31 Des pagi WIB -> cek bulan berjalan 2026-12 bila belum dibackup
+  assert.equal(
+    getPendingEndOfMonthActivityTarget({
+      now: new Date('2026-12-31T02:00:00.000Z'), // 09:00 WIB
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    '2026-12'
+  );
+  assert.equal(
+    isBackupStatusCheckWindowActive(new Date('2026-12-31T02:00:00.000Z')),
+    true
+  );
+
+  // 1 Jan 07:00 WIB -> cek bulan lalu 2026-12 sebelum 10:00 WIB
+  assert.equal(
+    getPendingEndOfMonthActivityTarget({
+      now: new Date('2027-01-01T00:00:00.000Z'), // 07:00 WIB
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    '2026-12'
+  );
+  assert.equal(
+    isBackupStatusCheckWindowActive(new Date('2027-01-01T00:00:00.000Z')),
+    true
+  );
+
+  // 1 Jan 10:00 WIB -> lewat batas akhir, tidak perlu query aktivitas lagi
+  assert.equal(
+    getPendingEndOfMonthActivityTarget({
+      now: new Date('2027-01-01T03:00:00.000Z'), // 10:00 WIB
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    null
+  );
+
+  // Pertengahan bulan (15 Des) -> tidak perlu query aktivitas akhir bulan
+  assert.equal(
+    getPendingEndOfMonthActivityTarget({
+      now: new Date('2026-12-15T05:00:00.000Z'),
+      backedUpMonths: new Set(['2026-11']),
+    }),
+    null
+  );
 });
 
 test('penamaan foto Press-Test terstruktur, tidak acak, aman untuk Drive, dan anti-duplikat', () => {

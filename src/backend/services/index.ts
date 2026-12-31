@@ -109,6 +109,7 @@ export {
   executeMonthlyOfflineBackup,
   loadFullMonthPressTestsForBackup,
   loadFullMonthReportsForBackup,
+  loadMonthEndActivitySignal,
   loadMonthlyBackupHistory,
   loadMonthlyBackupHistoryAdmin,
   loadMonthlyBackupPreview,

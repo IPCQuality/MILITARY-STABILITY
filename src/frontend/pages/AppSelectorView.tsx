@@ -12,11 +12,15 @@ import {
 import type { ActiveApp, UserProfile } from '../../shared/types/handover';
 import {
   getPendingUsersCountForAdmin,
+  loadMonthEndActivitySignal,
   loadMonthlyBackupHistory,
 } from '../../backend/services';
 import {
   evaluateBackupMenuUnlock,
-  isBackupDueWindowActive,
+  getMonthShift3CutoffUtcMs,
+  getPendingEndOfMonthActivityTarget,
+  isBackupStatusCheckWindowActive,
+  type MonthEndActivitySignal,
   type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
 import {
@@ -62,6 +66,9 @@ export function AppSelectorView({
   const [backupHistory, setBackupHistory] = useState<
     Record<string, MonthlyBackupEntry>
   >({});
+  const [monthEndActivity, setMonthEndActivity] =
+    useState<MonthEndActivitySignal | null>(null);
+  const [clockTick, setClockTick] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -71,14 +78,33 @@ export function AppSelectorView({
       });
     }
 
-    // Hemat kuota: hanya baca status log backup bila akun memiliki izin backup DAN (Admin atau memasuki jadwal backup akhir/awal bulan)
-    if (allowBackup && (currentUser.role === 'admin' || isBackupDueWindowActive())) {
+    // Hemat kuota: hanya baca status log backup bila akun memiliki izin backup DAN (Admin atau memasuki jendela cek akhir/awal bulan)
+    if (
+      allowBackup &&
+      (currentUser.role === 'admin' || isBackupStatusCheckWindowActive())
+    ) {
       void loadMonthlyBackupHistory(false).then((res) => {
         if (!active || res.error) return;
         setBackupHistory(res.entries);
+
+        const targetYm = getPendingEndOfMonthActivityTarget({
+          backedUpMonths: new Set(Object.keys(res.entries)),
+        });
+        if (targetYm) {
+          void loadMonthEndActivitySignal(
+            targetYm,
+            backupRefreshNonce > 0
+          ).then((actRes) => {
+            if (!active) return;
+            setMonthEndActivity(actRes.signal);
+          });
+        } else {
+          setMonthEndActivity(null);
+        }
       });
     } else {
       setBackupHistory({});
+      setMonthEndActivity(null);
     }
 
     return () => {
@@ -86,13 +112,32 @@ export function AppSelectorView({
     };
   }, [isAdmin, allowBackup, currentUser.role, currentUser.id, backupRefreshNonce]);
 
+  useEffect(() => {
+    if (!allowBackup || currentUser.role === 'admin' || !monthEndActivity) {
+      return;
+    }
+    const cutoffMs = getMonthShift3CutoffUtcMs(
+      monthEndActivity.yearMonth,
+      monthEndActivity
+    );
+    const delayMs = cutoffMs - Date.now();
+    if (delayMs > 0 && delayMs <= 12 * 60 * 60 * 1000) {
+      const timer = window.setTimeout(() => {
+        setClockTick(Date.now());
+      }, delayMs + 500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [allowBackup, currentUser.role, monthEndActivity]);
+
   const unlockEval = useMemo(
     () =>
       evaluateBackupMenuUnlock({
         isAdmin: currentUser.role === 'admin',
         backedUpMonths: new Set(Object.keys(backupHistory)),
+        now: new Date(clockTick),
+        activitySignal: monthEndActivity,
       }),
-    [currentUser.role, backupHistory]
+    [currentUser.role, backupHistory, clockTick, monthEndActivity]
   );
 
   const dueReminder = allowBackup ? unlockEval.reminder : null;
@@ -344,7 +389,7 @@ export function AppSelectorView({
                     ? currentUser.role === 'admin'
                       ? 'Unduh arsip ZIP offline atau backup ke Google Drive Admin'
                       : 'Unduh arsip ZIP offline Excel 1 bulan + foto ke PC'
-                    : `Terkunci hingga tutup ${unlockEval.monthEndDateLabel} (${unlockEval.unlockDateLabel}) · Khusus Admin sebelum waktunya`}
+                    : `Terkunci hingga ${unlockEval.unlockDateLabel}`}
                 </p>
               )}
             </div>

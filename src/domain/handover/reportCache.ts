@@ -22,6 +22,8 @@ export const EXPORT_CACHE_KEY = 'ms_export_reports_cache_v1';
 export const ADMIN_USERS_CACHE_KEY = 'ms_admin_users_cache_v1';
 export const ADMIN_PENDING_COUNT_CACHE_KEY = 'ms_admin_pending_count_v1';
 export const MONTHLY_BACKUP_HISTORY_CACHE_KEY = 'ms_monthly_backup_history_v1';
+export const MONTH_END_ACTIVITY_CACHE_KEY = 'ms_month_end_activity_v1';
+export const MONTH_END_ACTIVITY_CACHE_TTL_MS = 2 * 60 * 1000; // 2 menit
 export const MAX_HISTORY_CACHE_ENTRIES = 8;
 
 export interface ExportCachePayload {
@@ -453,6 +455,7 @@ export function clearAllPersistentCaches(storage: StorageLike | null): void {
     ADMIN_USERS_CACHE_KEY,
     ADMIN_PENDING_COUNT_CACHE_KEY,
     MONTHLY_BACKUP_HISTORY_CACHE_KEY,
+    MONTH_END_ACTIVITY_CACHE_KEY,
   ]) {
     try {
       storage.removeItem(key);
@@ -592,6 +595,68 @@ export function writeMonthlyBackupHistoryCache<T>(
       MONTHLY_BACKUP_HISTORY_CACHE_KEY,
       JSON.stringify({ savedAt: nowMs, entries })
     );
+  } catch {
+    // Abaikan
+  }
+}
+
+export interface CachedMonthEndActivity {
+  yearMonth: string;
+  hasLastDayActivity: boolean;
+  latestShift3TimestampMs?: number | null;
+}
+
+export function readMonthEndActivityCache(
+  storage: StorageLike | null,
+  yearMonth: string,
+  options?: { nowMs?: number }
+): CachedMonthEndActivity | null {
+  if (!storage) return null;
+  const nowMs = options?.nowMs ?? Date.now();
+  try {
+    const raw = storage.getItem(MONTH_END_ACTIVITY_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      savedAt?: number;
+      signal?: CachedMonthEndActivity;
+    };
+    if (
+      !parsed ||
+      typeof parsed.savedAt !== 'number' ||
+      !parsed.signal ||
+      parsed.signal.yearMonth !== yearMonth
+    ) {
+      return null;
+    }
+    if (nowMs - parsed.savedAt > MONTH_END_ACTIVITY_CACHE_TTL_MS) {
+      return null;
+    }
+    return parsed.signal;
+  } catch {
+    return null;
+  }
+}
+
+export function writeMonthEndActivityCache(
+  storage: StorageLike | null,
+  signal: CachedMonthEndActivity,
+  nowMs: number = Date.now()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      MONTH_END_ACTIVITY_CACHE_KEY,
+      JSON.stringify({ savedAt: nowMs, signal })
+    );
+  } catch {
+    // Abaikan
+  }
+}
+
+export function clearMonthEndActivityCache(storage: StorageLike | null): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(MONTH_END_ACTIVITY_CACHE_KEY);
   } catch {
     // Abaikan
   }

@@ -44,6 +44,7 @@ import {
   type ExportQueryWindow,
 } from '../../domain/handover/queryWindow';
 import {
+  clearMonthEndActivityCache,
   getBrowserLocalStorage,
   readDashboardCache,
   readExportCache,
@@ -708,6 +709,7 @@ export async function createReportFirebase(
     batch.set(newDocRef, payload);
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
+    clearMonthEndActivityCache(getBrowserLocalStorage());
   } catch (err) {
     if (isNetworkLikeError(err)) {
       const queued = enqueueMsCreateLocal({ docId, input, user, optimisticReport });
@@ -805,6 +807,7 @@ export async function updateReportFirebase(
     batch.update(reportRef, updates);
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
+    clearMonthEndActivityCache(getBrowserLocalStorage());
   } catch (err) {
     if (isNetworkLikeError(err)) {
       const queued = enqueueMsUpdateLocal({

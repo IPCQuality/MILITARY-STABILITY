@@ -42,6 +42,10 @@ import {
   enqueuePressTestUpdateLocal,
   isDeviceOffline,
 } from './offlineSyncService';
+import {
+  clearMonthEndActivityCache,
+  getBrowserLocalStorage,
+} from '../../domain/handover/reportCache';
 
 const PRESS_TEST_COLLECTION = 'presstest';
 const DEFAULT_QUERY_LIMIT = 300;
@@ -211,6 +215,7 @@ export async function createPressTestFirebase(
 
   try {
     await setDoc(doc(db, PRESS_TEST_COLLECTION, docId), payload);
+    clearMonthEndActivityCache(getBrowserLocalStorage());
     return { record: optimisticRecord, queuedOffline: false };
   } catch (err) {
     if (isNetworkLikeError(err)) {
@@ -283,6 +288,7 @@ export async function updatePressTestFirebase(
 
   try {
     await updateDoc(doc(db, PRESS_TEST_COLLECTION, existingRecord.id), payload);
+    clearMonthEndActivityCache(getBrowserLocalStorage());
     return { record: optimisticRecord, queuedOffline: false };
   } catch (err) {
     if (isNetworkLikeError(err)) {

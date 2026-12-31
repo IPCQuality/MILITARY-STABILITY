@@ -64,6 +64,19 @@ export interface BackupUnlockEvaluation {
   unlockDateLabel: string;
 }
 
+export interface MonthEndActivitySignal {
+  yearMonth: string; // e.g. '2026-12'
+  hasLastDayActivity: boolean;
+  latestShift3TimestampMs?: number | null;
+}
+
+export type MonthEndActivityInput =
+  | MonthEndActivitySignal
+  | ReadonlyMap<string, MonthEndActivitySignal>
+  | Record<string, MonthEndActivitySignal>
+  | null
+  | undefined;
+
 export interface DecodedDataUrlImage {
   mimeType: 'image/jpeg' | 'image/webp';
   ext: 'jpg' | 'webp';
@@ -152,11 +165,44 @@ export function getRecentMonthOptions(
 
 const SHIFT_3_WEEKDAY_END_HOUR_WIB = 6;
 const SHIFT_3_INPUT_GRACE_HOURS = 4; // Sesuai SHIFT_INPUT_GRACE_HOURS (06:00 + 4 jam = 10:00 WIB)
+const SHIFT_3_COMPLETE_BUFFER_MS = 30 * 60 * 1000; // +30 menit setelah input Shift 3 akhir bulan selesai
 
-export function getMonthShift3CutoffUtcMs(yearMonth: string): number {
+function isMonthEndActivitySignal(
+  value: unknown
+): value is MonthEndActivitySignal {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as MonthEndActivitySignal).yearMonth === 'string' &&
+    typeof (value as MonthEndActivitySignal).hasLastDayActivity === 'boolean'
+  );
+}
+
+function pickActivitySignal(
+  yearMonth: string,
+  input?: MonthEndActivityInput
+): MonthEndActivitySignal | null {
+  if (!input) return null;
+  if (isMonthEndActivitySignal(input)) {
+    return input.yearMonth === yearMonth ? input : null;
+  }
+  if (input instanceof Map) {
+    return input.get(yearMonth) ?? null;
+  }
+  const byKey = (input as Record<string, MonthEndActivitySignal | undefined>)[
+    yearMonth
+  ];
+  return byKey && byKey.yearMonth === yearMonth ? byKey : null;
+}
+
+export function getMonthShift3CutoffUtcMs(
+  yearMonth: string,
+  activityInput?: MonthEndActivityInput
+): number {
   const { year, month, daysInMonth } = getMonthDateRange(yearMonth);
   const lastDayUtc = new Date(Date.UTC(year, month - 1, daysInMonth));
   const lastDayOfWeek = lastDayUtc.getUTCDay(); // 0 = Minggu, 1 = Senin, ..., 6 = Sabtu
+  const signal = pickActivitySignal(yearMonth, activityInput);
 
   let readyHourWib = 0;
   if (lastDayOfWeek >= 1 && lastDayOfWeek <= 5) {
@@ -166,22 +212,51 @@ export function getMonthShift3CutoffUtcMs(yearMonth: string): number {
     // Sabtu: Shift 3 berakhir 21:00 WIB + 4 jam masa input = 01:00 WIB tanggal 1 bulan berikutnya
     readyHourWib = 1;
   } else {
-    // Minggu: Libur operasional (Shift 3 Sabtu sudah tutup), bulan selesai di pergantian tanggal 1 00:00 WIB
-    readyHourWib = 0;
+    // Minggu: jika masuk & ada aktivitas web pada hari Minggu tersebut -> 10:00 WIB tanggal 1 (sama seperti Senin–Jumat);
+    // jika libur / tidak ada aktivitas -> 00:00 WIB tanggal 1.
+    readyHourWib = signal?.hasLastDayActivity
+      ? SHIFT_3_WEEKDAY_END_HOUR_WIB + SHIFT_3_INPUT_GRACE_HOURS
+      : 0;
   }
 
-  return Date.UTC(year, month - 1, daysInMonth + 1, readyHourWib - 7, 0, 0, 0);
+  const scheduledCutoffMs = Date.UTC(
+    year,
+    month - 1,
+    daysInMonth + 1,
+    readyHourWib - 7,
+    0,
+    0,
+    0
+  );
+
+  // Jika inputan Shift 3 akhir bulan sudah masuk, buka 30 menit setelah inputan Shift 3 terakhir
+  // (tanpa melewati jadwal standar).
+  const latestShift3Ms = signal?.latestShift3TimestampMs;
+  if (
+    typeof latestShift3Ms === 'number' &&
+    Number.isFinite(latestShift3Ms) &&
+    latestShift3Ms > 0
+  ) {
+    const earlyUnlockMs = latestShift3Ms + SHIFT_3_COMPLETE_BUFFER_MS;
+    return Math.min(scheduledCutoffMs, earlyUnlockMs);
+  }
+
+  return scheduledCutoffMs;
 }
 
 export function isMonthOperationalComplete(
   yearMonth: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  activityInput?: MonthEndActivityInput
 ): boolean {
-  return now.getTime() >= getMonthShift3CutoffUtcMs(yearMonth);
+  return now.getTime() >= getMonthShift3CutoffUtcMs(yearMonth, activityInput);
 }
 
-export function formatMonthShift3ReadyLabel(yearMonth: string): string {
-  const cutoffMs = getMonthShift3CutoffUtcMs(yearMonth);
+export function formatMonthShift3ReadyLabel(
+  yearMonth: string,
+  activityInput?: MonthEndActivityInput
+): string {
+  const cutoffMs = getMonthShift3CutoffUtcMs(yearMonth, activityInput);
   const wib = new Date(cutoffMs + 7 * 60 * 60 * 1000);
   const day = wib.getUTCDate();
   const shortMonth = INDONESIAN_MONTHS[wib.getUTCMonth()]?.slice(0, 3) ?? '';
@@ -193,6 +268,7 @@ export function formatMonthShift3ReadyLabel(yearMonth: string): string {
 export function getEndOfMonthBackupReminder(params: {
   now?: Date;
   backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+  activitySignal?: MonthEndActivityInput;
 }): MonthlyBackupReminder | null {
   const now = params.now ?? new Date();
   const { yearMonth: currentYm } = getJakartaCalendarParts(now);
@@ -201,10 +277,12 @@ export function getEndOfMonthBackupReminder(params: {
       ? params.backedUpMonths.has(ym)
       : false;
 
-  // Bulan lalu dibuka/diingatkan SETELAH Shift 3 hari terakhir bulan tsb selesai + masa inputnya,
-  // dan tetap terbuka tanpa batas tanggal 10 sampai bulan tersebut benar-benar tercatat selesai di-backup.
+  // Bulan lalu dibuka/diingatkan SETELAH selesai (tanpa batas tanggal 10) sampai tercatat di-backup.
   const prevYm = shiftYearMonth(currentYm, -1);
-  if (isMonthOperationalComplete(prevYm, now) && !hasMonth(prevYm)) {
+  if (
+    isMonthOperationalComplete(prevYm, now, params.activitySignal) &&
+    !hasMonth(prevYm)
+  ) {
     const range = getMonthDateRange(prevYm);
     return {
       yearMonth: prevYm,
@@ -214,13 +292,75 @@ export function getEndOfMonthBackupReminder(params: {
     };
   }
 
+  // Bulan berjalan juga terbuka & mengingatkan bila inputan Shift 3 akhir bulan sudah selesai (+30 menit).
+  if (
+    isMonthOperationalComplete(currentYm, now, params.activitySignal) &&
+    !hasMonth(currentYm)
+  ) {
+    const range = getMonthDateRange(currentYm);
+    return {
+      yearMonth: currentYm,
+      label: range.label,
+      reason: 'end_of_month',
+      isCurrentMonth: true,
+    };
+  }
+
   return null;
 }
 
-export function isBackupDueWindowActive(now: Date = new Date()): boolean {
+export function isBackupDueWindowActive(
+  now: Date = new Date(),
+  activityInput?: MonthEndActivityInput
+): boolean {
   const { yearMonth: currentYm } = getJakartaCalendarParts(now);
   const prevYm = shiftYearMonth(currentYm, -1);
-  return isMonthOperationalComplete(prevYm, now);
+  return (
+    isMonthOperationalComplete(prevYm, now, activityInput) ||
+    isMonthOperationalComplete(currentYm, now, activityInput)
+  );
+}
+
+export function isBackupStatusCheckWindowActive(now: Date = new Date()): boolean {
+  const { day, daysInMonth } = getJakartaCalendarParts(now);
+  return day === 1 || day === daysInMonth || isBackupDueWindowActive(now);
+}
+
+export function getPendingEndOfMonthActivityTarget(params: {
+  now?: Date;
+  backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
+}): string | null {
+  const now = params.now ?? new Date();
+  const { yearMonth: currentYm, day, daysInMonth } = getJakartaCalendarParts(now);
+  const hasMonth = (ym: string) =>
+    params.backedUpMonths instanceof Map || params.backedUpMonths instanceof Set
+      ? params.backedUpMonths.has(ym)
+      : false;
+
+  if (day === 1) {
+    const prevYm = shiftYearMonth(currentYm, -1);
+    if (!hasMonth(prevYm)) {
+      const prevRange = getMonthDateRange(prevYm);
+      const maxPrevCutoffMs = Date.UTC(
+        prevRange.year,
+        prevRange.month - 1,
+        prevRange.daysInMonth + 1,
+        SHIFT_3_WEEKDAY_END_HOUR_WIB + SHIFT_3_INPUT_GRACE_HOURS - 7,
+        0,
+        0,
+        0
+      );
+      if (now.getTime() < maxPrevCutoffMs) {
+        return prevYm;
+      }
+    }
+  }
+
+  if (day === daysInMonth && !hasMonth(currentYm)) {
+    return currentYm;
+  }
+
+  return null;
 }
 
 export function sanitizeFileToken(raw: string, fallback = 'NA'): string {
@@ -370,6 +510,7 @@ export function evaluateBackupMenuUnlock(params: {
   isAdmin: boolean;
   backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
   now?: Date;
+  activitySignal?: MonthEndActivityInput;
 }): BackupUnlockEvaluation {
   const now = params.now ?? new Date();
   const { yearMonth: currentYm } = getJakartaCalendarParts(now);
@@ -379,17 +520,22 @@ export function evaluateBackupMenuUnlock(params: {
       ? params.backedUpMonths.has(prevYm)
       : false;
   const displayTargetYm =
-    !isMonthOperationalComplete(prevYm, now) && !hasPrevBackup
+    !isMonthOperationalComplete(prevYm, now, params.activitySignal) &&
+    !hasPrevBackup
       ? prevYm
       : currentYm;
   const targetRange = getMonthDateRange(displayTargetYm);
   const shortMonth = INDONESIAN_MONTHS[targetRange.month - 1]?.slice(0, 3) ?? '';
   const monthEndDateLabel = `${targetRange.daysInMonth} ${shortMonth}`.trim();
-  const unlockDateLabel = formatMonthShift3ReadyLabel(displayTargetYm);
+  const unlockDateLabel = formatMonthShift3ReadyLabel(
+    displayTargetYm,
+    params.activitySignal
+  );
 
   const reminder = getEndOfMonthBackupReminder({
     now,
     backedUpMonths: params.backedUpMonths,
+    activitySignal: params.activitySignal,
   });
 
   if (params.isAdmin) {
@@ -426,12 +572,24 @@ export function isBackupMonthUnlockedForUser(params: {
   isAdmin: boolean;
   backedUpMonths: ReadonlySet<string> | ReadonlyMap<string, unknown>;
   now?: Date;
+  activitySignal?: MonthEndActivityInput;
 }): boolean {
   if (params.isAdmin) return true;
-  const reminder = getEndOfMonthBackupReminder({
-    now: params.now,
-    backedUpMonths: params.backedUpMonths,
-  });
-  return Boolean(reminder && reminder.yearMonth === params.targetYearMonth);
+  const now = params.now ?? new Date();
+  const hasMonth =
+    params.backedUpMonths instanceof Map || params.backedUpMonths instanceof Set
+      ? params.backedUpMonths.has(params.targetYearMonth)
+      : false;
+  if (hasMonth) return false;
+  const { yearMonth: currentYm } = getJakartaCalendarParts(now);
+  const prevYm = shiftYearMonth(currentYm, -1);
+  if (params.targetYearMonth !== prevYm && params.targetYearMonth !== currentYm) {
+    return false;
+  }
+  return isMonthOperationalComplete(
+    params.targetYearMonth,
+    now,
+    params.activitySignal
+  );
 }
 

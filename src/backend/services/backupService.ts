@@ -37,6 +37,8 @@ import {
   getMonthDateRange,
   isBackupMonthUnlockedForUser,
   type BackupMethod,
+  type MonthEndActivityInput,
+  type MonthEndActivitySignal,
   type MonthlyBackupEntry,
 } from '../../domain/backup/monthlyBackup';
 import { createZipArchive, type ZipInputEntry } from '../../domain/backup/zipArchive';
@@ -55,7 +57,9 @@ import {
 } from '../../domain/pressTest/pressTestLogic';
 import {
   getBrowserLocalStorage,
+  readMonthEndActivityCache,
   readMonthlyBackupHistoryCache,
+  writeMonthEndActivityCache,
   writeMonthlyBackupHistoryCache,
 } from '../../domain/handover/reportCache';
 import { db } from '../config/firebase';
@@ -433,6 +437,108 @@ export async function loadMonthlyBackupHistory(
 
 export const loadMonthlyBackupHistoryAdmin = loadMonthlyBackupHistory;
 
+function extractDocTimestampMs(data: DocumentData): number | null {
+  const updatedIso = toIsoString(data.updatedAt);
+  const createdIso = toIsoString(data.createdAt);
+  const updatedMs = updatedIso ? Date.parse(updatedIso) : NaN;
+  const createdMs = createdIso ? Date.parse(createdIso) : NaN;
+  const best = Math.max(
+    Number.isFinite(updatedMs) ? updatedMs : 0,
+    Number.isFinite(createdMs) ? createdMs : 0
+  );
+  return best > 0 ? best : null;
+}
+
+export async function loadMonthEndActivitySignal(
+  yearMonth: string,
+  forceRefresh = false
+): Promise<{
+  signal: MonthEndActivitySignal;
+  fromCache?: boolean;
+  error?: string;
+}> {
+  const range = getMonthDateRange(yearMonth);
+  const storage = getBrowserLocalStorage();
+  if (!forceRefresh) {
+    const cached = readMonthEndActivityCache(storage, range.yearMonth);
+    if (cached) {
+      return { signal: cached, fromCache: true };
+    }
+  }
+
+  try {
+    const msQuery = query(
+      collection(db, HANDOVER_COLLECTION),
+      where('workspaceId', '==', WORKSPACE_ID),
+      where('reportDate', '==', range.endDate),
+      limit(150)
+    );
+    const ptQuery = query(
+      collection(db, PRESS_TEST_COLLECTION),
+      where('workspaceId', '==', WORKSPACE_ID),
+      where('reportDate', '==', range.endDate),
+      limit(150)
+    );
+
+    const [msResult, ptResult] = await Promise.allSettled([
+      getDocs(msQuery),
+      getDocs(ptQuery),
+    ]);
+
+    let hasLastDayActivity = false;
+    let latestShift3TimestampMs: number | null = null;
+
+    const inspectSnap = (snap: QuerySnapshot<DocumentData>) => {
+      if (!snap.empty) {
+        hasLastDayActivity = true;
+      }
+      for (const docSnap of snap.docs) {
+        const data = docSnap.data();
+        if (data.shift === 'Shift 3') {
+          const tsMs = extractDocTimestampMs(data);
+          if (
+            tsMs !== null &&
+            (latestShift3TimestampMs === null || tsMs > latestShift3TimestampMs)
+          ) {
+            latestShift3TimestampMs = tsMs;
+          }
+        }
+      }
+    };
+
+    if (msResult.status === 'fulfilled') {
+      inspectSnap(msResult.value);
+    }
+    if (ptResult.status === 'fulfilled') {
+      inspectSnap(ptResult.value);
+    }
+
+    if (msResult.status === 'rejected' && ptResult.status === 'rejected') {
+      throw msResult.reason;
+    }
+
+    const signal: MonthEndActivitySignal = {
+      yearMonth: range.yearMonth,
+      hasLastDayActivity,
+      latestShift3TimestampMs,
+    };
+    writeMonthEndActivityCache(storage, signal);
+    return { signal };
+  } catch (err) {
+    return {
+      signal: {
+        yearMonth: range.yearMonth,
+        hasLastDayActivity: false,
+        latestShift3TimestampMs: null,
+      },
+      error: formatCaughtError(
+        err,
+        'Gagal memeriksa aktivitas akhir bulan.'
+      ),
+    };
+  }
+}
+
 async function saveMonthlyBackupLogEntry(
   entry: MonthlyBackupEntry,
   existingEntries: Record<string, MonthlyBackupEntry>,
@@ -572,6 +678,7 @@ export async function executeMonthlyOfflineBackup(params: {
   actorUser: UserProfile;
   existingHistory?: Record<string, MonthlyBackupEntry>;
   preview?: MonthlyBackupPreview;
+  activitySignal?: MonthEndActivityInput;
   onProgress?: (progress: MonthlyBackupProgress) => void;
 }): Promise<MonthlyBackupExecutionResult> {
   const { yearMonth, actorUser, existingHistory = {}, onProgress } = params;
@@ -584,17 +691,29 @@ export async function executeMonthlyOfflineBackup(params: {
     };
   }
 
-  const isUnlocked = isBackupMonthUnlockedForUser({
+  const backedUpMonthsSet = new Set(Object.keys(existingHistory));
+  let isUnlocked = isBackupMonthUnlockedForUser({
     targetYearMonth: yearMonth,
     isAdmin: actorUser.role === 'admin',
-    backedUpMonths: new Set(Object.keys(existingHistory)),
+    backedUpMonths: backedUpMonthsSet,
+    activitySignal: params.activitySignal,
   });
+
+  if (!isUnlocked && actorUser.role !== 'admin' && !params.activitySignal) {
+    const activityRes = await loadMonthEndActivitySignal(yearMonth);
+    isUnlocked = isBackupMonthUnlockedForUser({
+      targetYearMonth: yearMonth,
+      isAdmin: false,
+      backedUpMonths: backedUpMonthsSet,
+      activitySignal: activityRes.signal,
+    });
+  }
 
   if (!isUnlocked) {
     return {
       ok: false,
       pressTestRecordIds: [],
-      error: 'Tombol backup masih terkunci sebelum akhir bulan (kecuali Admin).',
+      error: 'Menu backup untuk bulan ini belum terbuka.',
     };
   }
 
