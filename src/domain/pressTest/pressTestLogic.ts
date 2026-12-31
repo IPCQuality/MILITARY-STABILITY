@@ -369,6 +369,101 @@ export function buildPressTestFirestorePayload<TStamp>(params: {
   };
 }
 
+export const PRESS_TEST_SCHEMA_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'workspaceId',
+  'reportDate',
+  'shift',
+  'machine',
+  'variant',
+  'category',
+  'turunanCount',
+  'hasLeak',
+  'leaks',
+  'notes',
+  'createdBy',
+  'createdByName',
+  'updatedBy',
+  'updatedByName',
+  'createdAt',
+  'updatedAt',
+]);
+
+const PRESS_TEST_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+function isPressTestTimestampLike(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { toDate?: unknown; seconds?: unknown; nanoseconds?: unknown };
+  if (typeof candidate.toDate === 'function') return true;
+  return (
+    typeof candidate.seconds === 'number' &&
+    typeof candidate.nanoseconds === 'number'
+  );
+}
+
+export function buildLegacyPressTestRepairFields<TStamp, TDelete>(params: {
+  rawDocData: Record<string, unknown> | null | undefined;
+  testId: string;
+  user: Pick<UserProfile, 'id' | 'fullName'>;
+  existingRecord?: Pick<PressTestRecord, 'createdBy' | 'createdByName'> | null;
+  timestampSentinel: TStamp;
+  deleteSentinel: TDelete;
+}): Record<string, unknown> {
+  const {
+    rawDocData,
+    testId,
+    user,
+    existingRecord,
+    timestampSentinel,
+    deleteSentinel,
+  } = params;
+
+  if (!rawDocData || typeof rawDocData !== 'object') {
+    return {};
+  }
+
+  const repairs: Record<string, unknown> = {};
+  const actorName = (user.fullName || 'Operator').trim().slice(0, 120) || 'Operator';
+
+  if (typeof rawDocData.id !== 'string' || rawDocData.id !== testId) {
+    repairs.id = testId;
+  }
+
+  if (rawDocData.workspaceId !== WORKSPACE_ID) {
+    repairs.workspaceId = WORKSPACE_ID;
+  }
+
+  const rawCreatedBy =
+    typeof rawDocData.createdBy === 'string' ? rawDocData.createdBy.trim() : '';
+  if (!PRESS_TEST_ID_REGEX.test(rawCreatedBy)) {
+    const fallbackCreator =
+      typeof existingRecord?.createdBy === 'string' &&
+      PRESS_TEST_ID_REGEX.test(existingRecord.createdBy.trim())
+        ? existingRecord.createdBy.trim()
+        : user.id;
+    repairs.createdBy = fallbackCreator;
+  }
+
+  const rawCreatedByName =
+    typeof rawDocData.createdByName === 'string' ? rawDocData.createdByName : '';
+  if (rawCreatedByName.length < 1 || rawCreatedByName.length > 120) {
+    const fallbackName = (existingRecord?.createdByName || actorName).trim().slice(0, 120);
+    repairs.createdByName = fallbackName || 'Operator';
+  }
+
+  if (!isPressTestTimestampLike(rawDocData.createdAt)) {
+    repairs.createdAt = timestampSentinel;
+  }
+
+  for (const key of Object.keys(rawDocData)) {
+    if (!PRESS_TEST_SCHEMA_KEYS.has(key)) {
+      repairs[key] = deleteSentinel;
+    }
+  }
+
+  return repairs;
+}
+
 export function formatPressTestLeaksSummary(
   record: Pick<PressTestRecord, 'hasLeak' | 'leaks'>
 ): string {

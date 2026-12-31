@@ -249,13 +249,18 @@ export function buildActiveCaseFirestorePayload<TStamp>(params: {
 }): Record<string, unknown> {
   const { snapshot, user, timestampSentinel } = params;
   const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
+  const serializedReports = snapshot.reports.slice(0, 10).map(serializeReportForActiveCase);
+  const rawLatestDate = (snapshot.latestReportDate ?? '').trim();
+  const cleanLatestDate = /^\d{4}-\d{2}-\d{2}$/.test(rawLatestDate)
+    ? rawLatestDate
+    : String(serializedReports[0]?.reportDate ?? '1970-01-01');
   return {
     id: snapshot.id,
     workspaceId: WORKSPACE_ID,
     category: snapshot.category,
     machine: snapshot.machine,
-    latestReportDate: snapshot.latestReportDate,
-    reports: snapshot.reports.slice(0, 10).map(serializeReportForActiveCase),
+    latestReportDate: cleanLatestDate,
+    reports: serializedReports,
     updatedBy: user.id,
     updatedByName: actorName,
     updatedAt: timestampSentinel,

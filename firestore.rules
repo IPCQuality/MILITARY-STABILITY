@@ -37,7 +37,8 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email == 'suryadi.k94@gmail.com';
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'suryadi.k94@gmail.com';
     }
 
     function isAdmin() {
@@ -49,7 +50,8 @@ service cloud.firestore {
           && currentUserData().role is string
           && currentUserData().role.lower() == 'admin'
           && 'approvalStatus' in currentUserData()
-          && currentUserData().approvalStatus == 'approved'
+          && currentUserData().approvalStatus is string
+          && currentUserData().approvalStatus.lower() == 'approved'
         );
     }
 
@@ -59,7 +61,8 @@ service cloud.firestore {
           isVerifiedUser()
           && exists(/databases/$(database)/documents/users/$(request.auth.uid))
           && 'approvalStatus' in currentUserData()
-          && currentUserData().approvalStatus == 'approved'
+          && currentUserData().approvalStatus is string
+          && currentUserData().approvalStatus.lower() == 'approved'
         );
     }
 
@@ -579,7 +582,8 @@ service cloud.firestore {
         && isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
-        && incoming().email == request.auth.token.email
+        && request.auth.token.email is string
+        && incoming().email.lower() == request.auth.token.email.lower()
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('allowedApps' in incoming()) || isBootstrappedAdmin())
@@ -603,7 +607,7 @@ service cloud.firestore {
           )
           || (
             isAdmin()
-            && (existing().email != 'suryadi.k94@gmail.com' || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().approvalStatus == 'approved' && incoming().canEditAll == true))
+            && (!('email' in existing()) || !(existing().email is string) || existing().email.lower() != 'suryadi.k94@gmail.com' || (isBootstrappedAdmin() && incoming().role == 'admin' && incoming().approvalStatus == 'approved' && incoming().canEditAll == true))
             && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'role', 'canEditAll', 'approvalStatus', 'allowedApps', 'directApp', 'photoURL', 'updatedAt'])
           )
         );
@@ -633,20 +637,41 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(reportId)
         && isValidHandoverReport(incoming(), reportId)
-        && incoming().id == existing().id
-        && incoming().workspaceId == existing().workspaceId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdByName == existing().createdByName
-        && incoming().createdAt == existing().createdAt
+        && (
+          ('id' in existing() && existing().id is string && existing().id.size() > 0)
+            ? incoming().id == existing().id
+            : incoming().id == reportId
+        )
+        && (
+          ('workspaceId' in existing() && existing().workspaceId is string && existing().workspaceId == 'military-stability')
+            ? incoming().workspaceId == existing().workspaceId
+            : incoming().workspaceId == 'military-stability'
+        )
+        && (
+          ('createdBy' in existing() && existing().createdBy is string && isValidId(existing().createdBy))
+            ? incoming().createdBy == existing().createdBy
+            : (isSupervisorOrAdmin() && incoming().createdBy == request.auth.uid)
+        )
+        && (
+          ('createdByName' in existing() && existing().createdByName is string && existing().createdByName.size() >= 1 && existing().createdByName.size() <= 120)
+            ? incoming().createdByName == existing().createdByName
+            : (incoming().createdByName is string && incoming().createdByName.size() >= 1 && incoming().createdByName.size() <= 120)
+        )
+        && (
+          ('createdAt' in existing() && existing().createdAt is timestamp)
+            ? incoming().createdAt == existing().createdAt
+            : incoming().createdAt == request.time
+        )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
+        && incoming().diff(existing()).addedKeys().hasOnly([
+          'id',
+          'workspaceId',
           'reportDate',
           'shift',
           'category',
           'machine',
           'information',
-          'issue',
           'followUp',
           'palletLocation',
           'variant',
@@ -660,18 +685,49 @@ service cloud.firestore {
           'stabilityPhase',
           'stabilityStatus',
           'leakLine',
+          'createdBy',
+          'createdByName',
           'updatedBy',
           'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().diff(existing()).changedKeys().hasOnly([
+          'id',
+          'workspaceId',
+          'reportDate',
+          'shift',
+          'category',
+          'machine',
+          'information',
+          'followUp',
+          'palletLocation',
+          'variant',
+          'routineStabilityPercent',
+          'isCompleted',
+          'isRepairStart',
+          'activityStage',
+          'militaryRound',
+          'militaryStatus',
+          'militaryLeakBoxes',
+          'stabilityPhase',
+          'stabilityStatus',
+          'leakLine',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
           'updatedAt'
         ])
         && isMsAppWriter()
-        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
+        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
 
       allow delete: if isVerifiedUser()
         && isValidId(reportId)
-        && existing().workspaceId == 'military-stability'
+        && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
         && isMsAppWriter()
-        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
+        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
     }
 
     match /varian/{midId} {
@@ -774,13 +830,43 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(caseId)
         && isValidActiveCase(incoming(), caseId)
-        && incoming().id == existing().id
-        && incoming().workspaceId == existing().workspaceId
-        && incoming().category == existing().category
-        && incoming().machine.upper() == existing().machine.upper()
+        && (
+          ('id' in existing() && existing().id is string && existing().id.size() > 0)
+            ? incoming().id == existing().id
+            : incoming().id == caseId
+        )
+        && (
+          ('workspaceId' in existing() && existing().workspaceId is string && existing().workspaceId == 'military-stability')
+            ? incoming().workspaceId == existing().workspaceId
+            : incoming().workspaceId == 'military-stability'
+        )
+        && (
+          ('category' in existing() && existing().category is string && isValidDashboardCategory(existing().category))
+            ? incoming().category == existing().category
+            : isValidDashboardCategory(incoming().category)
+        )
+        && (
+          ('machine' in existing() && existing().machine is string)
+            ? incoming().machine.upper() == existing().machine.upper()
+            : incoming().machine is string
+        )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
+        && incoming().diff(existing()).addedKeys().hasOnly([
+          'id',
+          'workspaceId',
+          'category',
+          'latestReportDate',
+          'machine',
+          'reports',
+          'updatedBy',
+          'updatedByName',
+          'updatedAt'
+        ])
+        && incoming().diff(existing()).changedKeys().hasOnly([
+          'id',
+          'workspaceId',
+          'category',
           'latestReportDate',
           'machine',
           'reports',
@@ -795,7 +881,7 @@ service cloud.firestore {
       // pada pembuat asli, supervisor, atau admin.
       allow delete: if isVerifiedUser()
         && isValidId(caseId)
-        && existing().workspaceId == 'military-stability'
+        && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
         && isMsAppWriter();
     }
 
@@ -1066,14 +1152,36 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && isValidId(testId)
         && isValidPressTest(incoming(), testId)
-        && incoming().id == existing().id
-        && incoming().workspaceId == existing().workspaceId
-        && incoming().createdBy == existing().createdBy
-        && incoming().createdByName == existing().createdByName
-        && incoming().createdAt == existing().createdAt
+        && (
+          ('id' in existing() && existing().id is string && existing().id.size() > 0)
+            ? incoming().id == existing().id
+            : incoming().id == testId
+        )
+        && (
+          ('workspaceId' in existing() && existing().workspaceId is string && existing().workspaceId == 'military-stability')
+            ? incoming().workspaceId == existing().workspaceId
+            : incoming().workspaceId == 'military-stability'
+        )
+        && (
+          ('createdBy' in existing() && existing().createdBy is string && isValidId(existing().createdBy))
+            ? incoming().createdBy == existing().createdBy
+            : (isSupervisorOrAdmin() && incoming().createdBy == request.auth.uid)
+        )
+        && (
+          ('createdByName' in existing() && existing().createdByName is string && existing().createdByName.size() >= 1 && existing().createdByName.size() <= 120)
+            ? incoming().createdByName == existing().createdByName
+            : (incoming().createdByName is string && incoming().createdByName.size() >= 1 && incoming().createdByName.size() <= 120)
+        )
+        && (
+          ('createdAt' in existing() && existing().createdAt is timestamp)
+            ? incoming().createdAt == existing().createdAt
+            : incoming().createdAt == request.time
+        )
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
+        && incoming().diff(existing()).addedKeys().hasOnly([
+          'id',
+          'workspaceId',
           'reportDate',
           'shift',
           'machine',
@@ -1083,18 +1191,40 @@ service cloud.firestore {
           'hasLeak',
           'leaks',
           'notes',
+          'createdBy',
+          'createdByName',
           'updatedBy',
           'updatedByName',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().diff(existing()).changedKeys().hasOnly([
+          'id',
+          'workspaceId',
+          'reportDate',
+          'shift',
+          'machine',
+          'variant',
+          'category',
+          'turunanCount',
+          'hasLeak',
+          'leaks',
+          'notes',
+          'createdBy',
+          'createdByName',
+          'updatedBy',
+          'updatedByName',
+          'createdAt',
           'updatedAt'
         ])
         && (isPressTestUser() || (isBackupUser() && isSupervisorOrAdmin()))
-        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
+        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
 
       allow delete: if isVerifiedUser()
         && isValidId(testId)
-        && existing().workspaceId == 'military-stability'
+        && (!('workspaceId' in existing()) || existing().workspaceId == 'military-stability')
         && isPressTestUser()
-        && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
+        && (isSupervisorOrAdmin() || ('createdBy' in existing() && existing().createdBy == request.auth.uid));
     }
   }
 }

@@ -1,7 +1,9 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -21,6 +23,7 @@ import type {
   PressTestRecord,
 } from '../../shared/types/pressTest';
 import {
+  buildLegacyPressTestRepairFields,
   buildPressTestDocId,
   buildPressTestFirestorePayload,
   validatePressTestInput,
@@ -287,7 +290,24 @@ export async function updatePressTestFirebase(
   });
 
   try {
-    await updateDoc(doc(db, PRESS_TEST_COLLECTION, existingRecord.id), payload);
+    const docRef = doc(db, PRESS_TEST_COLLECTION, existingRecord.id);
+    let repairFields: Record<string, unknown> = {};
+    try {
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        repairFields = buildLegacyPressTestRepairFields({
+          rawDocData: snap.data(),
+          testId: existingRecord.id,
+          user,
+          existingRecord,
+          timestampSentinel: serverTimestamp(),
+          deleteSentinel: deleteField(),
+        });
+      }
+    } catch {
+      // Abaikan jika gagal membaca metadata lama
+    }
+    await updateDoc(docRef, { ...payload, ...repairFields });
     clearMonthEndActivityCache(getBrowserLocalStorage());
     return { record: optimisticRecord, queuedOffline: false };
   } catch (err) {

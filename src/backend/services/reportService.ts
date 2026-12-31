@@ -36,6 +36,7 @@ import {
 import {
   buildCreateReportPayload,
   buildHandoverReportDocId,
+  buildLegacyReportRepairFields,
   buildUpdateReportPayload,
 } from '../../domain/handover/reportPayload';
 import {
@@ -779,19 +780,28 @@ export async function updateReportFirebase(
       existingReport
         ? { category: existingReport.category, machine: existingReport.machine }
         : null;
-    if (!previousGroup) {
-      try {
-        const snap = await getDoc(reportRef);
-        if (snap.exists()) {
-          const data = snap.data();
+    let repairFields: Record<string, unknown> = {};
+    try {
+      const snap = await getDoc(reportRef);
+      if (snap.exists()) {
+        const data = snap.data();
+        if (!previousGroup) {
           previousGroup = {
             category: (data.category as CategoryType) ?? input.category,
             machine: data.machine ? String(data.machine) : null,
           };
         }
-      } catch {
-        // Abaikan jika offline saat membaca grup lama
+        repairFields = buildLegacyReportRepairFields({
+          rawDocData: data,
+          reportId,
+          user,
+          existingReport,
+          timestampSentinel: serverTimestamp(),
+          deleteSentinel: deleteField(),
+        });
       }
+    } catch {
+      // Abaikan jika gagal membaca metadata lama sebelum update
     }
 
     const activeCaseOps = await prepareActiveCaseSyncOps({
@@ -803,8 +813,13 @@ export async function updateReportFirebase(
       user,
     });
 
+    const finalUpdates = {
+      ...updates,
+      ...repairFields,
+    };
+
     const batch = writeBatch(db);
-    batch.update(reportRef, updates);
+    batch.update(reportRef, finalUpdates);
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
     clearMonthEndActivityCache(getBrowserLocalStorage());
@@ -898,7 +913,19 @@ export async function saveRoutineEscalationFirebase(params: {
   const nowDate = new Date();
   const nowIso = nowDate.toISOString();
   const usedIds = new Set<string>(existingIds ?? []);
-  const batch = writeBatch(db);
+  const pendingWrites: Array<
+    | {
+        kind: 'set';
+        docId: string;
+        data: Record<string, unknown>;
+      }
+    | {
+        kind: 'update';
+        docId: string;
+        data: Record<string, unknown>;
+        existingRefReport?: HandoverReport | null;
+      }
+  > = [];
   const optimisticReports: HandoverReport[] = [];
 
   if (editingReport && editingReport.category === 'STABILITY RUTIN') {
@@ -912,7 +939,12 @@ export async function saveRoutineEscalationFirebase(params: {
       deleteSentinel: deleteField(),
       nowIso,
     });
-    batch.update(doc(db, 'handover_reports', editingReport.id), documentUpdates);
+    pendingWrites.push({
+      kind: 'update',
+      docId: editingReport.id,
+      data: documentUpdates,
+      existingRefReport: editingReport,
+    });
     optimisticReports.push(optimisticReport);
 
     if (existingEscalatedReport) {
@@ -926,10 +958,12 @@ export async function saveRoutineEscalationFirebase(params: {
         deleteSentinel: deleteField(),
         nowIso,
       });
-      batch.update(
-        doc(db, 'handover_reports', existingEscalatedReport.id),
-        escUpdate.documentUpdates
-      );
+      pendingWrites.push({
+        kind: 'update',
+        docId: existingEscalatedReport.id,
+        data: escUpdate.documentUpdates,
+        existingRefReport: existingEscalatedReport,
+      });
       optimisticReports.push(escUpdate.optimisticReport);
     } else {
       const escalatedDocId = buildHandoverReportDocId({
@@ -946,10 +980,11 @@ export async function saveRoutineEscalationFirebase(params: {
         timestampSentinel: serverTimestamp(),
         nowIso,
       });
-      batch.set(
-        doc(db, 'handover_reports', escalatedDocId),
-        escCreate.documentData
-      );
+      pendingWrites.push({
+        kind: 'set',
+        docId: escalatedDocId,
+        data: escCreate.documentData,
+      });
       optimisticReports.push(escCreate.optimisticReport);
     }
   } else if (editingReport) {
@@ -964,10 +999,12 @@ export async function saveRoutineEscalationFirebase(params: {
       deleteSentinel: deleteField(),
       nowIso,
     });
-    batch.update(
-      doc(db, 'handover_reports', editingReport.id),
-      escUpdate.documentUpdates
-    );
+    pendingWrites.push({
+      kind: 'update',
+      docId: editingReport.id,
+      data: escUpdate.documentUpdates,
+      existingRefReport: editingReport,
+    });
 
     const routineDocId = buildHandoverReportDocId({
       machine: routineValidation.sanitizedMachine,
@@ -983,10 +1020,11 @@ export async function saveRoutineEscalationFirebase(params: {
       timestampSentinel: serverTimestamp(),
       nowIso,
     });
-    batch.set(
-      doc(db, 'handover_reports', routineDocId),
-      routineCreate.documentData
-    );
+    pendingWrites.push({
+      kind: 'set',
+      docId: routineDocId,
+      data: routineCreate.documentData,
+    });
     optimisticReports.push(routineCreate.optimisticReport, escUpdate.optimisticReport);
   } else {
     const routineDocId = buildHandoverReportDocId({
@@ -1020,13 +1058,17 @@ export async function saveRoutineEscalationFirebase(params: {
       nowIso,
     });
 
-    batch.set(
-      doc(db, 'handover_reports', routineDocId),
-      routineCreate.documentData
-    );
-    batch.set(
-      doc(db, 'handover_reports', escalatedDocId),
-      escCreate.documentData
+    pendingWrites.push(
+      {
+        kind: 'set',
+        docId: routineDocId,
+        data: routineCreate.documentData,
+      },
+      {
+        kind: 'set',
+        docId: escalatedDocId,
+        data: escCreate.documentData,
+      }
     );
     optimisticReports.push(routineCreate.optimisticReport, escCreate.optimisticReport);
   }
@@ -1045,6 +1087,34 @@ export async function saveRoutineEscalationFirebase(params: {
   }
 
   try {
+    const batch = writeBatch(db);
+    await Promise.all(
+      pendingWrites.map(async (writeOp) => {
+        const ref = doc(db, 'handover_reports', writeOp.docId);
+        if (writeOp.kind === 'set') {
+          batch.set(ref, writeOp.data);
+          return;
+        }
+        let repairFields: Record<string, unknown> = {};
+        try {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            repairFields = buildLegacyReportRepairFields({
+              rawDocData: snap.data(),
+              reportId: writeOp.docId,
+              user,
+              existingReport: writeOp.existingRefReport,
+              timestampSentinel: serverTimestamp(),
+              deleteSentinel: deleteField(),
+            });
+          }
+        } catch {
+          // Abaikan jika gagal membaca metadata lama
+        }
+        batch.update(ref, { ...writeOp.data, ...repairFields });
+      })
+    );
+
     const activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [
         {
@@ -1255,6 +1325,32 @@ export async function createBatchReportsFirebase(
       user: batchUser,
     });
 
+    const updateRepairByDocId = new Map<string, Record<string, unknown>>();
+    if (plan.updates.length > 0) {
+      await Promise.all(
+        plan.updates.map(async (upd) => {
+          try {
+            const snap = await getDoc(doc(db, 'handover_reports', upd.reportId));
+            if (snap.exists()) {
+              const repair = buildLegacyReportRepairFields({
+                rawDocData: snap.data(),
+                reportId: upd.reportId,
+                user: batchUser,
+                existingReport: upd.existingReport,
+                timestampSentinel: serverTimestamp(),
+                deleteSentinel: deleteField(),
+              });
+              if (Object.keys(repair).length > 0) {
+                updateRepairByDocId.set(upd.reportId, repair);
+              }
+            }
+          } catch {
+            // Abaikan jika gagal membaca metadata lama
+          }
+        })
+      );
+    }
+
     const CHUNK_SIZE = 450;
     for (let offset = 0; offset < operations.length; offset += CHUNK_SIZE) {
       const chunk = operations.slice(offset, offset + CHUNK_SIZE);
@@ -1265,7 +1361,8 @@ export async function createBatchReportsFirebase(
         if (op.kind === 'set') {
           batch.set(ref, op.data);
         } else if (op.kind === 'update') {
-          batch.update(ref, op.data);
+          const repair = updateRepairByDocId.get(op.docId);
+          batch.update(ref, repair ? { ...op.data, ...repair } : op.data);
         } else {
           batch.delete(ref);
         }

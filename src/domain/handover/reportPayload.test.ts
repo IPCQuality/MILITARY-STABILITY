@@ -8,11 +8,13 @@ import type {
 import {
   buildCreateReportPayload,
   buildHandoverReportDocId,
+  buildLegacyReportRepairFields,
   buildUpdateReportPayload,
   formatDateToDdmmyyyy,
   sanitizeMachineForDocId,
   WORKSPACE_ID,
 } from './reportPayload';
+import { buildActiveCaseFirestorePayload } from './activeCases';
 
 const TIMESTAMP_SENTINEL = { __type: 'serverTimestamp' } as const;
 const DELETE_SENTINEL = { __type: 'deleteField' } as const;
@@ -383,6 +385,108 @@ test('buildCreateReportPayload dan buildUpdateReportPayload menyimpan leakLine p
   assert.equal(updatedZero.documentUpdates.leakLine, DELETE_SENTINEL);
   assert.equal(updatedZero.optimisticReport.leakLine, undefined);
 });
+
+test('buildLegacyReportRepairFields memperbaiki metadata dokumen lama tanpa mengubah dokumen modern yang sudah lengkap', () => {
+  const modernDoc = {
+    id: 'doc-modern-1',
+    workspaceId: WORKSPACE_ID,
+    reportDate: '2026-12-31',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST4S 55 16L',
+    information: 'Perbaikan setting',
+    followUp: '',
+    palletLocation: '',
+    isCompleted: false,
+    createdBy: 'uid-supervisor-1',
+    createdByName: 'Supervisor A',
+    updatedBy: 'uid-supervisor-1',
+    updatedByName: 'Supervisor A',
+    createdAt: { seconds: 1735600000, nanoseconds: 0 },
+    updatedAt: { seconds: 1735600000, nanoseconds: 0 },
+  };
+  assert.deepEqual(
+    buildLegacyReportRepairFields({
+      rawDocData: modernDoc,
+      reportId: 'doc-modern-1',
+      user: adminUser,
+      timestampSentinel: TIMESTAMP_SENTINEL,
+      deleteSentinel: DELETE_SENTINEL,
+    }),
+    {}
+  );
+
+  const legacyDoc = {
+    reportDate: '2026-12-20',
+    shift: 'Shift 1',
+    category: 'OVERHAUL',
+    machine: 'AST4S 55 16L',
+    information: 'Perbaikan lama',
+    createdBy: '',
+    createdByName: '',
+    createdAt: '2026-12-20T02:00:00.000Z',
+    legacyNotes: 'kolom lama',
+    syncStatus: 'synced',
+  };
+  const repairs = buildLegacyReportRepairFields({
+    rawDocData: legacyDoc,
+    reportId: 'doc-legacy-1',
+    user: { id: 'sup-uid-1', fullName: 'Supervisor B' },
+    timestampSentinel: TIMESTAMP_SENTINEL,
+    deleteSentinel: DELETE_SENTINEL,
+  });
+
+  assert.equal(repairs.id, 'doc-legacy-1');
+  assert.equal(repairs.workspaceId, WORKSPACE_ID);
+  assert.equal(repairs.createdBy, 'sup-uid-1');
+  assert.equal(repairs.createdByName, 'Supervisor B');
+  assert.equal(repairs.createdAt, TIMESTAMP_SENTINEL);
+  assert.equal(repairs.legacyNotes, DELETE_SENTINEL);
+  assert.equal(repairs.syncStatus, DELETE_SENTINEL);
+});
+
+test('buildCreateReportPayload & buildActiveCaseFirestorePayload menormalisasi angka bulat Military dan format latestReportDate', () => {
+  const created = buildCreateReportPayload({
+    id: 'AST-55-16L_100000_31122026',
+    input: {
+      reportDate: '2026-12-31',
+      shift: 'Shift 1',
+      category: 'OVERHAUL',
+      machine: 'AST 55-16L',
+      information: 'Ambil Military Ke-2: Gagal',
+      followUp: 'Perbaikan ulang',
+      palletLocation: 'Staging A',
+      variant: 'Soklin Liq Pch 700Gr',
+      isCompleted: false,
+      isRepairStart: true,
+      activityStage: 'MILITARY',
+      militaryRound: 2.4,
+      militaryStatus: 'LEAK',
+      militaryLeakBoxes: 1.7,
+      leakLine: 'PH L2',
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal(created.documentData.militaryRound, 2);
+  assert.equal(created.documentData.militaryLeakBoxes, 2);
+
+  const activeCasePayload = buildActiveCaseFirestorePayload({
+    snapshot: {
+      id: 'OVERHAUL__AST-55-16L__1234abcd',
+      category: 'OVERHAUL',
+      machine: 'AST 55-16L',
+      latestReportDate: 'invalid-date',
+      reports: [created.optimisticReport],
+    },
+    user: adminUser,
+    timestampSentinel: TIMESTAMP_SENTINEL,
+  });
+
+  assert.equal(activeCasePayload.latestReportDate, '2026-12-31');
+});
+
 
 
 

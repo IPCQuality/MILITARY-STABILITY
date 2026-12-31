@@ -97,6 +97,120 @@ export function shouldPersistLeakLine(
   );
 }
 
+const FIRESTORE_ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+
+export const HANDOVER_REPORT_SCHEMA_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'workspaceId',
+  'reportDate',
+  'shift',
+  'category',
+  'machine',
+  'information',
+  'followUp',
+  'palletLocation',
+  'variant',
+  'routineStabilityPercent',
+  'isCompleted',
+  'isRepairStart',
+  'activityStage',
+  'militaryRound',
+  'militaryStatus',
+  'militaryLeakBoxes',
+  'stabilityPhase',
+  'stabilityStatus',
+  'leakLine',
+  'createdBy',
+  'createdByName',
+  'updatedBy',
+  'updatedByName',
+  'createdAt',
+  'updatedAt',
+]);
+
+function normalizeIntegerInRange(
+  value: unknown,
+  min: number,
+  max: number
+): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined;
+  }
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+function isTimestampLike(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as { toDate?: unknown; seconds?: unknown; nanoseconds?: unknown };
+  if (typeof candidate.toDate === 'function') return true;
+  return (
+    typeof candidate.seconds === 'number' &&
+    typeof candidate.nanoseconds === 'number'
+  );
+}
+
+export function buildLegacyReportRepairFields<TStamp, TDelete>(params: {
+  rawDocData: Record<string, unknown> | null | undefined;
+  reportId: string;
+  user: Pick<UserProfile, 'id' | 'fullName'>;
+  existingReport?: Pick<HandoverReport, 'createdBy' | 'createdByName'> | null;
+  timestampSentinel: TStamp;
+  deleteSentinel: TDelete;
+}): Record<string, unknown> {
+  const {
+    rawDocData,
+    reportId,
+    user,
+    existingReport,
+    timestampSentinel,
+    deleteSentinel,
+  } = params;
+
+  if (!rawDocData || typeof rawDocData !== 'object') {
+    return {};
+  }
+
+  const repairs: Record<string, unknown> = {};
+  const actorName = (user.fullName || 'Pengawas').trim().slice(0, 120) || 'Pengawas';
+
+  if (typeof rawDocData.id !== 'string' || rawDocData.id !== reportId) {
+    repairs.id = reportId;
+  }
+
+  if (rawDocData.workspaceId !== WORKSPACE_ID) {
+    repairs.workspaceId = WORKSPACE_ID;
+  }
+
+  const rawCreatedBy = typeof rawDocData.createdBy === 'string' ? rawDocData.createdBy.trim() : '';
+  if (!FIRESTORE_ID_REGEX.test(rawCreatedBy)) {
+    const fallbackCreator =
+      typeof existingReport?.createdBy === 'string' &&
+      FIRESTORE_ID_REGEX.test(existingReport.createdBy.trim())
+        ? existingReport.createdBy.trim()
+        : user.id;
+    repairs.createdBy = fallbackCreator;
+  }
+
+  const rawCreatedByName =
+    typeof rawDocData.createdByName === 'string' ? rawDocData.createdByName : '';
+  if (rawCreatedByName.length < 1 || rawCreatedByName.length > 120) {
+    const fallbackName = (existingReport?.createdByName || actorName).trim().slice(0, 120);
+    repairs.createdByName = fallbackName || 'Pengawas';
+  }
+
+  if (!isTimestampLike(rawDocData.createdAt)) {
+    repairs.createdAt = timestampSentinel;
+  }
+
+  for (const key of Object.keys(rawDocData)) {
+    if (!HANDOVER_REPORT_SCHEMA_KEYS.has(key)) {
+      repairs[key] = deleteSentinel;
+    }
+  }
+
+  return repairs;
+}
+
 export function buildCreateReportPayload<TStamp>(params: {
   id: string;
   input: HandoverFormInput;
@@ -114,10 +228,13 @@ export function buildCreateReportPayload<TStamp>(params: {
   const leakStage = isReportLeakStage(input);
   const keepLeakLine = shouldPersistLeakLine(input);
   const sanitizedLeakLine = keepLeakLine ? (input.leakLine ?? '').trim().slice(0, 200) : '';
-  const leakBoxes =
-    leakStage && typeof input.militaryLeakBoxes === 'number'
-      ? input.militaryLeakBoxes
+  const cleanMilitaryRound =
+    input.activityStage === 'MILITARY'
+      ? normalizeIntegerInRange(input.militaryRound, 1, 50)
       : undefined;
+  const leakBoxes = leakStage
+    ? normalizeIntegerInRange(input.militaryLeakBoxes, 0, 500)
+    : undefined;
   const cleanTexts = dedupeInfoAndFollowUp(input.information, input.followUp);
   const cleanInfo = cleanTexts.information.slice(0, 2000);
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
@@ -146,8 +263,8 @@ export function buildCreateReportPayload<TStamp>(params: {
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     ...(input.activityStage ? { activityStage: input.activityStage } : {}),
-    ...(input.activityStage === 'MILITARY' && typeof input.militaryRound === 'number'
-      ? { militaryRound: input.militaryRound }
+    ...(typeof cleanMilitaryRound === 'number'
+      ? { militaryRound: cleanMilitaryRound }
       : {}),
     ...(input.activityStage === 'MILITARY' && input.militaryStatus
       ? { militaryStatus: input.militaryStatus }
@@ -182,7 +299,7 @@ export function buildCreateReportPayload<TStamp>(params: {
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,
-    militaryRound: input.activityStage === 'MILITARY' ? input.militaryRound : undefined,
+    militaryRound: cleanMilitaryRound,
     militaryStatus: input.activityStage === 'MILITARY' ? input.militaryStatus : undefined,
     militaryLeakBoxes: leakBoxes,
     stabilityPhase: input.activityStage === 'STABILITY' ? input.stabilityPhase : undefined,
@@ -227,10 +344,13 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
   const leakStage = isReportLeakStage(input);
   const keepLeakLine = shouldPersistLeakLine(input);
   const sanitizedLeakLine = keepLeakLine ? (input.leakLine ?? '').trim().slice(0, 200) : '';
-  const leakBoxes =
-    leakStage && typeof input.militaryLeakBoxes === 'number'
-      ? input.militaryLeakBoxes
+  const cleanMilitaryRound =
+    input.activityStage === 'MILITARY'
+      ? normalizeIntegerInRange(input.militaryRound, 1, 50)
       : undefined;
+  const leakBoxes = leakStage
+    ? normalizeIntegerInRange(input.militaryLeakBoxes, 0, 500)
+    : undefined;
   const cleanTexts = dedupeInfoAndFollowUp(input.information, input.followUp);
   const cleanInfo = cleanTexts.information.slice(0, 2000);
   const cleanFollowUp = cleanTexts.followUp.slice(0, 2000);
@@ -258,8 +378,8 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage ? input.activityStage : deleteSentinel,
     militaryRound:
-      input.activityStage === 'MILITARY' && typeof input.militaryRound === 'number'
-        ? input.militaryRound
+      typeof cleanMilitaryRound === 'number'
+        ? cleanMilitaryRound
         : deleteSentinel,
     militaryStatus:
       input.activityStage === 'MILITARY' && input.militaryStatus
@@ -295,7 +415,7 @@ export function buildUpdateReportPayload<TStamp, TDelete>(params: {
     isCompleted: Boolean(input.isCompleted),
     isRepairStart: Boolean(input.isRepairStart),
     activityStage: input.activityStage,
-    militaryRound: input.activityStage === 'MILITARY' ? input.militaryRound : undefined,
+    militaryRound: cleanMilitaryRound,
     militaryStatus: input.activityStage === 'MILITARY' ? input.militaryStatus : undefined,
     militaryLeakBoxes: leakBoxes,
     stabilityPhase: input.activityStage === 'STABILITY' ? input.stabilityPhase : undefined,

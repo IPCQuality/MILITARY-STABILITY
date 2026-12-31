@@ -4012,6 +4012,66 @@ test('keamanan normalizePhotoUrl hanya menerima URL https valid tanpa kredensial
   assert.equal(normalizePhotoUrl(''), null);
 });
 
+test('Admin dan Supervisor bebas membuat, mengedit, dan menghapus laporan di shift manapun dan tanggal manapun', () => {
+  const shift2Now = new Date(2026, 11, 31, 16, 0); // Kamis, 31 Des 2026 jam 16:00 (Shift 2 berjalan)
+  const supervisorUser: UserProfile = {
+    id: 'sup-uid-1',
+    email: 'sup@example.com',
+    fullName: 'Supervisor Shift',
+    role: 'supervisor',
+    canEditAll: true,
+    approvalStatus: 'approved',
+  };
+  const adminAccount: UserProfile = {
+    id: 'admin-uid-1',
+    email: 'suryadi.k94@gmail.com',
+    fullName: 'Admin Utama',
+    role: 'admin',
+    canEditAll: true,
+    approvalStatus: 'approved',
+  };
+
+  const otherReportShift1: HandoverReport = {
+    ...sampleReports[0],
+    id: 'shift1-other-user',
+    reportDate: '2026-12-31',
+    shift: 'Shift 1',
+    createdBy: 'pengawas-lain',
+  };
+
+  // Saat Shift 2 berlangsung, Supervisor & Admin tetap bebas isi Shift 1, Shift 3, hari Minggu, maupun tanggal lampau/depan
+  for (const actor of [supervisorUser, adminAccount]) {
+    assert.equal(
+      canSubmitReport({
+        user: actor,
+        input: { reportDate: '2026-12-31', shift: 'Shift 1', category: 'OVERHAUL' },
+        now: shift2Now,
+      }).allowed,
+      true
+    );
+    assert.equal(
+      canSubmitReport({
+        user: actor,
+        input: { reportDate: '2026-12-27', shift: 'Shift 3', category: 'STABILITY TINGGI' }, // Minggu
+        now: shift2Now,
+      }).allowed,
+      true
+    );
+    assert.equal(
+      canSubmitReport({
+        user: actor,
+        input: { reportDate: '2027-01-05', shift: 'Shift 2', category: 'CASE PERBAIKAN PART' },
+        editingReport: otherReportShift1,
+        now: shift2Now,
+      }).allowed,
+      true
+    );
+    assert.equal(canEditReport(otherReportShift1, actor), true);
+    assert.equal(canDeleteReport(otherReportShift1, actor), true);
+  }
+});
+
+
 
 
 
