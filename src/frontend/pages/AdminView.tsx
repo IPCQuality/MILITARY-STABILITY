@@ -912,9 +912,15 @@ export function AdminView({
           </div>
 
           {loadingUsers ? (
-            <p className="text-sm text-ink-muted py-12 text-center">
-              Memuat daftar pendaftaran...
-            </p>
+            <div className="min-h-[180px] py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+              <div
+                aria-hidden="true"
+                className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+              >
+                <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+              </div>
+              <span>Memuat daftar pendaftaran...</span>
+            </div>
           ) : approvalList.length === 0 ? (
             <div className="py-12 px-4 text-center space-y-2">
               <Clock className="w-5 h-5 text-ink-subtle mx-auto" />
@@ -1175,9 +1181,15 @@ export function AdminView({
           )}
 
           {loadingUsers ? (
-            <p className="text-sm text-ink-muted py-12 text-center">
-              Memuat daftar akun aktif...
-            </p>
+            <div className="min-h-[180px] py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted">
+              <div
+                aria-hidden="true"
+                className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
+              >
+                <div className="h-full w-2/5 rounded-full bg-accent animate-loading-sweep" />
+              </div>
+              <span>Memuat daftar akun aktif...</span>
+            </div>
           ) : filteredApprovedUsers.length === 0 ? (
             <div className="py-12 px-4 text-center space-y-1.5">
               <p className="text-sm font-medium text-ink">

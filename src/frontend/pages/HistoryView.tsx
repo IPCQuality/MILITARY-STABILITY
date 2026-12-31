@@ -128,7 +128,7 @@ export function HistoryView({
       {/* Card List Results (Unified width with Beranda across Mobile, Tablet & Desktop) */}
       <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4 space-y-4">
         {loading ? (
-          <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs">
+          <div className="rounded-2xl border border-line bg-surface min-h-[220px] py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs">
             <div
               aria-hidden="true"
               className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"

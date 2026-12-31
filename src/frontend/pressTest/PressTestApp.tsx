@@ -868,7 +868,7 @@ export function PressTestApp({
               {loading ? (
                 <div
                   role="status"
-                  className="rounded-2xl border border-[#B6DBD4] dark:border-[#224B47] bg-surface p-10 flex flex-col items-center justify-center gap-3 text-center"
+                  className="rounded-2xl border border-[#B6DBD4] dark:border-[#224B47] bg-surface min-h-[220px] p-10 flex flex-col items-center justify-center gap-3 text-center"
                 >
                   <div className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#0E9A8A] dark:bg-[#2DD4BF] animate-pulse" />

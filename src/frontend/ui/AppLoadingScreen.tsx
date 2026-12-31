@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { BrandLogo } from './BrandLogo';
 import { QualityOneLogo } from './QualityOneLogo';
 import { PressTestLogo } from '../pressTest/PressTestLogo';
@@ -41,14 +42,14 @@ const LOADING_META: Record<
 export function AppLoadingScreen({ variant, message }: AppLoadingScreenProps) {
   const meta = LOADING_META[variant];
 
-  return (
+  const content = (
     <div
       role="status"
       aria-live="polite"
       data-testid={meta.testId}
-      className="min-h-screen bg-canvas text-ink flex items-center justify-center p-6"
+      className="fixed inset-0 z-[95] w-full h-[100dvh] bg-canvas text-ink flex items-center justify-center p-6 overflow-hidden"
     >
-      <div className="w-full max-w-xs text-center flex flex-col items-center gap-5 animate-fade-in">
+      <div className="w-full max-w-xs mx-auto text-center flex flex-col items-center justify-center gap-5 animate-fade-in">
         <div className="animate-logo-breathe flex items-center justify-center gap-3">
           {variant === 'press-test' ? (
             <PressTestLogo size={56} />
@@ -81,4 +82,9 @@ export function AppLoadingScreen({ variant, message }: AppLoadingScreenProps) {
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(content, document.body);
+  }
+  return content;
 }

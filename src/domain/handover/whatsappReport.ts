@@ -13,6 +13,13 @@ import {
   type MachineShiftGroup,
 } from './handoverLogic';
 
+export function canForwardToWhatsApp(
+  user: Pick<UserProfile, 'role' | 'approvalStatus'> | null | undefined
+): boolean {
+  if (!user || user.role === 'tamu') return false;
+  return !user.approvalStatus || user.approvalStatus === 'approved';
+}
+
 const INDONESIAN_WEEKDAYS = [
   'Minggu',
   'Senin',
@@ -54,18 +61,34 @@ export function formatIndonesianFullDateFromIso(isoDate: string): string {
 function collectDistinctFieldValues(
   reports: readonly HandoverReport[],
   getter: (rep: HandoverReport) => string | undefined
-): string {
+): string | null {
   const seen = new Set<string>();
   const ordered: string[] = [];
   for (const rep of reports) {
     const raw = (getter(rep) ?? '').trim();
-    if (!raw) continue;
+    if (!raw || raw === '-') continue;
     const key = raw.toUpperCase();
     if (seen.has(key)) continue;
     seen.add(key);
     ordered.push(raw);
   }
-  return ordered.length > 0 ? ordered.join(' / ') : '-';
+  return ordered.length > 0 ? ordered.join(' / ') : null;
+}
+
+function formatVariantAndPalletLine(
+  variantText: string | null,
+  palletText: string | null
+): string | null {
+  if (variantText && palletText) {
+    return `Varian: ${variantText} | Lokasi Palet: ${palletText}`;
+  }
+  if (variantText) {
+    return `Varian: ${variantText}`;
+  }
+  if (palletText) {
+    return `Lokasi Palet: ${palletText}`;
+  }
+  return null;
 }
 
 function pickHighStabilityPercentLabel(group: MachineShiftGroup): string | null {
@@ -83,7 +106,6 @@ function pickHighStabilityPercentLabel(group: MachineShiftGroup): string | null 
 
 function isPureOverhaulGroup(
   category: CategoryType,
-  group: MachineShiftGroup,
   allReports: readonly HandoverReport[]
 ): boolean {
   if (category !== 'OVERHAUL') return false;
@@ -163,7 +185,7 @@ function formatSingleReportWhatsAppSegment(rep: HandoverReport): string {
     parts.push(parts.length === 0 ? `${emoji} ${infoText}` : infoText);
   }
   if (leakLineText) {
-    parts.push(`Line: ${leakLineText}`);
+    parts.push(`Line ${leakLineText}`);
   }
   if (followUpText) {
     parts.push(`→ ${followUpText}`);
@@ -186,18 +208,20 @@ function formatMachineGroupBlock(
     allReports,
     (r) => r.palletLocation
   );
+  const metaLine = formatVariantAndPalletLine(variantText, palletText);
 
-  if (isPureOverhaulGroup(category, group, allReports)) {
-    return [
-      `*${index}. ${group.machineName}* — OH`,
-      `Varian: ${variantText} | Lokasi Palet: ${palletText}`,
-    ].join('\n');
+  if (isPureOverhaulGroup(category, allReports)) {
+    const lines = [`*${index}. ${group.machineName}* — OH`];
+    if (metaLine) {
+      lines.push(metaLine);
+    }
+    return lines.join('\n');
   }
 
-  const lines: string[] = [
-    `*${index}. ${group.machineName}${titleSuffix}*`,
-    `Varian: ${variantText} | Lokasi Palet: ${palletText}`,
-  ];
+  const lines: string[] = [`*${index}. ${group.machineName}${titleSuffix}*`];
+  if (metaLine) {
+    lines.push(metaLine);
+  }
 
   for (const row of group.rows) {
     if (row.reports.length === 0) continue;
@@ -205,10 +229,17 @@ function formatMachineGroupBlock(
       .map(formatSingleReportWhatsAppSegment)
       .filter(Boolean);
     if (segments.length === 0) continue;
-    lines.push(`• *${row.shift}:* ${segments.join(' ; ')}`);
+    if (segments.length === 1) {
+      lines.push(`• *${row.shift}:* ${segments[0]}`);
+    } else {
+      lines.push(`• *${row.shift}:*`);
+      for (const seg of segments) {
+        lines.push(`  - ${seg}`);
+      }
+    }
   }
 
-  if (lines.length === 2) {
+  if (lines.length === (metaLine ? 2 : 1)) {
     const fallbackStatus = group.isCompleted
       ? '✅ Selesai (OK)'
       : category === 'OVERHAUL'

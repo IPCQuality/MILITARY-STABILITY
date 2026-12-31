@@ -660,6 +660,9 @@ export default function App() {
       window.clearTimeout(switchingTimerRef.current);
       switchingTimerRef.current = null;
     }
+    if (typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
     setSelectorAdminOpen(false);
     setSelectorBackupOpen(false);
     setBackupTargetMonth(null);
@@ -680,6 +683,9 @@ export default function App() {
       if (switchingTimerRef.current !== null) {
         window.clearTimeout(switchingTimerRef.current);
         switchingTimerRef.current = null;
+      }
+      if (typeof window !== 'undefined') {
+        window.scrollTo(0, 0);
       }
       setSelectorAdminOpen(false);
       setSelectorBackupOpen(false);
@@ -2581,8 +2587,8 @@ export default function App() {
             <div key="view-export" className="animate-view-enter">
               <Suspense
                 fallback={
-                  <div className="w-full px-3 sm:px-5 lg:px-6 py-8">
-                    <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-sm text-ink-muted shadow-xs">
+                  <div className="w-full px-3 sm:px-5 lg:px-6 py-4">
+                    <div className="rounded-2xl border border-line bg-surface min-h-[220px] py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs">
                       <div
                         aria-hidden="true"
                         className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"

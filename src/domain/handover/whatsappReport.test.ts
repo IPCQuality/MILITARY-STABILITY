@@ -4,6 +4,7 @@ import type { HandoverReport } from '../../shared/types/handover';
 import {
   buildDashboardWhatsAppReport,
   buildWhatsAppShareUrl,
+  canForwardToWhatsApp,
   formatIndonesianFullDateFromIso,
 } from './whatsappReport';
 
@@ -28,6 +29,15 @@ function makeReport(overrides: Partial<HandoverReport> = {}): HandoverReport {
   };
 }
 
+test('canForwardToWhatsApp menolak role tamu dan akun belum disetujui', () => {
+  assert.equal(canForwardToWhatsApp(null), false);
+  assert.equal(canForwardToWhatsApp({ role: 'tamu', approvalStatus: 'approved' }), false);
+  assert.equal(canForwardToWhatsApp({ role: 'pengawas', approvalStatus: 'pending' }), false);
+  assert.equal(canForwardToWhatsApp({ role: 'pengawas', approvalStatus: 'approved' }), true);
+  assert.equal(canForwardToWhatsApp({ role: 'supervisor', approvalStatus: 'approved' }), true);
+  assert.equal(canForwardToWhatsApp({ role: 'admin', approvalStatus: 'approved' }), true);
+});
+
 test('formatIndonesianFullDateFromIso memformat tanggal operasional ke format Hari, DD Bulan YYYY', () => {
   assert.equal(
     formatIndonesianFullDateFromIso('2026-12-31'),
@@ -39,7 +49,7 @@ test('formatIndonesianFullDateFromIso memformat tanggal operasional ke format Ha
   );
 });
 
-test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO serta menampilkan Varian & Lokasi Palet (default -)', () => {
+test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO serta hanya menampilkan Varian/Lokasi Palet yang terisi', () => {
   const now = new Date(2026, 11, 31, 10, 0, 0); // 31 Des 2026, 10:00 lokal
 
   const reports: HandoverReport[] = [
@@ -100,6 +110,16 @@ test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO 
       variant: 'POUCH 800ML',
       palletLocation: 'Palet 9',
     }),
+    makeReport({
+      id: 'trial-2',
+      category: 'COMMISSIONING / TRIAL / CHANGE OVER',
+      machine: 'AST 22-16L',
+      shift: 'Shift 2',
+      activityStage: 'STABILITY',
+      stabilityPhase: '8_HOURS',
+      stabilityStatus: 'PENDING',
+      information: 'Lanjut stability 8 jam (04:30)',
+    }),
   ];
 
   const text = buildDashboardWhatsAppReport({
@@ -112,29 +132,31 @@ test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO 
   assert.ok(text.includes('*MILITARY & STABILITY*'));
   assert.ok(text.includes('Kamis, 31 Desember 2026'));
 
-  // Overhaul
+  // Overhaul: keduanya terisi ditampilkan lengkap; yang kosong sama sekali tidak ditampilkan
   assert.ok(text.includes('📌 *OVERHAUL*'));
   assert.ok(text.includes('*1. AST 55-16L*'));
   assert.ok(text.includes('Varian: SCJ 450ML LEMON | Lokasi Palet: Zona B-04'));
-  // Pure OH tetap menampilkan Varian & Lokasi Palet sebagai - bila kosong
   assert.ok(text.includes('*2. AST 39-12L* — OH'));
-  assert.ok(text.includes('Varian: - | Lokasi Palet: -'));
+  assert.equal(text.includes('Varian: -'), false);
+  assert.equal(text.includes('Lokasi Palet: -'), false);
 
-  // Stability Tinggi menampilkan % dan field kosong sebagai -
+  // Stability Tinggi hanya tampilkan Varian saat Lokasi Palet kosong
   assert.ok(text.includes('📈 *STABILITY TINGGI*'));
   assert.ok(text.includes('*1. AST 50-16L (8,42%)*'));
-  assert.ok(text.includes('Varian: WIPES 50S | Lokasi Palet: -'));
+  assert.ok(text.includes('\nVarian: WIPES 50S\n'));
   assert.ok(text.includes('❌ Military #1 bocor 4 box'));
-  assert.ok(text.includes('Line: L8N16, L8N15'));
+  assert.ok(text.includes('Line L8N16, L8N15'));
   assert.ok(text.includes('→ Lanjut uji ulang'));
 
   // Gabungan Case Perbaikan Part + Commissioning / Trial / Change Over
   assert.ok(text.includes('🛠️ *CASE PERBAIKAN PART / TRIAL / CHANGE OVER*'));
   assert.ok(!text.includes('COMMISSIONING / TRIAL / CHANGE OVER'));
   assert.ok(text.includes('*1. AST 51-16L*'));
-  assert.ok(text.includes('Varian: - | Lokasi Palet: Rak C-12'));
+  assert.ok(text.includes('\nLokasi Palet: Rak C-12\n'));
   assert.ok(text.includes('*2. AST 22-16L*'));
   assert.ok(text.includes('Varian: POUCH 800ML | Lokasi Palet: Palet 9'));
+  // Shift dengan >1 laporan memakai sub-poin agar rapi
+  assert.ok(text.includes('• *Shift 2:*\n  - ✅ Military #1 OK'));
 
   // Note
   assert.ok(text.includes('📝 *Note:* Pantau terus line bocor AST 50-16L'));

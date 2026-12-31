@@ -30,6 +30,7 @@ import {
   appendWhatsAppReportNote,
   buildDashboardWhatsAppBody,
   buildWhatsAppShareUrl,
+  canForwardToWhatsApp,
 } from '../../domain/handover/whatsappReport';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { SyncStatusBadge } from '../ui/SyncStatusBadge';
@@ -149,6 +150,7 @@ export function DashboardView({
   );
   const hasOverhaulActive = grouped['OVERHAUL'].length > 0;
   const isReadOnly = isReadOnlyUser(currentUser);
+  const canShareWhatsApp = canForwardToWhatsApp(currentUser);
   const totalActiveMachines = DASHBOARD_CATEGORIES.reduce(
     (sum, cat) => sum + grouped[cat].length,
     0
@@ -167,13 +169,13 @@ export function DashboardView({
 
   const generatedWaBody = useMemo(
     () =>
-      totalActiveMachines > 0
+      canShareWhatsApp && totalActiveMachines > 0
         ? buildDashboardWhatsAppBody({
             groupedCases: grouped,
             now,
           })
         : '',
-    [totalActiveMachines, grouped, now]
+    [canShareWhatsApp, totalActiveMachines, grouped, now]
   );
 
   const generatedWaText = useMemo(
@@ -183,6 +185,7 @@ export function DashboardView({
   const activeWaText = waCustomText ?? generatedWaText;
 
   function handleOpenWaModal() {
+    if (!canShareWhatsApp) return;
     setWaNote('');
     setWaCustomText(null);
     setWaCopied(false);
@@ -527,7 +530,7 @@ export function DashboardView({
   return (
     <div className="w-full px-3 sm:px-5 lg:px-6 py-3 sm:py-4">
       {loading ? (
-        <div className="rounded-2xl border border-line bg-surface py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs dark:shadow-black/25">
+        <div className="rounded-2xl border border-line bg-surface min-h-[220px] py-12 px-4 flex flex-col items-center justify-center gap-3 text-center text-sm text-ink-muted shadow-xs dark:shadow-black/25">
           <div
             aria-hidden="true"
             className="w-36 h-1 rounded-full overflow-hidden bg-accent-soft border border-accent-border/40"
@@ -575,20 +578,22 @@ export function DashboardView({
         </div>
       ) : (
         <div className="w-full space-y-5">
-          {/* Action Strip: Teruskan Laporan ke WhatsApp */}
+          {/* Action Strip: Jumlah mesin & Teruskan Laporan ke WhatsApp (disembunyikan untuk Tamu) */}
           <div className="rounded-2xl border border-line bg-surface shadow-xs dark:shadow-black/25 px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-3">
             <span className="text-xs sm:text-sm font-semibold text-ink-muted tabular-nums truncate">
               {totalActiveMachines} mesin aktif di Beranda
             </span>
-            <button
-              type="button"
-              onClick={handleOpenWaModal}
-              data-testid="dashboard-wa-share-btn"
-              className="min-h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.98] inline-flex items-center gap-2 transition-all shrink-0 whitespace-nowrap"
-            >
-              <MessageCircle className="w-4 h-4 shrink-0" />
-              <span>Teruskan ke WhatsApp</span>
-            </button>
+            {canShareWhatsApp && (
+              <button
+                type="button"
+                onClick={handleOpenWaModal}
+                data-testid="dashboard-wa-share-btn"
+                className="min-h-[38px] px-3.5 sm:px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-xs active:scale-[0.98] inline-flex items-center gap-2 transition-all shrink-0 whitespace-nowrap"
+              >
+                <MessageCircle className="w-4 h-4 shrink-0" />
+                <span>Teruskan ke WhatsApp</span>
+              </button>
+            )}
           </div>
 
           {/* Active Category Sections */}
@@ -633,7 +638,8 @@ export function DashboardView({
       )}
 
       {/* WhatsApp Forward Bottom Sheet */}
-      {waModalOpen &&
+      {canShareWhatsApp &&
+        waModalOpen &&
         createPortal(
           <div
             role="dialog"
