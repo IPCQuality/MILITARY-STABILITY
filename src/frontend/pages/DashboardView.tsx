@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ClipboardList,
@@ -26,7 +27,8 @@ import {
   isReadOnlyUser,
 } from '../../domain/handover/handoverLogic';
 import {
-  buildDashboardWhatsAppReport,
+  appendWhatsAppReportNote,
+  buildDashboardWhatsAppBody,
   buildWhatsAppShareUrl,
 } from '../../domain/handover/whatsappReport';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -152,17 +154,31 @@ export function DashboardView({
     0
   );
 
-  const generatedWaText = useMemo(
+  useEffect(() => {
+    if (!waModalOpen) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setWaModalOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [waModalOpen]);
+
+  const generatedWaBody = useMemo(
     () =>
-      waModalOpen
-        ? buildDashboardWhatsAppReport({
-            reports,
+      totalActiveMachines > 0
+        ? buildDashboardWhatsAppBody({
+            groupedCases: grouped,
             now,
-            currentUser,
-            note: waNote,
           })
         : '',
-    [waModalOpen, reports, now, currentUser, waNote]
+    [totalActiveMachines, grouped, now]
+  );
+
+  const generatedWaText = useMemo(
+    () => (generatedWaBody ? appendWhatsAppReportNote(generatedWaBody, waNote) : ''),
+    [generatedWaBody, waNote]
   );
   const activeWaText = waCustomText ?? generatedWaText;
 
@@ -616,130 +632,140 @@ export function DashboardView({
         </div>
       )}
 
-      {/* WhatsApp Forward Preview Modal */}
-      {waModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="wa-share-modal-title"
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
-        >
-          <div className="w-full max-w-2xl max-h-[90vh] rounded-2xl border border-line bg-surface shadow-xl flex flex-col overflow-hidden animate-modal-up">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-line flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-[#E9F6F0] dark:bg-[#122921] border border-[#B6DFCD] dark:border-[#224A3B] text-[#15803D] dark:text-[#8CD9BC] flex items-center justify-center shrink-0">
-                  <MessageCircle className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h3
-                    id="wa-share-modal-title"
-                    className="font-display text-sm sm:text-base font-bold text-ink truncate"
-                  >
-                    Teruskan Laporan ke WhatsApp
-                  </h3>
-                  <p className="text-[11px] sm:text-xs text-ink-muted truncate">
-                    Periksa format laporan atau tambahkan catatan sebelum mengirim.
-                  </p>
-                </div>
+      {/* WhatsApp Forward Bottom Sheet */}
+      {waModalOpen &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wa-share-modal-title"
+            onClick={() => setWaModalOpen(false)}
+            className="animate-fade-in fixed inset-0 z-50 bg-[#0D1213]/55 dark:bg-black/70 flex items-end justify-center p-0 sm:px-4 sm:pt-4 sm:pb-0 overscroll-none"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full sm:max-w-3xl lg:max-w-4xl max-h-[90vh] rounded-t-3xl sm:rounded-t-2xl border-t sm:border-x sm:border-t border-line bg-surface shadow-2xl dark:shadow-black/70 flex flex-col overflow-hidden animate-sheet-up"
+            >
+              <div className="pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
+                <div className="w-10 h-1 rounded-full bg-line-strong/80" />
               </div>
 
-              <button
-                type="button"
-                onClick={() => setWaModalOpen(false)}
-                aria-label="Tutup jendela WhatsApp"
-                className="w-8 h-8 rounded-lg hover:bg-hover text-ink-muted hover:text-ink inline-flex items-center justify-center shrink-0 transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+              <div className="px-4 sm:px-6 pt-1.5 pb-3 border-b border-line flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#E9F6F0] dark:bg-[#122921] border border-[#B6DFCD] dark:border-[#224A3B] text-[#15803D] dark:text-[#8CD9BC] flex items-center justify-center shrink-0">
+                    <MessageCircle className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="wa-share-modal-title"
+                      className="font-display text-sm sm:text-base font-bold text-ink truncate"
+                    >
+                      Teruskan Laporan ke WhatsApp
+                    </h3>
+                    <p className="text-[11px] sm:text-xs text-ink-muted truncate">
+                      Periksa format laporan atau tambahkan catatan sebelum mengirim.
+                    </p>
+                  </div>
+                </div>
 
-            <div className="p-4 sm:p-5 space-y-3.5 overflow-y-auto overscroll-contain flex-1">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="wa-note-input"
-                  className="block text-xs font-semibold text-ink"
+                <button
+                  type="button"
+                  onClick={() => setWaModalOpen(false)}
+                  aria-label="Tutup jendela WhatsApp"
+                  className="min-w-[38px] min-h-[38px] rounded-full hover:bg-hover text-ink-muted hover:text-ink inline-flex items-center justify-center shrink-0 transition-colors"
                 >
-                  Note Tambahan (Opsional)
-                </label>
-                <input
-                  id="wa-note-input"
-                  type="text"
-                  value={waNote}
-                  onChange={(e) => {
-                    setWaNote(e.target.value);
-                    setWaCustomText(null);
-                  }}
-                  placeholder="Contoh: Mohon lanjut pantau line bocor di Shift 1..."
-                  data-testid="wa-note-input"
-                  className="w-full h-10 px-3 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
-                />
+                  <X className="w-4 h-4" />
+                </button>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
+              <div className="p-4 sm:p-6 space-y-3.5 overflow-y-auto overscroll-contain flex-1">
+                <div className="space-y-1.5">
                   <label
-                    htmlFor="wa-preview-textarea"
+                    htmlFor="wa-note-input"
                     className="block text-xs font-semibold text-ink"
                   >
-                    Pratinjau Pesan WhatsApp
+                    Note Tambahan (Opsional)
                   </label>
-                  {waCustomText !== null && (
-                    <button
-                      type="button"
-                      onClick={() => setWaCustomText(null)}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Susun Ulang</span>
-                    </button>
-                  )}
+                  <input
+                    id="wa-note-input"
+                    type="text"
+                    value={waNote}
+                    onChange={(e) => {
+                      setWaNote(e.target.value);
+                      setWaCustomText(null);
+                    }}
+                    placeholder="Contoh: Mohon lanjut pantau line bocor di Shift 1..."
+                    data-testid="wa-note-input"
+                    className="w-full h-10 px-3 text-xs sm:text-sm border border-line-strong rounded-xl bg-input text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent"
+                  />
                 </div>
-                <textarea
-                  id="wa-preview-textarea"
-                  ref={waTextareaRef}
-                  rows={12}
-                  value={activeWaText}
-                  onChange={(e) => setWaCustomText(e.target.value)}
-                  data-testid="wa-preview-textarea"
-                  className="w-full p-3 text-xs font-mono leading-relaxed border border-line-strong rounded-xl bg-canvas text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent resize-y"
-                />
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="wa-preview-textarea"
+                      className="block text-xs font-semibold text-ink"
+                    >
+                      Pratinjau Pesan WhatsApp
+                    </label>
+                    {waCustomText !== null && (
+                      <button
+                        type="button"
+                        onClick={() => setWaCustomText(null)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-text hover:underline"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Susun Ulang</span>
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    id="wa-preview-textarea"
+                    ref={waTextareaRef}
+                    rows={14}
+                    value={activeWaText}
+                    onChange={(e) => setWaCustomText(e.target.value)}
+                    data-testid="wa-preview-textarea"
+                    className="w-full min-h-[240px] p-3.5 text-xs sm:text-[13px] font-mono leading-relaxed border border-line-strong rounded-xl bg-canvas text-ink focus:outline-none focus:ring-2 focus:ring-accent/25 focus:border-accent resize-y"
+                  />
+                </div>
+              </div>
+
+              <div className="px-4 sm:px-6 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] border-t border-line bg-subtle flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyWaText()}
+                  data-testid="wa-copy-btn"
+                  className="min-h-[42px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  {waCopied ? (
+                    <>
+                      <Check className="w-4 h-4 text-[#15803D] dark:text-[#8CD9BC]" />
+                      <span>Tersalin</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-ink-muted" />
+                      <span>Salin Teks</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={buildWhatsAppShareUrl(activeWaText)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="wa-open-link"
+                  className="min-h-[42px] px-5 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>Buka WhatsApp</span>
+                </a>
               </div>
             </div>
-
-            <div className="px-4 sm:px-5 py-3.5 border-t border-line bg-subtle flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => void handleCopyWaText()}
-                data-testid="wa-copy-btn"
-                className="min-h-[40px] px-4 rounded-xl border border-line-strong bg-surface hover:bg-hover text-xs sm:text-sm font-semibold text-ink inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                {waCopied ? (
-                  <>
-                    <Check className="w-4 h-4 text-[#15803D] dark:text-[#8CD9BC]" />
-                    <span>Tersalin</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-ink-muted" />
-                    <span>Salin Teks</span>
-                  </>
-                )}
-              </button>
-
-              <a
-                href={buildWhatsAppShareUrl(activeWaText)}
-                target="_blank"
-                rel="noopener noreferrer"
-                data-testid="wa-open-link"
-                className="min-h-[40px] px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] dark:bg-[#16A34A] dark:hover:bg-[#15803D] text-white text-xs sm:text-sm font-semibold shadow-sm inline-flex items-center justify-center gap-2 transition-colors"
-              >
-                <Send className="w-4 h-4 shrink-0" />
-                <span>Buka WhatsApp</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

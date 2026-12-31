@@ -220,20 +220,22 @@ function formatMachineGroupBlock(
   return lines.join('\n');
 }
 
-export function buildDashboardWhatsAppReport(params: {
-  reports: HandoverReport[];
+export function buildDashboardWhatsAppBody(params: {
+  reports?: HandoverReport[];
+  groupedCases?: Record<CategoryType, MachineShiftGroup[]>;
   now?: Date;
   currentUser?: UserProfile | null;
-  note?: string;
 }): string {
   const now = params.now ?? new Date();
   const operationalDate = getOperationalDateString(now);
   const dateLabel = formatIndonesianFullDateFromIso(operationalDate);
-  const grouped = groupActiveDashboardCases(
-    params.reports,
-    now,
-    params.currentUser ?? null
-  );
+  const grouped =
+    params.groupedCases ??
+    groupActiveDashboardCases(
+      params.reports ?? [],
+      now,
+      params.currentUser ?? null
+    );
 
   const sections: string[] = [];
 
@@ -275,7 +277,6 @@ export function buildDashboardWhatsAppReport(params: {
     );
   }
 
-  const cleanNote = (params.note ?? '').trim() || '-';
   const body =
     sections.length > 0
       ? sections.join('\n\n──────────────\n\n')
@@ -288,8 +289,23 @@ export function buildDashboardWhatsAppReport(params: {
     body,
     '',
     '──────────────',
-    `📝 *Note:* ${cleanNote}`,
   ].join('\n');
+}
+
+export function appendWhatsAppReportNote(body: string, note?: string): string {
+  const cleanNote = (note ?? '').trim() || '-';
+  return `${body}\n📝 *Note:* ${cleanNote}`;
+}
+
+export function buildDashboardWhatsAppReport(params: {
+  reports?: HandoverReport[];
+  groupedCases?: Record<CategoryType, MachineShiftGroup[]>;
+  now?: Date;
+  currentUser?: UserProfile | null;
+  note?: string;
+}): string {
+  const body = buildDashboardWhatsAppBody(params);
+  return appendWhatsAppReportNote(body, params.note);
 }
 
 export function buildWhatsAppShareUrl(messageText: string): string {

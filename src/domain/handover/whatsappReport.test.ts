@@ -144,3 +144,22 @@ test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO 
   assert.ok(url.startsWith('https://wa.me/?text='));
   assert.ok(decodeURIComponent(url.split('?text=')[1]).includes('*MILITARY & STABILITY*'));
 });
+
+test('buildDashboardWhatsAppReport menerima groupedCases yang sudah dihitung ulang tanpa perubahan hasil', async () => {
+  const { groupActiveDashboardCases } = await import('./handoverLogic');
+  const now = new Date(2026, 11, 31, 10, 0, 0);
+  const reports: HandoverReport[] = [
+    makeReport({
+      id: 'rep-pregrouped',
+      category: 'OVERHAUL',
+      machine: 'AST 55-16L',
+      shift: 'Shift 1',
+      information: 'Press 10T OK',
+    }),
+  ];
+  const groupedCases = groupActiveDashboardCases(reports, now, null);
+  assert.equal(
+    buildDashboardWhatsAppReport({ groupedCases, now, note: 'Cek ulang' }),
+    buildDashboardWhatsAppReport({ reports, now, note: 'Cek ulang' })
+  );
+});
