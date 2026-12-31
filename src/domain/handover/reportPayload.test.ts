@@ -432,6 +432,7 @@ test('buildLegacyReportRepairFields memperbaiki metadata dokumen lama tanpa meng
     rawDocData: legacyDoc,
     reportId: 'doc-legacy-1',
     user: { id: 'sup-uid-1', fullName: 'Supervisor B' },
+    existingReport: { createdBy: 'other-uid-999', createdByName: 'Pengawas Lama' },
     timestampSentinel: TIMESTAMP_SENTINEL,
     deleteSentinel: DELETE_SENTINEL,
   });
@@ -439,7 +440,7 @@ test('buildLegacyReportRepairFields memperbaiki metadata dokumen lama tanpa meng
   assert.equal(repairs.id, 'doc-legacy-1');
   assert.equal(repairs.workspaceId, WORKSPACE_ID);
   assert.equal(repairs.createdBy, 'sup-uid-1');
-  assert.equal(repairs.createdByName, 'Supervisor B');
+  assert.equal(repairs.createdByName, 'Pengawas Lama');
   assert.equal(repairs.createdAt, TIMESTAMP_SENTINEL);
   assert.equal(repairs.legacyNotes, DELETE_SENTINEL);
   assert.equal(repairs.syncStatus, DELETE_SENTINEL);

@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   deleteField,
   doc,
   getDoc,
@@ -10,7 +11,9 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   startAfter,
+  updateDoc,
   where,
   writeBatch,
   type DocumentData,
@@ -72,6 +75,7 @@ import {
 import {
   applyActiveCaseOpsToBatch,
   prepareActiveCaseSyncOps,
+  type ActiveCaseBatchOp,
 } from './activeCaseService';
 import { isNetworkLikeError } from '../../domain/offline/offlineQueue';
 import {
@@ -160,6 +164,44 @@ function isMissingIndexError(err: unknown): boolean {
       : '';
   const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
   return code === 'failed-precondition' || msg.includes('requires an index');
+}
+
+function isPermissionDeniedError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code ?? '').toLowerCase()
+      : '';
+  const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+  return (
+    code === 'permission-denied' ||
+    msg.includes('missing or insufficient permissions')
+  );
+}
+
+async function applyActiveCaseOpsWithDiagnostics(
+  ops: readonly ActiveCaseBatchOp[]
+): Promise<void> {
+  for (const op of ops) {
+    const activePath = `active_cases/${op.caseId}`;
+    const ref = doc(db, 'active_cases', op.caseId);
+    try {
+      if (op.kind === 'set') {
+        await setDoc(ref, op.data);
+      } else {
+        await deleteDoc(ref);
+      }
+    } catch (activeErr) {
+      try {
+        handleFirestoreError(
+          activeErr,
+          op.kind === 'set' ? OperationType.WRITE : OperationType.DELETE,
+          activePath
+        );
+      } catch {
+        // Error sudah dicatat dengan path active_cases yang spesifik
+      }
+    }
+  }
 }
 
 /**
@@ -700,8 +742,9 @@ export async function createReportFirebase(
     return { report: queued.report, queuedOffline: true };
   }
 
+  let activeCaseOps: ActiveCaseBatchOp[] = [];
   try {
-    const activeCaseOps = await prepareActiveCaseSyncOps({
+    activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [{ category: input.category, machine: validation.sanitizedMachine }],
       upserts: [optimisticReport],
       user,
@@ -716,6 +759,22 @@ export async function createReportFirebase(
       const queued = enqueueMsCreateLocal({ docId, input, user, optimisticReport });
       if (!queued.ok) return { error: queued.error };
       return { report: queued.report, queuedOffline: true };
+    }
+    if (isPermissionDeniedError(err) && activeCaseOps.length > 0) {
+      try {
+        await setDoc(newDocRef, payload);
+        clearMonthEndActivityCache(getBrowserLocalStorage());
+        await applyActiveCaseOpsWithDiagnostics(activeCaseOps);
+        return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };
+      } catch (isolatedErr) {
+        try {
+          handleFirestoreError(isolatedErr, OperationType.CREATE, docPath);
+        } catch (thrown) {
+          return {
+            error: formatCaughtError(thrown, 'Gagal menyimpan laporan ke Master Data.'),
+          };
+        }
+      }
     }
     try {
       handleFirestoreError(err, OperationType.CREATE, docPath);
@@ -775,6 +834,8 @@ export async function updateReportFirebase(
     return { report: queued.report, queuedOffline: true };
   }
 
+  let activeCaseOps: ActiveCaseBatchOp[] = [];
+  let finalUpdates: Record<string, unknown> = updates;
   try {
     let previousGroup: { category: CategoryType; machine?: string | null } | null =
       existingReport
@@ -800,11 +861,14 @@ export async function updateReportFirebase(
           deleteSentinel: deleteField(),
         });
       }
-    } catch {
-      // Abaikan jika gagal membaca metadata lama sebelum update
+    } catch (readErr) {
+      console.warn(
+        `Gagal membaca metadata lama ${docPath} sebelum update:`,
+        readErr instanceof Error ? readErr.message : String(readErr)
+      );
     }
 
-    const activeCaseOps = await prepareActiveCaseSyncOps({
+    activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [
         ...(previousGroup ? [previousGroup] : []),
         { category: input.category, machine: validation.sanitizedMachine },
@@ -813,7 +877,7 @@ export async function updateReportFirebase(
       user,
     });
 
-    const finalUpdates = {
+    finalUpdates = {
       ...updates,
       ...repairFields,
     };
@@ -834,6 +898,25 @@ export async function updateReportFirebase(
       });
       if (!queued.ok) return { error: queued.error };
       return { report: queued.report, queuedOffline: true };
+    }
+    if (isPermissionDeniedError(err) && activeCaseOps.length > 0) {
+      try {
+        await updateDoc(reportRef, finalUpdates);
+        clearMonthEndActivityCache(getBrowserLocalStorage());
+        await applyActiveCaseOpsWithDiagnostics(activeCaseOps);
+        return { report: { ...optimisticReport, syncStatus: 'synced' }, queuedOffline: false };
+      } catch (isolatedErr) {
+        try {
+          handleFirestoreError(isolatedErr, OperationType.UPDATE, docPath);
+        } catch (thrown) {
+          return {
+            error: formatCaughtError(
+              thrown,
+              'Gagal memperbarui laporan. Pastikan Anda memiliki izin edit.'
+            ),
+          };
+        }
+      }
     }
     try {
       handleFirestoreError(err, OperationType.UPDATE, docPath);
@@ -1108,8 +1191,11 @@ export async function saveRoutineEscalationFirebase(params: {
               deleteSentinel: deleteField(),
             });
           }
-        } catch {
-          // Abaikan jika gagal membaca metadata lama
+        } catch (readErr) {
+          console.warn(
+            `Gagal membaca metadata lama handover_reports/${writeOp.docId} sebelum update:`,
+            readErr instanceof Error ? readErr.message : String(readErr)
+          );
         }
         batch.update(ref, { ...writeOp.data, ...repairFields });
       })
@@ -1344,8 +1430,11 @@ export async function createBatchReportsFirebase(
                 updateRepairByDocId.set(upd.reportId, repair);
               }
             }
-          } catch {
-            // Abaikan jika gagal membaca metadata lama
+          } catch (readErr) {
+            console.warn(
+              `Gagal membaca metadata lama handover_reports/${upd.reportId} sebelum batch update:`,
+              readErr instanceof Error ? readErr.message : String(readErr)
+            );
           }
         })
       );

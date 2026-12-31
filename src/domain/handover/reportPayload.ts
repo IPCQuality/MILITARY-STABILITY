@@ -183,12 +183,7 @@ export function buildLegacyReportRepairFields<TStamp, TDelete>(params: {
 
   const rawCreatedBy = typeof rawDocData.createdBy === 'string' ? rawDocData.createdBy.trim() : '';
   if (!FIRESTORE_ID_REGEX.test(rawCreatedBy)) {
-    const fallbackCreator =
-      typeof existingReport?.createdBy === 'string' &&
-      FIRESTORE_ID_REGEX.test(existingReport.createdBy.trim())
-        ? existingReport.createdBy.trim()
-        : user.id;
-    repairs.createdBy = fallbackCreator;
+    repairs.createdBy = user.id;
   }
 
   const rawCreatedByName =

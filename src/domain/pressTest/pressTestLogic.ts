@@ -436,12 +436,7 @@ export function buildLegacyPressTestRepairFields<TStamp, TDelete>(params: {
   const rawCreatedBy =
     typeof rawDocData.createdBy === 'string' ? rawDocData.createdBy.trim() : '';
   if (!PRESS_TEST_ID_REGEX.test(rawCreatedBy)) {
-    const fallbackCreator =
-      typeof existingRecord?.createdBy === 'string' &&
-      PRESS_TEST_ID_REGEX.test(existingRecord.createdBy.trim())
-        ? existingRecord.createdBy.trim()
-        : user.id;
-    repairs.createdBy = fallbackCreator;
+    repairs.createdBy = user.id;
   }
 
   const rawCreatedByName =

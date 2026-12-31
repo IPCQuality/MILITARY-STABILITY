@@ -19,9 +19,13 @@ import type {
 } from '../../shared/types/pressTest';
 import {
   buildCreateReportPayload,
+  buildLegacyReportRepairFields,
   buildUpdateReportPayload,
 } from '../../domain/handover/reportPayload';
-import { buildPressTestFirestorePayload } from '../../domain/pressTest/pressTestLogic';
+import {
+  buildLegacyPressTestRepairFields,
+  buildPressTestFirestorePayload,
+} from '../../domain/pressTest/pressTestLogic';
 import {
   buildQueueId,
   canUserFlushItem,
@@ -274,15 +278,31 @@ async function uploadQueueItem(item: OfflineQueueItem, user: UserProfile): Promi
       item.existingReport
         ? { category: item.existingReport.category, machine: item.existingReport.machine }
         : null;
-    if (!previousGroup) {
+    let repairFields: Record<string, unknown> = {};
+    try {
       const snap = await getDoc(reportRef);
       if (snap.exists()) {
         const data = snap.data();
-        previousGroup = {
-          category: (data.category as CategoryType) ?? item.input.category,
-          machine: data.machine ? String(data.machine) : null,
-        };
+        if (!previousGroup) {
+          previousGroup = {
+            category: (data.category as CategoryType) ?? item.input.category,
+            machine: data.machine ? String(data.machine) : null,
+          };
+        }
+        repairFields = buildLegacyReportRepairFields({
+          rawDocData: data,
+          reportId: item.docId,
+          user,
+          existingReport: item.existingReport,
+          timestampSentinel: serverTimestamp(),
+          deleteSentinel: deleteField(),
+        });
       }
+    } catch (readErr) {
+      console.warn(
+        `Gagal membaca metadata lama handover_reports/${item.docId} saat sinkron offline:`,
+        readErr instanceof Error ? readErr.message : String(readErr)
+      );
     }
     const activeCaseOps = await prepareActiveCaseSyncOps({
       groups: [
@@ -293,7 +313,7 @@ async function uploadQueueItem(item: OfflineQueueItem, user: UserProfile): Promi
       user,
     });
     const batch = writeBatch(db);
-    batch.update(reportRef, documentUpdates);
+    batch.update(reportRef, { ...documentUpdates, ...repairFields });
     applyActiveCaseOpsToBatch(batch, activeCaseOps);
     await batch.commit();
     return { msReports: [{ ...optimisticReport, syncStatus: 'synced' }] };
@@ -330,7 +350,27 @@ async function uploadQueueItem(item: OfflineQueueItem, user: UserProfile): Promi
           deleteSentinel: deleteField(),
           nowIso: rep.updatedAt,
         });
-        batch.update(doc(db, 'handover_reports', rep.id), upd.documentUpdates);
+        const ref = doc(db, 'handover_reports', rep.id);
+        let repairFields: Record<string, unknown> = {};
+        try {
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            repairFields = buildLegacyReportRepairFields({
+              rawDocData: snap.data(),
+              reportId: rep.id,
+              user,
+              existingReport: existingTarget,
+              timestampSentinel: serverTimestamp(),
+              deleteSentinel: deleteField(),
+            });
+          }
+        } catch (readErr) {
+          console.warn(
+            `Gagal membaca metadata lama handover_reports/${rep.id} saat sinkron eskalasi offline:`,
+            readErr instanceof Error ? readErr.message : String(readErr)
+          );
+        }
+        batch.update(ref, { ...upd.documentUpdates, ...repairFields });
         syncedReports.push({ ...upd.optimisticReport, syncStatus: 'synced' });
         groups.push({ category: upd.optimisticReport.category, machine: upd.optimisticReport.machine });
       } else {
@@ -375,7 +415,27 @@ async function uploadQueueItem(item: OfflineQueueItem, user: UserProfile): Promi
     timestampSentinel: serverTimestamp(),
     isUpdate: true,
   });
-  await updateDoc(doc(db, PRESS_TEST_COLLECTION, item.docId), payload);
+  const ptRef = doc(db, PRESS_TEST_COLLECTION, item.docId);
+  let ptRepairFields: Record<string, unknown> = {};
+  try {
+    const snap = await getDoc(ptRef);
+    if (snap.exists()) {
+      ptRepairFields = buildLegacyPressTestRepairFields({
+        rawDocData: snap.data(),
+        testId: item.docId,
+        user,
+        existingRecord: item.existingRecord,
+        timestampSentinel: serverTimestamp(),
+        deleteSentinel: deleteField(),
+      });
+    }
+  } catch (readErr) {
+    console.warn(
+      `Gagal membaca metadata lama ${PRESS_TEST_COLLECTION}/${item.docId} saat sinkron offline:`,
+      readErr instanceof Error ? readErr.message : String(readErr)
+    );
+  }
+  await updateDoc(ptRef, { ...payload, ...ptRepairFields });
   return { ptRecords: [{ ...item.optimisticRecord, syncStatus: 'synced' }] };
 }
 
