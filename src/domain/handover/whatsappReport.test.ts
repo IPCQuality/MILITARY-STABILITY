@@ -132,34 +132,44 @@ test('buildDashboardWhatsAppReport menggabungkan Case Perbaikan Part & Trial/CO 
   assert.ok(text.includes('*MILITARY & STABILITY*'));
   assert.ok(text.includes('Kamis, 31 Desember 2026'));
 
-  // Overhaul: keduanya terisi ditampilkan lengkap; yang kosong sama sekali tidak ditampilkan
+  // Overhaul: keduanya terisi pakai baris baru (bukan |); yang kosong sama sekali tidak ditampilkan
   assert.ok(text.includes('📌 *OVERHAUL*'));
   assert.ok(text.includes('*1. AST 55-16L*'));
-  assert.ok(text.includes('Varian: SCJ 450ML LEMON | Lokasi Palet: Zona B-04'));
+  assert.ok(
+    text.includes(
+      '*1. AST 55-16L*\nVarian: SCJ 450ML LEMON\nLokasi Palet: Zona B-04\n• *Shift 1:*\n  🔧 Perbaikan / Setting\n  Press 10 turunan ok, belum ambil military'
+    )
+  );
+  assert.equal(text.includes(' | '), false);
+  assert.equal(text.includes(' · '), false);
+  assert.equal(text.includes('Line: '), false);
+  assert.equal(text.includes('Ket: '), false);
   assert.ok(text.includes('*2. AST 39-12L* — OH'));
   assert.equal(text.includes('Varian: -'), false);
   assert.equal(text.includes('Lokasi Palet: -'), false);
 
-  // Stability Tinggi hanya tampilkan Varian saat Lokasi Palet kosong
+  // Stability Tinggi hanya tampilkan Varian saat Lokasi Palet kosong, dan detail turun ke bawah
   assert.ok(text.includes('📈 *STABILITY TINGGI*'));
-  assert.ok(text.includes('*1. AST 50-16L (8,42%)*'));
-  assert.ok(text.includes('\nVarian: WIPES 50S\n'));
-  assert.ok(text.includes('❌ Military #1 bocor 4 box'));
-  assert.ok(text.includes('Line L8N16, L8N15'));
-  assert.ok(text.includes('→ Lanjut uji ulang'));
+  assert.ok(
+    text.includes(
+      '*1. AST 50-16L (8,42%)*\nVarian: WIPES 50S\n• *Shift 3:*\n  ❌ Military #1 bocor 4 box\n  L8N16, L8N15\n  Akhir shift press 10T OK\n  Tindak lanjut: Lanjut uji ulang'
+    )
+  );
 
   // Gabungan Case Perbaikan Part + Commissioning / Trial / Change Over
   assert.ok(text.includes('🛠️ *CASE PERBAIKAN PART / TRIAL / CHANGE OVER*'));
   assert.ok(!text.includes('COMMISSIONING / TRIAL / CHANGE OVER'));
-  assert.ok(text.includes('*1. AST 51-16L*'));
-  assert.ok(text.includes('\nLokasi Palet: Rak C-12\n'));
-  assert.ok(text.includes('*2. AST 22-16L*'));
-  assert.ok(text.includes('Varian: POUCH 800ML | Lokasi Palet: Palet 9'));
-  // Shift dengan >1 laporan memakai sub-poin agar rapi
-  assert.ok(text.includes('• *Shift 2:*\n  - ✅ Military #1 OK'));
+  assert.ok(text.includes('*1. AST 51-16L*\nLokasi Palet: Rak C-12\n• *Shift 1:*\n  ✅ Stability 8 Jam OK\n  Stability 8 jam aman'));
+  assert.ok(text.includes('*2. AST 22-16L*\nVarian: POUCH 800ML\nLokasi Palet: Palet 9'));
+  // Shift dengan >1 laporan memakai strip (-) dan detail vertikal agar rapi
+  assert.ok(
+    text.includes(
+      '• *Shift 2:*\n  - ✅ Military #1 OK\n    Trial Reduce Pitch OK\n  - ⏳ Stability 8 Jam proses\n    Lanjut stability 8 jam (04:30)'
+    )
+  );
 
   // Note
-  assert.ok(text.includes('📝 *Note:* Pantau terus line bocor AST 50-16L'));
+  assert.ok(text.includes('📝 *Note:*\nPantau terus line bocor AST 50-16L'));
 
   // Share URL valid
   const url = buildWhatsAppShareUrl(text);

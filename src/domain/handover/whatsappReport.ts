@@ -4,6 +4,7 @@ import {
   type UserProfile,
 } from '../../shared/types/handover';
 import {
+  areInfoAndFollowUpEquivalent,
   formatCompactWorkflowBadge,
   formatLeakLineDisplay,
   formatReportInformationDisplay,
@@ -75,20 +76,18 @@ function collectDistinctFieldValues(
   return ordered.length > 0 ? ordered.join(' / ') : null;
 }
 
-function formatVariantAndPalletLine(
+function formatVariantAndPalletLines(
   variantText: string | null,
   palletText: string | null
-): string | null {
-  if (variantText && palletText) {
-    return `Varian: ${variantText} | Lokasi Palet: ${palletText}`;
-  }
+): string[] {
+  const lines: string[] = [];
   if (variantText) {
-    return `Varian: ${variantText}`;
+    lines.push(`Varian: ${variantText}`);
   }
   if (palletText) {
-    return `Lokasi Palet: ${palletText}`;
+    lines.push(`Lokasi Palet: ${palletText}`);
   }
-  return null;
+  return lines;
 }
 
 function pickHighStabilityPercentLabel(group: MachineShiftGroup): string | null {
@@ -147,11 +146,11 @@ function getReportStatusEmoji(rep: HandoverReport): string {
   return '⏳';
 }
 
-function formatSingleReportWhatsAppSegment(rep: HandoverReport): string {
+function formatSingleReportWhatsAppLines(rep: HandoverReport): string[] {
   const emoji = getReportStatusEmoji(rep);
   const badge = formatCompactWorkflowBadge(rep);
   const infoText = formatReportInformationDisplay(rep.information).trim();
-  const followUpText = (rep.followUp ?? '').trim();
+  const rawFollowUpText = (rep.followUp ?? '').trim();
   const leakLineText = formatLeakLineDisplay(rep.leakLine).trim();
 
   let stageLabel = badge?.badgeLabel ?? '';
@@ -177,21 +176,56 @@ function formatSingleReportWhatsAppSegment(rep: HandoverReport): string {
     }
   }
 
-  const parts: string[] = [];
+  const splitCleanLines = (value: string): string[] =>
+    value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+  const lines: string[] = [];
   if (stageLabel) {
-    parts.push(`${emoji} ${stageLabel}`);
-  }
-  if (infoText && infoText.toLowerCase() !== stageLabel.toLowerCase()) {
-    parts.push(parts.length === 0 ? `${emoji} ${infoText}` : infoText);
-  }
-  if (leakLineText) {
-    parts.push(`Line ${leakLineText}`);
-  }
-  if (followUpText) {
-    parts.push(`→ ${followUpText}`);
+    lines.push(`${emoji} ${stageLabel}`);
+  } else if (infoText) {
+    const infoLines = splitCleanLines(infoText);
+    if (infoLines.length > 0) {
+      lines.push(`${emoji} ${infoLines[0]}`);
+      for (let i = 1; i < infoLines.length; i++) {
+        lines.push(infoLines[i]);
+      }
+    }
   }
 
-  return parts.join(' · ');
+  if (leakLineText) {
+    for (const line of splitCleanLines(leakLineText)) {
+      lines.push(line);
+    }
+  }
+
+  if (
+    stageLabel &&
+    infoText &&
+    !areInfoAndFollowUpEquivalent(infoText, stageLabel)
+  ) {
+    for (const line of splitCleanLines(infoText)) {
+      lines.push(line);
+    }
+  }
+
+  if (
+    rawFollowUpText &&
+    !areInfoAndFollowUpEquivalent(infoText, rawFollowUpText) &&
+    !areInfoAndFollowUpEquivalent(stageLabel, rawFollowUpText)
+  ) {
+    const followUpLines = splitCleanLines(rawFollowUpText);
+    if (followUpLines.length > 0) {
+      lines.push(`Tindak lanjut: ${followUpLines[0]}`);
+      for (let i = 1; i < followUpLines.length; i++) {
+        lines.push(followUpLines[i]);
+      }
+    }
+  }
+
+  return lines;
 }
 
 function formatMachineGroupBlock(
@@ -208,38 +242,48 @@ function formatMachineGroupBlock(
     allReports,
     (r) => r.palletLocation
   );
-  const metaLine = formatVariantAndPalletLine(variantText, palletText);
+  const metaLines = formatVariantAndPalletLines(variantText, palletText);
 
   if (isPureOverhaulGroup(category, allReports)) {
-    const lines = [`*${index}. ${group.machineName}* — OH`];
-    if (metaLine) {
-      lines.push(metaLine);
-    }
-    return lines.join('\n');
+    return [`*${index}. ${group.machineName}* — OH`, ...metaLines].join('\n');
   }
 
-  const lines: string[] = [`*${index}. ${group.machineName}${titleSuffix}*`];
-  if (metaLine) {
-    lines.push(metaLine);
-  }
+  const lines: string[] = [
+    `*${index}. ${group.machineName}${titleSuffix}*`,
+    ...metaLines,
+  ];
+  let hasShiftLines = false;
 
   for (const row of group.rows) {
     if (row.reports.length === 0) continue;
-    const segments = row.reports
-      .map(formatSingleReportWhatsAppSegment)
-      .filter(Boolean);
-    if (segments.length === 0) continue;
-    if (segments.length === 1) {
-      lines.push(`• *${row.shift}:* ${segments[0]}`);
+    const reportBlocks = row.reports
+      .map(formatSingleReportWhatsAppLines)
+      .filter((entryLines) => entryLines.length > 0);
+    if (reportBlocks.length === 0) continue;
+
+    hasShiftLines = true;
+    if (reportBlocks.length === 1) {
+      const entryLines = reportBlocks[0];
+      if (entryLines.length === 1) {
+        lines.push(`• *${row.shift}:* ${entryLines[0]}`);
+      } else {
+        lines.push(`• *${row.shift}:*`);
+        for (const entryLine of entryLines) {
+          lines.push(`  ${entryLine}`);
+        }
+      }
     } else {
       lines.push(`• *${row.shift}:*`);
-      for (const seg of segments) {
-        lines.push(`  - ${seg}`);
+      for (const entryLines of reportBlocks) {
+        lines.push(`  - ${entryLines[0]}`);
+        for (let i = 1; i < entryLines.length; i++) {
+          lines.push(`    ${entryLines[i]}`);
+        }
       }
     }
   }
 
-  if (lines.length === (metaLine ? 2 : 1)) {
+  if (!hasShiftLines) {
     const fallbackStatus = group.isCompleted
       ? '✅ Selesai (OK)'
       : category === 'OVERHAUL'
@@ -324,8 +368,11 @@ export function buildDashboardWhatsAppBody(params: {
 }
 
 export function appendWhatsAppReportNote(body: string, note?: string): string {
-  const cleanNote = (note ?? '').trim() || '-';
-  return `${body}\n📝 *Note:* ${cleanNote}`;
+  const cleanNote = (note ?? '').trim();
+  if (!cleanNote || cleanNote === '-') {
+    return `${body}\n📝 *Note:* -`;
+  }
+  return `${body}\n📝 *Note:*\n${cleanNote}`;
 }
 
 export function buildDashboardWhatsAppReport(params: {
