@@ -12,6 +12,7 @@ import {
   readDashboardCache,
   readExportCache,
   readHistoryCacheEntry,
+  readMonthlyBackupHistoryCache,
   removeReportFromPersistentCaches,
   REPORT_CACHE_TTL_MS,
   upsertReportsInPersistentCaches,
@@ -21,6 +22,7 @@ import {
   writeDashboardCache,
   writeExportCache,
   writeHistoryCacheEntry,
+  writeMonthlyBackupHistoryCache,
   type StorageLike,
 } from './reportCache';
 
@@ -310,6 +312,42 @@ test('Export persistent cache memvalidasi cakupan filter, menyinkronkan simpan/h
   clearExportCache(storage);
   assert.equal(
     readExportCache(storage, undefined, { nowMs: baseNow + 160_000, allowExpired: true }),
+    null
+  );
+});
+
+test('Monthly backup history cache terisolasi per userId dan kedaluwarsa sesuai TTL', () => {
+  const storage = createMemoryStorage();
+  const baseNow = 1_700_000_000_000;
+
+  writeMonthlyBackupHistoryCache(
+    storage,
+    'user-a',
+    {
+      '2026-12': { yearMonth: '2026-12', backedUpByEmail: 'a@example.com' },
+    },
+    baseNow
+  );
+
+  // User A dapat membaca cache-nya
+  const hitA = readMonthlyBackupHistoryCache<{ yearMonth: string; backedUpByEmail: string }>(
+    storage,
+    'user-a',
+    { nowMs: baseNow + 5000 }
+  );
+  assert.equal(hitA?.['2026-12']?.backedUpByEmail, 'a@example.com');
+
+  // User B TIDAK boleh membaca cache milik User A (miss)
+  assert.equal(
+    readMonthlyBackupHistoryCache(storage, 'user-b', { nowMs: baseNow + 5000 }),
+    null
+  );
+
+  // Lewat TTL -> miss untuk User A
+  assert.equal(
+    readMonthlyBackupHistoryCache(storage, 'user-a', {
+      nowMs: baseNow + REPORT_CACHE_TTL_MS + 1,
+    }),
     null
   );
 });

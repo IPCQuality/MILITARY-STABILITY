@@ -30,6 +30,7 @@ import {
   getRoleDefaultAllowedApps,
   normalizeAllowedApps,
   normalizeDirectApp,
+  sanitizeAllowedAppsForRole,
 } from '../../domain/pressTest/pressTestLogic';
 import { db } from '../config/firebase';
 import {
@@ -62,7 +63,7 @@ function mapUsersSnapshot(snapshot: QuerySnapshot<DocumentData>): AdminManagedUs
     const normalizedAllowedApps =
       role === 'admin'
         ? (['ms', 'press-test', 'backup'] as AppId[])
-        : normalizeAllowedApps(data.allowedApps);
+        : sanitizeAllowedAppsForRole(role, normalizeAllowedApps(data.allowedApps));
     const normalizedDirectApp =
       role === 'admin' ? undefined : normalizeDirectApp(data.directApp);
     return {
@@ -242,7 +243,10 @@ export async function updateUserApprovalByAdmin(
   const baseAllowedApps: AppId[] =
     isTargetPrimaryAdmin || nextRole === 'admin'
       ? ['ms', 'press-test', 'backup']
-      : normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole);
+      : sanitizeAllowedAppsForRole(
+          nextRole,
+          normalizeAllowedApps(updates.allowedApps) ?? getRoleDefaultAllowedApps(nextRole)
+        ) ?? getRoleDefaultAllowedApps(nextRole);
 
   const requestedDirectApp =
     updates.directApp === undefined

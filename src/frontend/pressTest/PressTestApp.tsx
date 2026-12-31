@@ -58,7 +58,9 @@ import {
 } from '../../domain/handover/handoverLogic';
 import { getExportDefaultDateRange } from '../../domain/handover/queryWindow';
 import { mergePressTestsWithPending } from '../../domain/offline/offlineQueue';
+import type { MonthlyBackupReminder } from '../../domain/backup/monthlyBackup';
 import { SettingsView } from '../pages/SettingsView';
+import { BackupReminderBanner } from '../ui/BackupReminderBanner';
 import { DeleteConfirmSheet } from '../ui/DeleteConfirmSheet';
 import { OfflineIndicator } from '../ui/OfflineIndicator';
 import { SyncStatusBadge } from '../ui/SyncStatusBadge';
@@ -114,6 +116,8 @@ interface PressTestAppProps {
   onVariantsChanged?: () => void;
   onMachinesChanged?: () => void;
   onSwitchToSelector?: () => void;
+  dueBackupReminder?: MonthlyBackupReminder | null;
+  onOpenBackup?: (targetMonth: string) => void;
 }
 
 export function PressTestApp({
@@ -132,6 +136,8 @@ export function PressTestApp({
   onVariantsChanged,
   onMachinesChanged,
   onSwitchToSelector,
+  dueBackupReminder = null,
+  onOpenBackup,
 }: PressTestAppProps) {
   const canSwitchApp = Boolean(onSwitchToSelector);
   const canExport = currentUser.role !== 'operator' && currentUser.role !== 'tamu';
@@ -728,6 +734,14 @@ export function PressTestApp({
         </header>
 
         <main className="flex-1 pt-[60px] pb-20 md:pb-8 w-full min-w-0">
+          {dueBackupReminder && onOpenBackup && (
+            <BackupReminderBanner
+              variant="inline"
+              reminder={dueBackupReminder}
+              onOpenBackup={onOpenBackup}
+              testId="pt-backup-reminder-banner"
+            />
+          )}
           {toast && (
             <div
               role="status"

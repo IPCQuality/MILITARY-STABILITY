@@ -100,6 +100,7 @@ const PressTestApp = lazy(() =>
   import('./pressTest/PressTestApp').then((mod) => ({ default: mod.PressTestApp }))
 );
 import { AppLoadingScreen } from './ui/AppLoadingScreen';
+import { BackupReminderBanner } from './ui/BackupReminderBanner';
 import { BrandLogo } from './ui/BrandLogo';
 import { QualityOneLogo } from './ui/QualityOneLogo';
 import { OfflineIndicator } from './ui/OfflineIndicator';
@@ -111,6 +112,7 @@ import {
   setDocumentScrollPosition,
   useBodyScrollLock,
 } from './hooks/useBodyScrollLock';
+import { useDueBackupReminder } from './hooks/useDueBackupReminder';
 import { useTheme } from './hooks/useTheme';
 import {
   canDeleteReport,
@@ -321,6 +323,7 @@ export default function App() {
   const isMsActive =
     canAccessMs && (activeApp === 'ms' || (!canAccessPt && !canSwitchApps));
   const canManageCatalog = canManageProductVariants(currentUser);
+  const { dueReminder } = useDueBackupReminder(currentUser, backupRefreshNonce);
   const visibleMsTabs = useMemo(
     () => (isReadOnly ? PRIMARY_TABS.filter((t) => t.id !== 'export') : PRIMARY_TABS),
     [isReadOnly]
@@ -691,6 +694,16 @@ export default function App() {
       }, 550);
     },
     [currentUser, resetNavigationToBeranda]
+  );
+
+  const handleOpenBackupScreen = useCallback(
+    (targetMonth?: string) => {
+      if (!canAccessBackup(currentUser)) return;
+      setBackupTargetMonth(targetMonth ?? null);
+      setSelectorAdminOpen(false);
+      setSelectorBackupOpen(true);
+    },
+    [currentUser]
   );
 
   useEffect(() => {
@@ -2023,6 +2036,74 @@ export default function App() {
     return <AppLoadingScreen variant="ms" />;
   }
 
+  if (selectorBackupOpen && canAccessBackup(currentUser)) {
+    return (
+      <div className="min-h-screen bg-canvas text-ink flex flex-col">
+        <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="w-full flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectorBackupOpen(false);
+                  setBackupTargetMonth(null);
+                }}
+                aria-label={activeApp === 'selector' ? 'HOME' : 'Kembali'}
+                title={activeApp === 'selector' ? 'HOME' : 'Kembali'}
+                data-testid="selector-backup-back-btn"
+                className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
+                Backup Data
+              </h1>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBackupRefreshNonce((prev) => prev + 1)}
+                aria-label="Muat ulang data backup"
+                title="Muat ulang data backup"
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+              >
+                <RefreshCw className="w-4 h-4 text-accent-text" />
+              </button>
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
+                title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
+                className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
+              >
+                {isDark ? (
+                  <Sun className="w-4 h-4 text-accent-text" />
+                ) : (
+                  <Moon className="w-4 h-4 text-accent-text" />
+                )}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 pt-[60px] pb-8 w-full min-w-0 animate-view-enter">
+          <BackupView
+            currentUser={currentUser}
+            initialMonth={backupTargetMonth}
+            refreshNonce={backupRefreshNonce}
+            onHistoryChanged={() => setBackupRefreshNonce((prev) => prev + 1)}
+          />
+        </main>
+
+        <OfflineIndicator
+          userId={currentUser.id}
+          onRetrySync={() => void handleManualOfflineSync(false)}
+        />
+      </div>
+    );
+  }
+
   // Masuk ke Press-Test bila diizinkan dan sedang aktif (atau terkunci khusus Press-Test)
   if (canAccessPt && (activeApp === 'press-test' || (!canAccessMs && !canSwitchApps))) {
     return (
@@ -2047,6 +2128,8 @@ export default function App() {
             void refreshMachines(true);
           }}
           onSwitchToSelector={canSwitchApps ? handleSwitchToSelector : undefined}
+          dueBackupReminder={dueReminder}
+          onOpenBackup={handleOpenBackupScreen}
         />
       </Suspense>
     );
@@ -2057,74 +2140,6 @@ export default function App() {
     (activeApp === 'selector' && canSwitchApps) ||
     !canAccessMs
   ) {
-    if (selectorBackupOpen && canAccessBackup(currentUser)) {
-      return (
-        <div className="min-h-screen bg-canvas text-ink flex flex-col">
-          <header className="fixed top-0 left-0 right-0 z-30 h-[60px] bg-surface/95 backdrop-blur-md border-b border-line px-4 sm:px-6 flex items-center justify-between gap-3">
-            <div className="w-full flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectorBackupOpen(false);
-                    setBackupTargetMonth(null);
-                  }}
-                  aria-label="HOME"
-                  title="HOME"
-                  data-testid="selector-backup-back-btn"
-                  className="w-9 h-9 -ml-1.5 rounded-xl hover:bg-hover active:scale-[0.96] text-ink flex items-center justify-center shrink-0 transition-all"
-                >
-                  <ArrowLeft className="w-4 h-4" />
-                </button>
-                <h1 className="font-display text-base font-bold tracking-tight truncate text-ink">
-                  Backup Data
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setBackupRefreshNonce((prev) => prev + 1)}
-                  aria-label="Muat ulang data backup"
-                  title="Muat ulang data backup"
-                  className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
-                >
-                  <RefreshCw className="w-4 h-4 text-accent-text" />
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  aria-label={isDark ? 'Aktifkan Tema Terang' : 'Aktifkan Tema Gelap'}
-                  title={isDark ? 'Beralih ke Tema Terang' : 'Beralih ke Tema Gelap'}
-                  className="min-h-[38px] min-w-[38px] rounded-xl border border-line-strong bg-surface hover:bg-hover text-ink shadow-xs dark:shadow-black/30 active:scale-[0.97] inline-flex items-center justify-center transition-all"
-                >
-                  {isDark ? (
-                    <Sun className="w-4 h-4 text-accent-text" />
-                  ) : (
-                    <Moon className="w-4 h-4 text-accent-text" />
-                  )}
-                </button>
-              </div>
-            </div>
-          </header>
-
-          <main className="flex-1 pt-[60px] pb-8 w-full min-w-0 animate-view-enter">
-            <BackupView
-              currentUser={currentUser}
-              initialMonth={backupTargetMonth}
-              refreshNonce={backupRefreshNonce}
-              onHistoryChanged={() => setBackupRefreshNonce((prev) => prev + 1)}
-            />
-          </main>
-
-          <OfflineIndicator
-            userId={currentUser.id}
-            onRetrySync={() => void handleManualOfflineSync(false)}
-          />
-        </div>
-      );
-    }
-
     if (selectorAdminOpen && currentUser.role === 'admin') {
       return (
         <div className="min-h-screen bg-canvas text-ink flex flex-col">
@@ -2197,11 +2212,7 @@ export default function App() {
           backupRefreshNonce={backupRefreshNonce}
           onToggleTheme={toggleTheme}
           onSelectApp={handleSelectAppWithTransition}
-          onOpenBackup={(targetMonth) => {
-            setBackupTargetMonth(targetMonth ?? null);
-            setSelectorAdminOpen(false);
-            setSelectorBackupOpen(true);
-          }}
+          onOpenBackup={handleOpenBackupScreen}
           onOpenAdmin={
             currentUser.role === 'admin'
               ? () => {
@@ -2452,6 +2463,16 @@ export default function App() {
 
         {/* Active View — edge-to-edge full bleed without horizontal margins */}
         <main className="flex-1 px-0 pt-[60px] pb-16 md:pb-6 w-full min-w-0">
+          {/* Backup Reminder Notification */}
+          {dueReminder && (
+            <BackupReminderBanner
+              variant="inline"
+              reminder={dueReminder}
+              onOpenBackup={handleOpenBackupScreen}
+              testId="ms-backup-reminder-banner"
+            />
+          )}
+
           {/* Feedback Toast */}
           {toast && (
             <div

@@ -31,6 +31,8 @@ import {
   areAllowedAppsEqual,
   getConfiguredAllowedApps,
   getRoleDefaultAllowedApps,
+  isRoleEligibleForBackup,
+  sanitizeAllowedAppsForRole,
 } from '../../domain/pressTest/pressTestLogic';
 import { UserAvatar } from '../ui/UserAvatar';
 
@@ -199,7 +201,11 @@ export function AdminView({
         if (isLockedAdmin) return null;
         const selectedRole: UserRole = roleDrafts[user.id] ?? user.role;
         const savedApps = getConfiguredAllowedApps(user);
-        const rawApps = appDrafts[user.id] ?? savedApps;
+        const rawApps =
+          sanitizeAllowedAppsForRole(
+            selectedRole,
+            appDrafts[user.id] ?? savedApps
+          ) ?? [];
         const savedDirectApp = sanitizeDirectAppForAllowed(
           user.directApp,
           APP_IDS
@@ -262,13 +268,17 @@ export function AdminView({
       ...prev,
       [user.id]: nextRole,
     }));
-    // Jangan reset diam-diam toggle akses aplikasi saat peran diubah:
-    // simpan state toggle yang ada (atau biarkan default jika user memang belum aktif & belum diubah).
-    if (user.approvalStatus === 'approved' && !(user.id in appDrafts)) {
-      const savedApps = getConfiguredAllowedApps(user);
+    // Simpan state toggle yang ada, tetapi otomatis hapus akses Backup bila peran diubah ke operator/tamu.
+    const currentApps = appDrafts[user.id] ?? getConfiguredAllowedApps(user);
+    const sanitizedApps = sanitizeAllowedAppsForRole(nextRole, currentApps) ?? [];
+    if (
+      user.approvalStatus === 'approved' ||
+      user.id in appDrafts ||
+      sanitizedApps.length !== currentApps.length
+    ) {
       setAppDrafts((prev) => ({
         ...prev,
-        [user.id]: savedApps,
+        [user.id]: sanitizedApps,
       }));
     }
   }
@@ -297,13 +307,18 @@ export function AdminView({
 
   function handleToggleAppAccess(
     user: AdminManagedUser,
+    selectedRole: UserRole,
     currentSelection: AppId[],
     appId: AppId
   ) {
+    if (appId === 'backup' && !isRoleEligibleForBackup(selectedRole)) {
+      return;
+    }
     const exists = currentSelection.includes(appId);
-    const nextList = exists
+    const rawNext = exists
       ? currentSelection.filter((id) => id !== appId)
       : APP_IDS.filter((id) => id === appId || currentSelection.includes(id));
+    const nextList = sanitizeAllowedAppsForRole(selectedRole, rawNext) ?? [];
 
     setAppDrafts((prev) => ({
       ...prev,
@@ -477,13 +492,16 @@ export function AdminView({
     const chosenRole = isLockedAdmin
       ? 'admin'
       : overrideRole ?? roleDrafts[target.id] ?? target.role;
-    const chosenApps = isLockedAdmin
+    const rawChosenApps = isLockedAdmin
       ? [...APP_IDS]
       : overrideApps ??
         appDrafts[target.id] ??
         (nextStatus === 'approved' && target.approvalStatus !== 'approved'
           ? getRoleDefaultAllowedApps(chosenRole)
           : getConfiguredAllowedApps(target));
+    const chosenApps = isLockedAdmin
+      ? [...APP_IDS]
+      : sanitizeAllowedAppsForRole(chosenRole, rawChosenApps) ?? [];
     const rawChosenDirectApp =
       overrideDirectApp !== undefined
         ? overrideDirectApp
@@ -633,25 +651,46 @@ export function AdminView({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {APP_OPTIONS.map((opt) => {
-              const allowed = displayedApps.includes(opt.id);
-              const disabled = isSaving || isMenuLockedBySkipHome;
+              const backupBlockedForRole =
+                opt.id === 'backup' && !isRoleEligibleForBackup(selectedRole);
+              const allowed = !backupBlockedForRole && displayedApps.includes(opt.id);
+              const disabled =
+                isSaving || isMenuLockedBySkipHome || backupBlockedForRole;
               return (
                 <button
                   key={opt.id}
                   type="button"
                   disabled={disabled}
                   aria-pressed={allowed}
+                  title={
+                    backupBlockedForRole
+                      ? 'Backup Data hanya untuk Admin, Supervisor, atau Pengawas'
+                      : undefined
+                  }
                   aria-label={
                     mode === 'approval'
                       ? `Akses awal ${opt.label} untuk ${user.fullName}`
                       : `Akses ${opt.label} untuk ${user.fullName}`
                   }
-                  onClick={() => handleToggleAppAccess(user, selectedApps, opt.id)}
+                  onClick={() =>
+                    handleToggleAppAccess(
+                      user,
+                      selectedRole,
+                      selectedApps,
+                      opt.id
+                    )
+                  }
                   className={`h-9 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center sm:justify-start gap-2 transition-colors ${
                     allowed
                       ? 'bg-[#E9F6F0] border-[#B6DFCD] text-[#115E46] dark:bg-[#122921] dark:border-[#224A3B] dark:text-[#8CD9BC]'
                       : 'bg-surface dark:bg-elevated/60 border-line text-ink-muted hover:text-ink'
-                  } ${disabled ? 'opacity-80 cursor-default' : ''}`}
+                  } ${
+                    backupBlockedForRole
+                      ? 'opacity-50 cursor-not-allowed'
+                      : disabled
+                        ? 'opacity-80 cursor-default'
+                        : ''
+                  }`}
                 >
                   {allowed ? (
                     <Check className="w-3.5 h-3.5 shrink-0" />
@@ -907,7 +946,10 @@ export function AdminView({
                   (user.role === 'admin' ? 'pengawas' : user.role);
                 const defaultAppsForRole = getRoleDefaultAllowedApps(selectedRole);
                 const rawSelectedApps: AppId[] =
-                  appDrafts[user.id] ?? defaultAppsForRole;
+                  sanitizeAllowedAppsForRole(
+                    selectedRole,
+                    appDrafts[user.id] ?? defaultAppsForRole
+                  ) ?? [];
                 const rawDraftDirectApp =
                   user.id in directAppDrafts
                     ? directAppDrafts[user.id]
@@ -1194,7 +1236,11 @@ export function AdminView({
 
                 const selectedRole: UserRole = roleDrafts[user.id] ?? user.role;
                 const savedApps = getConfiguredAllowedApps(user);
-                const rawApps: AppId[] = appDrafts[user.id] ?? savedApps;
+                const rawApps: AppId[] =
+                  sanitizeAllowedAppsForRole(
+                    selectedRole,
+                    appDrafts[user.id] ?? savedApps
+                  ) ?? [];
                 const savedDirectApp = sanitizeDirectAppForAllowed(
                   user.directApp,
                   APP_IDS

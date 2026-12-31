@@ -80,8 +80,7 @@ import {
 
 const HANDOVER_COLLECTION = 'handover_reports';
 const PRESS_TEST_COLLECTION = 'presstest';
-const WORKSPACE_META_COLLECTION = 'workspace_meta';
-const MONTHLY_BACKUP_LOG_DOC_ID = 'monthly_backup_log';
+const USER_BACKUP_LOGS_COLLECTION = 'user_backup_logs';
 
 const MS_XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -352,27 +351,34 @@ export async function loadMonthlyBackupPreview(
 }
 
 export async function loadMonthlyBackupHistory(
+  userId: string,
   forceRefresh = false
 ): Promise<{
   entries: Record<string, MonthlyBackupEntry>;
   fromCache?: boolean;
   error?: string;
 }> {
+  const cleanUserId = (userId ?? '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanUserId)) {
+    return { entries: {} };
+  }
+
   const storage = getBrowserLocalStorage();
   if (!forceRefresh) {
-    const cached = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(storage);
+    const cached = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(
+      storage,
+      cleanUserId
+    );
     if (cached) {
       return { entries: cached, fromCache: true };
     }
   }
 
-  const path = `${WORKSPACE_META_COLLECTION}/${MONTHLY_BACKUP_LOG_DOC_ID}`;
+  const path = `${USER_BACKUP_LOGS_COLLECTION}/${cleanUserId}`;
   try {
-    const snap = await getDoc(
-      doc(db, WORKSPACE_META_COLLECTION, MONTHLY_BACKUP_LOG_DOC_ID)
-    );
+    const snap = await getDoc(doc(db, USER_BACKUP_LOGS_COLLECTION, cleanUserId));
     if (!snap.exists()) {
-      writeMonthlyBackupHistoryCache(storage, {});
+      writeMonthlyBackupHistoryCache(storage, cleanUserId, {});
       return { entries: {} };
     }
     const data = snap.data();
@@ -413,13 +419,17 @@ export async function loadMonthlyBackupHistory(
         deletedPressTestCount: Number(item.deletedPressTestCount ?? 0),
       };
     }
-    writeMonthlyBackupHistoryCache(storage, entries);
+    writeMonthlyBackupHistoryCache(storage, cleanUserId, entries);
     return { entries };
   } catch (err) {
     if (isFirestoreOfflineError(err)) {
-      const stale = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(storage, {
-        allowExpired: true,
-      });
+      const stale = readMonthlyBackupHistoryCache<MonthlyBackupEntry>(
+        storage,
+        cleanUserId,
+        {
+          allowExpired: true,
+        }
+      );
       if (stale) {
         return { entries: stale, fromCache: true };
       }
@@ -544,7 +554,7 @@ async function saveMonthlyBackupLogEntry(
   existingEntries: Record<string, MonthlyBackupEntry>,
   actorUser: UserProfile
 ): Promise<void> {
-  const path = `${WORKSPACE_META_COLLECTION}/${MONTHLY_BACKUP_LOG_DOC_ID}`;
+  const path = `${USER_BACKUP_LOGS_COLLECTION}/${actorUser.id}`;
   const allEntries: Record<string, MonthlyBackupEntry> = {
     ...existingEntries,
     [entry.yearMonth]: entry,
@@ -574,15 +584,19 @@ async function saveMonthlyBackupLogEntry(
   }
 
   try {
-    await setDoc(doc(db, WORKSPACE_META_COLLECTION, MONTHLY_BACKUP_LOG_DOC_ID), {
-      id: MONTHLY_BACKUP_LOG_DOC_ID,
+    await setDoc(doc(db, USER_BACKUP_LOGS_COLLECTION, actorUser.id), {
+      id: actorUser.id,
       workspaceId: WORKSPACE_ID,
       months: compactMonths,
       updatedBy: actorUser.id,
       updatedByName: (actorUser.fullName || 'Pengguna').trim().slice(0, 120) || 'Pengguna',
       updatedAt: serverTimestamp(),
     });
-    writeMonthlyBackupHistoryCache(getBrowserLocalStorage(), retainedEntries);
+    writeMonthlyBackupHistoryCache(
+      getBrowserLocalStorage(),
+      actorUser.id,
+      retainedEntries
+    );
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -1078,7 +1092,11 @@ export async function deleteMonthlyPressTestPhotosAfterBackup(params: {
       actorUser
     );
     const prev = existingHistory[yearMonth];
-    const nextDeletedPhotos = (prev?.deletedPhotoCount ?? 0) + deletedPhotos;
+    const computedDeleted = (prev?.deletedPhotoCount ?? 0) + deletedPhotos;
+    const nextDeletedPhotos =
+      deletedPhotos === 0 && prev && prev.photoCount > (prev.deletedPhotoCount ?? 0)
+        ? prev.photoCount
+        : computedDeleted;
     const updatedEntry: MonthlyBackupEntry = prev
       ? {
           ...prev,

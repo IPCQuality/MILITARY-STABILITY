@@ -26,6 +26,7 @@ import { extractOAuthErrorFromUrl, mapAuthErrorMessage } from '../../domain/hand
 import {
   normalizeAllowedApps,
   normalizeDirectApp,
+  sanitizeAllowedAppsForRole,
 } from '../../domain/pressTest/pressTestLogic';
 import { auth, db } from '../config/firebase';
 import {
@@ -156,7 +157,10 @@ export async function ensureFirebaseUserProfile(
     const storedAllowedApps =
       isPrimaryAdmin || effectiveRole === 'admin'
         ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
-        : normalizeAllowedApps(snapData.allowedApps);
+        : sanitizeAllowedAppsForRole(
+            effectiveRole,
+            normalizeAllowedApps(snapData.allowedApps)
+          );
     const storedDirectApp =
       effectiveRole === 'admin' ? undefined : normalizeDirectApp(snapData.directApp);
     const storedPhotoUrl = normalizePhotoUrl(snapData.photoURL);

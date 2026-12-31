@@ -125,6 +125,7 @@ service cloud.firestore {
       return isBootstrappedAdmin()
         || (
           isApprovedUser()
+          && currentUserData().role in ['pengawas', 'supervisor', 'admin']
           && (
             currentUserData().role == 'admin'
             || hasConfiguredAppAccess(currentUserData(), 'backup', ['pengawas', 'supervisor', 'admin'])
@@ -838,6 +839,37 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /user_backup_logs/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && isBackupUser()
+        && (resource == null || existing().workspaceId == 'military-stability')
+        && (isOwner(userId) || isAdmin());
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isBackupUser()
+        && isValidMonthlyBackupLog(incoming(), userId)
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isBackupUser()
+        && isValidMonthlyBackupLog(incoming(), userId)
+        && incoming().id == existing().id
+        && incoming().workspaceId == existing().workspaceId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['months', 'updatedBy', 'updatedByName', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
     match /machines/{machineId} {
       allow get: if isVerifiedUser()
         && isValidId(machineId)
@@ -1039,7 +1071,7 @@ service cloud.firestore {
           'updatedByName',
           'updatedAt'
         ])
-        && isPressTestUser()
+        && (isPressTestUser() || (isBackupUser() && isSupervisorOrAdmin()))
         && (existing().createdBy == request.auth.uid || isSupervisorOrAdmin());
 
       allow delete: if isVerifiedUser()

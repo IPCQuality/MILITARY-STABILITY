@@ -21,6 +21,27 @@ import {
 
 export const WORKSPACE_ID = 'military-stability';
 
+export const BACKUP_ELIGIBLE_ROLES: readonly UserRole[] = [
+  'pengawas',
+  'supervisor',
+  'admin',
+];
+
+export function isRoleEligibleForBackup(role: UserRole): boolean {
+  return role === 'admin' || role === 'supervisor' || role === 'pengawas';
+}
+
+export function sanitizeAllowedAppsForRole(
+  role: UserRole,
+  apps: readonly AppId[] | undefined
+): AppId[] | undefined {
+  if (!apps) return undefined;
+  const filtered = isRoleEligibleForBackup(role)
+    ? apps
+    : apps.filter((id) => id !== 'backup');
+  return normalizeAllowedApps([...filtered]);
+}
+
 export function getRoleDefaultAllowedApps(role: UserRole): AppId[] {
   if (role === 'tamu') return ['ms'];
   if (role === 'operator') return ['press-test'];
@@ -55,8 +76,11 @@ export function getConfiguredAllowedApps(
   if (user.role === 'admin') {
     return ['ms', 'press-test', 'backup'];
   }
-  const baseApps: AppId[] =
+  const rawBase: AppId[] =
     normalizeAllowedApps(user.allowedApps) ?? getRoleDefaultAllowedApps(user.role);
+  const baseApps: AppId[] = isRoleEligibleForBackup(user.role)
+    ? rawBase
+    : rawBase.filter((id) => id !== 'backup');
   const directTarget = normalizeDirectApp(user.directApp);
   if (directTarget && baseApps.includes(directTarget)) {
     return [directTarget];
@@ -82,6 +106,7 @@ export function canAccessBackup(
   user: Pick<UserProfile, 'role' | 'approvalStatus' | 'allowedApps' | 'directApp'> | null | undefined
 ): boolean {
   if (!user || user.approvalStatus !== 'approved') return false;
+  if (!isRoleEligibleForBackup(user.role)) return false;
   return getConfiguredAllowedApps(user).includes('backup');
 }
 

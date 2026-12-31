@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  BellRing,
   ChevronRight,
   FolderArchive,
   Lock,
@@ -10,25 +9,14 @@ import {
   Sun,
 } from 'lucide-react';
 import type { ActiveApp, UserProfile } from '../../shared/types/handover';
+import { getPendingUsersCountForAdmin } from '../../backend/services';
 import {
-  getPendingUsersCountForAdmin,
-  loadMonthEndActivitySignal,
-  loadMonthlyBackupHistory,
-} from '../../backend/services';
-import {
-  evaluateBackupMenuUnlock,
-  getMonthShift3CutoffUtcMs,
-  getPendingEndOfMonthActivityTarget,
-  isBackupStatusCheckWindowActive,
-  type MonthEndActivitySignal,
-  type MonthlyBackupEntry,
-} from '../../domain/backup/monthlyBackup';
-import {
-  canAccessBackup,
   canAccessMilitaryStability,
   canAccessPressTest,
   formatRoleDisplayLabel,
 } from '../../domain/pressTest/pressTestLogic';
+import { useDueBackupReminder } from '../hooks/useDueBackupReminder';
+import { BackupReminderBanner } from '../ui/BackupReminderBanner';
 import { BrandLogo } from '../ui/BrandLogo';
 import { QualityOneLogo } from '../ui/QualityOneLogo';
 import { PressTestLogo } from '../pressTest/PressTestLogo';
@@ -60,15 +48,12 @@ export function AppSelectorView({
   const isAdmin = currentUser.role === 'admin' && Boolean(onOpenAdmin);
   const allowMs = canAccessMilitaryStability(currentUser);
   const allowPt = canAccessPressTest(currentUser);
-  const allowBackup = canAccessBackup(currentUser);
 
   const [pendingCount, setPendingCount] = useState(0);
-  const [backupHistory, setBackupHistory] = useState<
-    Record<string, MonthlyBackupEntry>
-  >({});
-  const [monthEndActivity, setMonthEndActivity] =
-    useState<MonthEndActivitySignal | null>(null);
-  const [clockTick, setClockTick] = useState(() => Date.now());
+  const { allowBackup, unlockEval, dueReminder } = useDueBackupReminder(
+    currentUser,
+    backupRefreshNonce
+  );
 
   useEffect(() => {
     let active = true;
@@ -77,105 +62,23 @@ export function AppSelectorView({
         if (active) setPendingCount(count);
       });
     }
-
-    // Hemat kuota: hanya baca status log backup bila akun memiliki izin backup DAN (Admin atau memasuki jendela cek akhir/awal bulan)
-    if (
-      allowBackup &&
-      (currentUser.role === 'admin' || isBackupStatusCheckWindowActive())
-    ) {
-      void loadMonthlyBackupHistory(false).then((res) => {
-        if (!active || res.error) return;
-        setBackupHistory(res.entries);
-
-        const targetYm = getPendingEndOfMonthActivityTarget({
-          backedUpMonths: new Set(Object.keys(res.entries)),
-        });
-        if (targetYm) {
-          void loadMonthEndActivitySignal(
-            targetYm,
-            backupRefreshNonce > 0
-          ).then((actRes) => {
-            if (!active) return;
-            setMonthEndActivity(actRes.signal);
-          });
-        } else {
-          setMonthEndActivity(null);
-        }
-      });
-    } else {
-      setBackupHistory({});
-      setMonthEndActivity(null);
-    }
-
     return () => {
       active = false;
     };
-  }, [isAdmin, allowBackup, currentUser.role, currentUser.id, backupRefreshNonce]);
+  }, [isAdmin]);
 
-  useEffect(() => {
-    if (!allowBackup || currentUser.role === 'admin' || !monthEndActivity) {
-      return;
-    }
-    const cutoffMs = getMonthShift3CutoffUtcMs(
-      monthEndActivity.yearMonth,
-      monthEndActivity
-    );
-    const delayMs = cutoffMs - Date.now();
-    if (delayMs > 0 && delayMs <= 12 * 60 * 60 * 1000) {
-      const timer = window.setTimeout(() => {
-        setClockTick(Date.now());
-      }, delayMs + 500);
-      return () => window.clearTimeout(timer);
-    }
-  }, [allowBackup, currentUser.role, monthEndActivity]);
-
-  const unlockEval = useMemo(
-    () =>
-      evaluateBackupMenuUnlock({
-        isAdmin: currentUser.role === 'admin',
-        backedUpMonths: new Set(Object.keys(backupHistory)),
-        now: new Date(clockTick),
-        activitySignal: monthEndActivity,
-      }),
-    [currentUser.role, backupHistory, clockTick, monthEndActivity]
-  );
-
-  const dueReminder = allowBackup ? unlockEval.reminder : null;
   const canOpenBackup = allowBackup && unlockEval.unlocked;
 
   return (
     <div className="relative min-h-screen bg-canvas text-ink flex flex-col justify-center px-4 sm:px-6 lg:px-8 py-6 sm:py-10 overflow-x-hidden">
       {/* Persistent non-dismissible top notification popup when monthly backup is due */}
       {dueReminder && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          data-testid="backup-top-popup"
-          className="fixed top-3 inset-x-4 z-40 max-w-lg md:max-w-3xl lg:max-w-4xl mx-auto rounded-2xl border border-[#E7C98F] dark:border-[#4A3B1E] bg-[#FDF6E7]/95 dark:bg-[#261E11]/95 backdrop-blur-md shadow-lg shadow-[#0D1213]/10 dark:shadow-black/50 px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-center justify-between gap-3 animate-modal-up"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#F8E7C4] dark:bg-[#3A2D15] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
-              <BellRing className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs sm:text-sm font-bold text-[#8A5311] dark:text-[#F0C67F] truncate">
-                Waktunya Backup Data ({dueReminder.label})
-              </p>
-              <p className="text-[11px] sm:text-xs text-[#8A5311]/90 dark:text-[#F0C67F]/85 truncate">
-                Segera lakukan backup offline atau ke Google Drive untuk menghilangkan pengingat ini.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenBackup(dueReminder.yearMonth)}
-            data-testid="backup-top-popup-action"
-            className="min-h-[36px] px-3 sm:px-3.5 rounded-xl bg-[#8A5311] hover:bg-[#72440D] dark:bg-[#D99B38] dark:hover:bg-[#E5AA4B] text-white dark:text-[#1A140B] text-xs font-semibold shrink-0 transition-colors active:scale-[0.97]"
-          >
-            Backup Sekarang
-          </button>
-        </div>
+        <BackupReminderBanner
+          variant="floating"
+          reminder={dueReminder}
+          onOpenBackup={onOpenBackup}
+          testId="backup-top-popup"
+        />
       )}
 
       {/* Subtle ambient background wash */}

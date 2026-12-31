@@ -141,7 +141,7 @@ export function BackupView({
     if (refreshNonce > 0) {
       setPreviewsByMonth({});
     }
-    void loadMonthlyBackupHistory(refreshNonce > 0).then(async (res) => {
+    void loadMonthlyBackupHistory(currentUser.id, refreshNonce > 0).then(async (res) => {
       if (!active) return;
       setLoadingHistory(false);
       if (!res.error) {
@@ -189,7 +189,7 @@ export function BackupView({
     return () => {
       active = false;
     };
-  }, [refreshNonce, isAdmin, canBackup, hasAppliedInitialMonth]);
+  }, [refreshNonce, isAdmin, canBackup, hasAppliedInitialMonth, currentUser.id]);
 
   const backedUpSet = useMemo(
     () => new Set(Object.keys(history)),
@@ -376,10 +376,6 @@ export function BackupView({
       onHistoryChanged?.();
 
       const actualPhotos = res.photoCount ?? res.entry.photoCount;
-      setStatusMsg({
-        ok: true,
-        text: `File ${res.downloadedFilename || targetFilenames.offlineZipFilename} berhasil diunduh (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${actualPhotos} foto).`,
-      });
 
       if (res.photoTargets && res.photoTargets.length > 0 && actualPhotos > 0) {
         setDeletePrompt({
@@ -446,11 +442,6 @@ export function BackupView({
       onHistoryChanged?.();
 
       const actualPhotos = res.photoCount ?? res.entry.photoCount;
-      setStatusMsg({
-        ok: true,
-        text: `Backup ${selectedRange.label} berhasil diunggah ke Google Drive (${res.entry.msReportCount} M&S, ${res.entry.pressTestRecordCount} Press-Test, ${actualPhotos} foto).`,
-        folderUrl: res.entry.folderUrl,
-      });
 
       if (res.photoTargets && res.photoTargets.length > 0 && actualPhotos > 0) {
         setDeletePrompt({
@@ -489,10 +480,6 @@ export function BackupView({
         [res.entry!.yearMonth]: res.entry!,
       }));
       onHistoryChanged?.();
-      setStatusMsg({
-        ok: true,
-        text: `Status bulan ${selectedRange.label} dicatat selesai (tidak ada data untuk diarsipkan).`,
-      });
     } finally {
       setRunningBackup(false);
     }
@@ -508,10 +495,21 @@ export function BackupView({
       const targets = buildPressTestPhotoTargets(cachedPreview.pressTestRecords);
       const totalPhotos = targets.reduce((sum, t) => sum + t.photoCount, 0);
       if (totalPhotos === 0) {
-        setStatusMsg({
-          ok: true,
-          text: `Tidak ada foto Press-Test yang tersisa di Firebase untuk bulan ${label}.`,
-        });
+        if (entry.photoCount > (entry.deletedPhotoCount ?? 0)) {
+          const syncRes = await deleteMonthlyPressTestPhotosAfterBackup({
+            yearMonth: entry.yearMonth,
+            photoTargets: [],
+            actorUser: currentUser,
+            existingHistory: history,
+          });
+          if (syncRes.ok && syncRes.entry) {
+            setHistory((prev) => ({
+              ...prev,
+              [syncRes.entry!.yearMonth]: syncRes.entry!,
+            }));
+            onHistoryChanged?.();
+          }
+        }
         return;
       }
       setDeletePrompt({
@@ -535,10 +533,21 @@ export function BackupView({
         return;
       }
       if (res.totalPhotos === 0 || res.targets.length === 0) {
-        setStatusMsg({
-          ok: true,
-          text: `Tidak ada foto Press-Test yang tersisa di Firebase untuk bulan ${label}.`,
-        });
+        if (entry.photoCount > (entry.deletedPhotoCount ?? 0)) {
+          const syncRes = await deleteMonthlyPressTestPhotosAfterBackup({
+            yearMonth: entry.yearMonth,
+            photoTargets: [],
+            actorUser: currentUser,
+            existingHistory: history,
+          });
+          if (syncRes.ok && syncRes.entry) {
+            setHistory((prev) => ({
+              ...prev,
+              [syncRes.entry!.yearMonth]: syncRes.entry!,
+            }));
+            onHistoryChanged?.();
+          }
+        }
         return;
       }
       setDeletePrompt({
@@ -602,11 +611,6 @@ export function BackupView({
         };
       });
       onHistoryChanged?.();
-      setStatusMsg({
-        ok: true,
-        text: `${res.deletedPhotoCount} foto Press-Test bulan ${deletePrompt.monthLabel} telah dihapus dari Firebase. Seluruh data laporan tetap aman.`,
-        folderUrl: deletePrompt.folderUrl,
-      });
       setDeletePrompt(null);
     } finally {
       setDeletingPhotos(false);
@@ -615,11 +619,6 @@ export function BackupView({
 
   function handleKeepPhotos() {
     if (!deletePrompt) return;
-    setStatusMsg((prev) => ({
-      ok: true,
-      text: `${prev?.text ? `${prev.text} ` : ''}Foto Press-Test bulan ${deletePrompt.monthLabel} dibiarkan tersimpan di Firebase. Anda dapat menghapusnya nanti dari Riwayat Backup.`,
-      folderUrl: deletePrompt.folderUrl ?? prev?.folderUrl,
-    }));
     setDeletePrompt(null);
   }
 
@@ -1187,23 +1186,15 @@ export function BackupView({
               <div className="w-10 h-10 rounded-xl bg-[#FDF5E6] dark:bg-[#271F12] border border-[#EED29F] dark:border-[#4A3A20] text-[#8A5311] dark:text-[#F0C67F] flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 flex items-center">
                 <h3
                   id="post-backup-delete-title"
                   className="font-display text-base font-bold text-ink"
                 >
                   {deletePrompt.isFollowUp
-                    ? `Hapus Foto Press-Test ${deletePrompt.monthLabel}?`
-                    : 'Backup Selesai — Hapus Foto Press-Test?'}
+                    ? `Hapus ${deletePrompt.photoCount} Foto Press-Test ${deletePrompt.monthLabel}?`
+                    : `Backup Selesai — Hapus ${deletePrompt.photoCount} Foto Press-Test?`}
                 </h3>
-                <p className="text-xs text-ink-muted leading-relaxed">
-                  {deletePrompt.isFollowUp
-                    ? `Backup ${deletePrompt.monthLabel} (${deletePrompt.methodLabel}) sudah tercatat.`
-                    : `Backup ${deletePrompt.monthLabel} melalui ${deletePrompt.methodLabel} telah selesai.`}{' '}
-                  {canDeletePressTest
-                    ? `Apakah Anda ingin menghapus ${deletePrompt.photoCount} foto bukti Press-Test bulan ini dari Firebase atau membiarkannya tetap tersimpan?`
-                    : `${deletePrompt.photoCount} foto bukti Press-Test di Firebase dibiarkan tersimpan (penghapusan hanya untuk Supervisor atau Admin).`}
-                </p>
               </div>
             </div>
 

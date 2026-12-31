@@ -556,19 +556,22 @@ export function writeAdminPendingCountCache(
 
 export function readMonthlyBackupHistoryCache<T>(
   storage: StorageLike | null,
+  userId: string,
   options?: { nowMs?: number; allowExpired?: boolean }
 ): Record<string, T> | null {
-  if (!storage) return null;
+  if (!storage || !userId) return null;
   const nowMs = options?.nowMs ?? Date.now();
   try {
     const raw = storage.getItem(MONTHLY_BACKUP_HISTORY_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as {
+      userId?: string;
       savedAt?: number;
       entries?: Record<string, T>;
     };
     if (
       !parsed ||
+      parsed.userId !== userId ||
       typeof parsed.savedAt !== 'number' ||
       !parsed.entries ||
       typeof parsed.entries !== 'object'
@@ -586,14 +589,15 @@ export function readMonthlyBackupHistoryCache<T>(
 
 export function writeMonthlyBackupHistoryCache<T>(
   storage: StorageLike | null,
+  userId: string,
   entries: Record<string, T>,
   nowMs: number = Date.now()
 ): void {
-  if (!storage) return;
+  if (!storage || !userId) return;
   try {
     storage.setItem(
       MONTHLY_BACKUP_HISTORY_CACHE_KEY,
-      JSON.stringify({ savedAt: nowMs, entries })
+      JSON.stringify({ userId, savedAt: nowMs, entries })
     );
   } catch {
     // Abaikan

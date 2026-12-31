@@ -655,7 +655,7 @@
     },
     "MonthlyBackupLog": {
       "title": "MonthlyBackupLog",
-      "description": "Catatan riwayat backup bulanan Google Drive atau offline PC pada /workspace_meta/monthly_backup_log.",
+      "description": "Catatan riwayat backup bulanan per akun pada /user_backup_logs/{userId} maupun log workspace.",
       "type": "object",
       "properties": {
         "id": {
@@ -890,7 +890,11 @@
     },
     "/workspace_meta/{docId}": {
       "schema": { "$ref": "#/entities/WorkspaceMeta" },
-      "description": "Metadata sinkronisasi satu kali (active_cases_sync_v1) dan riwayat backup bulanan Admin (monthly_backup_log)."
+      "description": "Metadata sinkronisasi satu kali (active_cases_sync_v1) dan log lama workspace."
+    },
+    "/user_backup_logs/{userId}": {
+      "schema": { "$ref": "#/entities/MonthlyBackupLog" },
+      "description": "Catatan riwayat backup bulanan masing-masing akun pengawas, supervisor, dan admin."
     },
     "/varian/{midId}": {
       "schema": { "$ref": "#/entities/Varian" },

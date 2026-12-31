@@ -19,10 +19,12 @@ import {
   getConfiguredDirectApp,
   getDefaultActiveApp,
   getRoleDefaultAllowedApps,
+  isRoleEligibleForBackup,
   isValidPressTestPhotoDataUrl,
   normalizeAllowedApps,
   normalizeDirectApp,
   resolveRestoredActiveApp,
+  sanitizeAllowedAppsForRole,
   validatePressTestInput,
 } from './pressTestLogic';
 import {
@@ -97,14 +99,34 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran unt
   assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'selector'), 'selector');
   assert.equal(resolveRestoredActiveApp(msOnlyPengawas, 'ms'), 'ms');
 
-  const backupOnlyOperator = {
+  // Backup hanya boleh untuk Admin, Supervisor, dan Pengawas (Operator & Tamu selalu ditolak)
+  assert.equal(isRoleEligibleForBackup('admin'), true);
+  assert.equal(isRoleEligibleForBackup('supervisor'), true);
+  assert.equal(isRoleEligibleForBackup('pengawas'), true);
+  assert.equal(isRoleEligibleForBackup('operator'), false);
+  assert.equal(isRoleEligibleForBackup('tamu'), false);
+  assert.deepEqual(
+    sanitizeAllowedAppsForRole('operator', ['ms', 'press-test', 'backup']),
+    ['ms', 'press-test']
+  );
+
+  const backupAttemptOperator = {
     role: 'operator' as const,
     approvalStatus: 'approved' as const,
     allowedApps: ['backup' as const],
   };
-  assert.equal(canAccessMilitaryStability(backupOnlyOperator), false);
-  assert.equal(canAccessPressTest(backupOnlyOperator), false);
-  assert.equal(canUseAppSelector(backupOnlyOperator), true);
+  assert.equal(canAccessMilitaryStability(backupAttemptOperator), false);
+  assert.equal(canAccessPressTest(backupAttemptOperator), false);
+  assert.equal(canAccessBackup(backupAttemptOperator), false);
+  assert.equal(canUseAppSelector(backupAttemptOperator), true);
+
+  const backupAttemptTamu = {
+    role: 'tamu' as const,
+    approvalStatus: 'approved' as const,
+    allowedApps: ['ms' as const, 'backup' as const],
+  };
+  assert.equal(canAccessMilitaryStability(backupAttemptTamu), true);
+  assert.equal(canAccessBackup(backupAttemptTamu), false);
 
   const dualOperator = {
     role: 'operator' as const,
@@ -113,9 +135,17 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran unt
   };
   assert.equal(canAccessMilitaryStability(dualOperator), true);
   assert.equal(canAccessPressTest(dualOperator), true);
+  assert.equal(canAccessBackup(dualOperator), false);
+  assert.deepEqual(getConfiguredAllowedApps(dualOperator), ['ms', 'press-test']);
   assert.equal(canUseAppSelector(dualOperator), true);
   assert.equal(getDefaultActiveApp(dualOperator), 'selector');
   assert.equal(resolveRestoredActiveApp(dualOperator, 'ms'), 'ms');
+
+  const eligibleSupervisor = {
+    role: 'supervisor' as const,
+    approvalStatus: 'approved' as const,
+  };
+  assert.equal(canAccessBackup(eligibleSupervisor), true);
 
   const lockedPengawas = {
     role: 'pengawas' as const,
@@ -124,6 +154,7 @@ test('pengaturan akses aplikasi per akun (allowedApps) menimpa default peran unt
   };
   assert.equal(canAccessMilitaryStability(lockedPengawas), false);
   assert.equal(canAccessPressTest(lockedPengawas), false);
+  assert.equal(canAccessBackup(lockedPengawas), false);
   assert.equal(canUseAppSelector(lockedPengawas), true);
   assert.equal(resolveRestoredActiveApp(lockedPengawas, 'ms'), 'selector');
   assert.equal(resolveRestoredActiveApp(lockedPengawas, 'press-test'), 'selector');

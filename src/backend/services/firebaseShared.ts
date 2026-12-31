@@ -5,6 +5,7 @@ import { mapAuthErrorMessage } from '../../domain/handover/handoverLogic';
 import {
   normalizeAllowedApps,
   normalizeDirectApp,
+  sanitizeAllowedAppsForRole,
 } from '../../domain/pressTest/pressTestLogic';
 import { auth, firebaseProjectConfig, testFirestoreConnection } from '../config/firebase';
 
@@ -159,7 +160,10 @@ export function readCachedUserProfile(
       const normalizedAllowedApps =
         normalizedRole === 'admin'
           ? (['ms', 'press-test', 'backup'] as UserProfile['allowedApps'])
-          : normalizeAllowedApps(parsed.allowedApps);
+          : sanitizeAllowedAppsForRole(
+              normalizedRole,
+              normalizeAllowedApps(parsed.allowedApps)
+            );
       const normalizedDirectApp =
         normalizedRole === 'admin' ? undefined : normalizeDirectApp(parsed.directApp);
       return {
